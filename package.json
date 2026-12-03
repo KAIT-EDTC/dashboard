@@ -26,7 +26,7 @@
   "devDependencies": {
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
     "concurrently": "^10.0.7",
-    "secretlint": "^14.0.1",
+    "secretlint": "^14.1.0",
     "typescript": "~6.0.3"
   }
 }
