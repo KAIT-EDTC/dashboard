@@ -11,6 +11,7 @@ import {
   reportDraftSchema,
   reportReviewSchema,
   reportSubmitSchema,
+  SUBMISSION_STATUS_EVENT_LIMIT,
   type ParticipantRole,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
@@ -188,7 +189,7 @@ export const reportsRoute = new Hono<AppEnv>()
       .from(events)
       .where(and(lte(events.startsAt, nowInJst()), eventHasReport))
       .orderBy(desc(events.startsAt))
-      .limit(20)
+      .limit(SUBMISSION_STATUS_EVENT_LIMIT)
     if (recent.length === 0) return c.json({ events: [] })
     const eventIds = recent.map((e) => e.id)
 

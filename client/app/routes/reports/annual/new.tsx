@@ -1,4 +1,5 @@
 import { annualReportDraftSchema, annualReportSubmitSchema, isLeader } from '@edtc/shared'
+import { useMemo } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
@@ -13,10 +14,11 @@ export const meta: Route.MetaFunction = ({ loaderData: data }) => [
   { title: `${data ? annualReportTitle(data.fiscalYear) : '年間報告書'}を書く | EDTC ダッシュボード` },
 ]
 
-/** /reports/annual/new 。今年度の分をすでに書いていればその報告書へ */
-export async function clientLoader() {
+/** /reports/annual/new?fiscalYear=… （省くといちばん新しい年度）。その年度の分をすでに書いていればその報告書へ */
+export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+  const fiscalYear = new URL(request.url).searchParams.get('fiscalYear')
   const [{ existingId, draft }, { approvers }] = await Promise.all([
-    unwrap(api['annual-reports'].new.$get()),
+    unwrap(api['annual-reports'].new.$get({ query: fiscalYear ? { fiscalYear } : {} })),
     unwrap(api.reports.approvers.$get()),
   ])
   if (existingId || !draft) throw redirect(`/reports/annual/${existingId}`)
@@ -30,7 +32,9 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   const parsed = schema.safeParse(content)
   if (!parsed.success) return { ...zodErrors(parsed.error), intent }
 
-  const created = await catchApiError(() => unwrap(api['annual-reports'].$post({ json: parsed.data })))
+  const fiscalYear = Number(new URL(request.url).searchParams.get('fiscalYear')) || (await unwrap(api['annual-reports'].new.$get({ query: {} }))).draft?.fiscalYear
+  if (!fiscalYear) return { error: 'この年度の年間報告書はすでにあります。ページを再読み込みしてください。', intent }
+  const created = await catchApiError(() => unwrap(api['annual-reports'].$post({ json: { ...parsed.data, fiscalYear } })))
   if (created.errors) return { ...created.errors, intent }
   const param = { id: created.data.id }
   if (intent === 'submit') {
@@ -45,6 +49,7 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps) {
   const { fiscalYear, deadline, author, division, approvers } = loaderData
   const me = useCurrentUser()
+  const autosave = useMemo(() => createAnnualDraft(fiscalYear), [fiscalYear])
   return (
     <>
       <PageHeader title={annualReportTitle(fiscalYear)} description="年間報告書を書く" back={{ to: '/reports', label: '対象イベント' }} />
@@ -54,7 +59,7 @@ export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps
         status="draft"
         divisions={me.divisions}
         canDelete={false}
-        autosave={createAnnualDraft}
+        autosave={autosave}
         isLeader={isLeader(me)}
         approvers={approvers}
       />

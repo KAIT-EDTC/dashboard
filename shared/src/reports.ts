@@ -90,6 +90,9 @@ export const SUMMARY_LIMITS = {
   photos: { max: 3, maxBytes: 1_500_000 },
 } as const
 
+/** 提出状況タブに出す、始まったイベントの数（新しい順） */
+export const SUBMISSION_STATUS_EVENT_LIMIT = 20
+
 /** 活動評価（1: 悪 〜 5: 良） */
 export const RATING_MIN = 1
 export const RATING_MAX = 5

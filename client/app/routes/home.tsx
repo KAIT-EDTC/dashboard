@@ -16,14 +16,14 @@ export const meta: Route.MetaFunction = () => [{ title: 'ホーム | EDTC ダッ
 
 export async function clientLoader() {
   // 承認待ちは承認する立場でなければ空
-  const [{ events }, { items }, { shifts }, { posts }, { targets, summaries }, { reports: review }, annual, { reports: annualReview }] = await Promise.all([
+  const [{ events }, { items }, { shifts }, { posts }, { targets, summaries }, { reports: review }, { targets: annual }, { reports: annualReview }] = await Promise.all([
     unwrap(api.events.$get({ query: { scope: 'upcoming' } })),
     unwrap(api.events['my-items'].$get()),
     unwrap(api.events['my-shifts'].$get()),
     unwrap(api.blog.posts.$get({ query: { scope: 'mine' } })),
     unwrap(api.reports.targets.$get()),
     unwrap(api.reports.review.$get()),
-    unwrap(api['annual-reports'].current.$get()),
+    unwrap(api['annual-reports'].targets.$get()),
     unwrap(api['annual-reports'].review.$get()),
   ])
   return { events, items, shifts, posts, targets, summaries, review, annual, annualReview }

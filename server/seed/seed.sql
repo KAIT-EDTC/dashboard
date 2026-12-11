@@ -457,7 +457,7 @@ INSERT INTO annual_report_reviews (id, report_id, reviewer_id, step, decision, c
 INSERT INTO annual_report_comments (id, review_id, field, start, "end", quote, body, suggestion) VALUES
   ('seed-ancm-01', 'seed-anrv-02', 'learnings', 145, 180, 'いろいろなことを経験できてとても楽しい一年だった。来年もがんばりたい。', '感想になっているので、具体的に何ができるようになったかを書いてください。', NULL);
 
--- 去年度の年間報告書（提出状況の年度切り替えの確認用。本文は今年度の分を使い回す）
+-- 去年度の年間報告書（過去の年度の表示の確認用。本文は今年度の分を使い回す）
 -- 山本さん・中村さん・田中さん: 承認済み / 山田さん: 部署長の確認待ちのまま年度が変わった
 WITH
   p(id, author_id, source_id, division, status) AS (VALUES

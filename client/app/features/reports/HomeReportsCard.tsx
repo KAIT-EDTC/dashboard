@@ -7,9 +7,8 @@ import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { CheckIcon, FileTextIcon } from '~/components/ui/Icons'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
-import { annualReportPath } from '~/features/annual-reports/AnnualReportLists'
-import { annualReportTitle, isAnnualReportOpen } from '~/features/annual-reports/content'
-import type { AnnualCurrent, AnnualReviewItem } from '~/features/annual-reports/types'
+import { annualReportPath, annualReportTitle } from '~/features/annual-reports/content'
+import type { AnnualReviewItem, AnnualTarget } from '~/features/annual-reports/types'
 import { formatDateTime, formatTimestamp, fullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import type { ReportTarget, ReviewItem, SummaryTarget } from './types'
@@ -28,14 +27,30 @@ const rowLink = css({
 /** まだ出していない（未作成・下書き・修正依頼） */
 const needsAction = (status: ReportStatus | null) => !status || isEditableStatus(status)
 
-type Row = { key: string; to: string; startsAt: string; title: string; status: ReportStatus | null; summary?: SummaryTarget }
+type Row = {
+  key: string
+  to: string
+  /** 並べる日付（年間報告書は出し始めた日） */
+  startsAt: string
+  title: string
+  status: ReportStatus | null
+  summary?: SummaryTarget
+  annual?: AnnualTarget
+}
 
-/** 年間報告書をホームに出すか（11月の第2金曜日から、提出するまで） */
-export const showsAnnual = (annual: AnnualCurrent) => needsAction(annual.report?.status ?? null) && isAnnualReportOpen(annual)
-
-/** ホーム用: 自分が出す活動報告書・まとめ報告書・年間報告書 */
-export function HomeReportsCard({ targets, summaries, annual }: { targets: ReportTarget[]; summaries: SummaryTarget[]; annual: AnnualCurrent }) {
+/** ホーム用: 自分が出す活動報告書・まとめ報告書・年間報告書（まだ出していないもの。年間報告書は年度が変わっても残る） */
+export function HomeReportsCard({ targets, summaries, annual }: { targets: ReportTarget[]; summaries: SummaryTarget[]; annual: AnnualTarget[] }) {
   const rows: Row[] = [
+    ...annual
+      .filter((a) => needsAction(a.reportStatus))
+      .map((a) => ({
+        key: `annual-${a.fiscalYear}`,
+        to: annualReportPath(a.reportId, a.fiscalYear),
+        startsAt: a.opensOn,
+        title: annualReportTitle(a.fiscalYear),
+        status: a.reportStatus,
+        annual: a,
+      })),
     ...summaries
       .filter((s) => needsAction(s.reportStatus))
       .map((s) => ({
@@ -59,38 +74,29 @@ export function HomeReportsCard({ targets, summaries, annual }: { targets: Repor
 
   return (
     <Card title="自分が出す報告書" action={<Link to="/reports" className={css({ fontSize: 'sm' })}>すべて見る</Link>} padded={false}>
-      {rows.length === 0 && !showsAnnual(annual) ? (
+      {rows.length === 0 ? (
         <EmptyState icon={<FileTextIcon size={28} />} title="出す報告書はありません" />
       ) : (
         <ul>
-          {showsAnnual(annual) && (
-            <li>
-              <Link to={annualReportPath(annual.report?.id ?? null)} className={rowLink}>
-                <span className={css({ flex: 1, minW: 0 })}>
-                  <span className={css({ display: 'flex', alignItems: 'center', gap: 'xs', fontWeight: '500' })}>
-                    <Badge tone="accent">年間</Badge>
-                    <span className={css({ truncate: true })}>{annualReportTitle(annual.fiscalYear)}</span>
-                  </span>
-                  <span className={css({ display: 'block', mt: '2px' })}>
-                    <DeadlineBadge fiscalYear={annual.fiscalYear} deadline={annual.deadline} status={annual.report?.status ?? null} />
-                  </span>
-                </span>
-                <ReportStatusBadge status={annual.report?.status ?? null} />
-              </Link>
-            </li>
-          )}
           {rows.map((row) => (
             <li key={row.key}>
               <Link to={row.to} className={rowLink}>
                 <span className={css({ flex: 1, minW: 0 })}>
                   <span className={css({ display: 'flex', alignItems: 'center', gap: 'xs', fontWeight: '500' })}>
                     {row.summary && <Badge tone="accent">まとめ</Badge>}
+                    {row.annual && <Badge tone="accent">年間</Badge>}
                     <span className={css({ truncate: true })}>{row.title}</span>
                   </span>
-                  <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.muted' })}>
-                    {formatDateTime(row.startsAt)}
-                    {row.summary && `・活動報告書 ${row.summary.submitted} / ${row.summary.total}`}
-                  </span>
+                  {row.annual ? (
+                    <span className={css({ display: 'block', mt: '2px' })}>
+                      <DeadlineBadge fiscalYear={row.annual.fiscalYear} deadline={row.annual.deadline} status={row.annual.reportStatus} />
+                    </span>
+                  ) : (
+                    <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.muted' })}>
+                      {formatDateTime(row.startsAt)}
+                      {row.summary && `・活動報告書 ${row.summary.submitted} / ${row.summary.total}`}
+                    </span>
+                  )}
                 </span>
                 <ReportStatusBadge status={row.status} />
               </Link>

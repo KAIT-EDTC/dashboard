@@ -34,3 +34,6 @@ export const annualReportSubmitSchema = annualReportDraftSchema.extend({
   learnings: submitText('learnings'),
   outlook: submitText('outlook'),
 })
+
+/** 新しく作るとき（作成ページから）。期限を過ぎた年度の分も作れる */
+export const annualReportCreateSchema = annualReportDraftSchema.extend({ fiscalYear: z.number().int().min(2000).max(2100) })

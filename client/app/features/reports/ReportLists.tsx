@@ -10,6 +10,9 @@ import { CalendarIcon, CheckIcon, EditIcon, FileTextIcon, PenIcon } from '~/comp
 import { RoleBadge } from '~/features/events/EventBadges'
 import { formatDateTime, formatTimestamp, fullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
+import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
+import { annualReportPath, annualReportTitle } from '~/features/annual-reports/content'
+import type { AnnualReviewItem, AnnualTarget } from '~/features/annual-reports/types'
 import type { MyReport, ReportTarget, ReviewItem, SummaryTarget } from './types'
 
 const rowStyle = css({
@@ -88,27 +91,103 @@ export function SummaryTargetList({ summaries }: { summaries: SummaryTarget[] })
   )
 }
 
-/** 報告書を書けるイベント（参加した・開始済み）。選ぶと作成ページ（書いていればその報告書）へ */
-export function TargetList({ targets }: { targets: ReportTarget[] }) {
+/** 年間報告書の行に付ける印と期限 */
+function AnnualBadges({ target }: { target: Pick<AnnualTarget, 'fiscalYear' | 'deadline' | 'reportStatus'> }) {
+  return (
+    <>
+      <Badge tone="accent">年間</Badge>
+      <DeadlineBadge fiscalYear={target.fiscalYear} deadline={target.deadline} status={target.reportStatus} />
+    </>
+  )
+}
+
+/**
+ * 報告書を書けるイベント（参加した・開始済み）と、年間報告書（出し始めた年度。日付は出し始めた日）を日付の新しい順に。
+ * 選ぶと作成ページ（書いていればその報告書）へ
+ */
+export function TargetList({ targets, annual }: { targets: ReportTarget[]; annual: AnnualTarget[] }) {
+  const rows = [
+    ...targets.map((target) => ({ key: `event-${target.eventId}`, date: target.startsAt, target, annual: null })),
+    ...annual.map((year) => ({ key: `annual-${year.fiscalYear}`, date: year.opensOn, target: null, annual: year })),
+  ].sort((a, b) => b.date.localeCompare(a.date))
   return (
     <ListCard
-      empty={
-        targets.length === 0 ? (
-          <EmptyState icon={<CalendarIcon size={28} />} title="報告書を書けるイベントはありません" />
-        ) : null
-      }
+      empty={rows.length === 0 ? <EmptyState icon={<CalendarIcon size={28} />} title="報告書を書けるイベントはありません" /> : null}
     >
-      {targets.map((target) => (
-        <li key={target.eventId}>
-          <Link
-            to={target.reportId ? `/reports/${target.reportId}` : `/reports/new?eventId=${encodeURIComponent(target.eventId)}`}
-            className={cx(rowStyle, rowLinkStyle)}
-          >
-            <span className={dateStyle}>{formatDateTime(target.startsAt)}</span>
-            <span className={titleStyle}>{target.eventTitle}</span>
-            {target.role && <RoleBadge role={target.role} />}
-            <ReportStatusBadge status={target.reportStatus} />
-            <RowAction exists={!!target.reportId} editable={isEditable(target.reportStatus)} />
+      {rows.map((row) => (
+        <li key={row.key}>
+          {row.annual ? (
+            <Link to={annualReportPath(row.annual.reportId, row.annual.fiscalYear)} className={cx(rowStyle, rowLinkStyle)}>
+              <span className={dateStyle}>{formatDateTime(row.annual.opensOn)}</span>
+              <span className={titleStyle}>{annualReportTitle(row.annual.fiscalYear)}</span>
+              <AnnualBadges target={row.annual} />
+              <ReportStatusBadge status={row.annual.reportStatus} step={row.annual.approvalSteps[row.annual.currentStep]} />
+              <RowAction exists={!!row.annual.reportId} editable={isEditable(row.annual.reportStatus)} />
+            </Link>
+          ) : (
+            row.target && (
+              <Link
+                to={row.target.reportId ? `/reports/${row.target.reportId}` : `/reports/new?eventId=${encodeURIComponent(row.target.eventId)}`}
+                className={cx(rowStyle, rowLinkStyle)}
+              >
+                <span className={dateStyle}>{formatDateTime(row.target.startsAt)}</span>
+                <span className={titleStyle}>{row.target.eventTitle}</span>
+                {row.target.role && <RoleBadge role={row.target.role} />}
+                <ReportStatusBadge status={row.target.reportStatus} />
+                <RowAction exists={!!row.target.reportId} editable={isEditable(row.target.reportStatus)} />
+              </Link>
+            )
+          )}
+        </li>
+      ))}
+    </ListCard>
+  )
+}
+
+/** 自分の報告書（活動報告書・まとめ報告書・年間報告書）。更新の新しい順 */
+export function MyReportList({ reports, annual }: { reports: MyReport[]; annual: AnnualTarget[] }) {
+  const rows = [
+    ...reports.map((report) => ({
+      key: report.id,
+      to: `/reports/${report.id}`,
+      date: report.startsAt,
+      title: report.eventTitle,
+      kind: report.kind,
+      division: report.division,
+      status: report.status,
+      step: report.approvalSteps[report.currentStep],
+      updatedAt: report.updatedAt,
+    })),
+    ...annual.flatMap((year) =>
+      year.reportId && year.reportStatus && year.updatedAt
+        ? [
+            {
+              key: year.reportId,
+              to: annualReportPath(year.reportId),
+              date: year.opensOn,
+              title: annualReportTitle(year.fiscalYear),
+              kind: 'annual' as const,
+              division: year.division,
+              status: year.reportStatus,
+              step: year.approvalSteps[year.currentStep],
+              updatedAt: year.updatedAt,
+            },
+          ]
+        : [],
+    ),
+  ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  return (
+    <ListCard empty={rows.length === 0 ? <EmptyState icon={<FileTextIcon size={28} />} title="まだ報告書はありません" /> : null}>
+      {rows.map((row) => (
+        <li key={row.key}>
+          <Link to={row.to} className={cx(rowStyle, rowLinkStyle)}>
+            <span className={dateStyle}>{formatDateTime(row.date)}</span>
+            <span className={titleStyle}>{row.title}</span>
+            {row.kind === 'summary' && <Badge tone="accent">まとめ</Badge>}
+            {row.kind === 'annual' && <Badge tone="accent">年間</Badge>}
+            {row.division && <Badge>{row.division}</Badge>}
+            <ReportStatusBadge status={row.status} step={row.step} />
+            <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(row.updatedAt)}</span>
           </Link>
         </li>
       ))}
@@ -116,40 +195,47 @@ export function TargetList({ targets }: { targets: ReportTarget[] }) {
   )
 }
 
-export function MyReportList({ reports }: { reports: MyReport[] }) {
+/** 承認待ちの報告書（活動報告書・まとめ報告書・年間報告書）。提出の古い順 */
+export function ReviewList({ reports, annual }: { reports: ReviewItem[]; annual: AnnualReviewItem[] }) {
+  const rows = [
+    ...reports.map((report) => ({
+      key: report.id,
+      to: `/reports/${report.id}`,
+      author: report.author,
+      title: report.event.title,
+      kind: report.kind,
+      division: report.division,
+      status: report.status,
+      step: report.approvalSteps[report.currentStep],
+      submittedAt: report.submittedAt,
+    })),
+    ...annual.map((report) => ({
+      key: report.id,
+      to: annualReportPath(report.id),
+      author: report.author,
+      title: annualReportTitle(report.fiscalYear),
+      kind: 'annual' as const,
+      division: report.division,
+      status: report.status,
+      step: report.approvalSteps[report.currentStep],
+      submittedAt: report.submittedAt,
+    })),
+  ].sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''))
   return (
-    <ListCard empty={reports.length === 0 ? <EmptyState icon={<FileTextIcon size={28} />} title="まだ報告書はありません" /> : null}>
-      {reports.map((report) => (
-        <li key={report.id}>
-          <Link to={`/reports/${report.id}`} className={cx(rowStyle, rowLinkStyle)}>
-            <span className={dateStyle}>{formatDateTime(report.startsAt)}</span>
-            <span className={titleStyle}>{report.eventTitle}</span>
-            {report.kind === 'summary' && <Badge tone="accent">まとめ</Badge>}
-            {report.division && <Badge>{report.division}</Badge>}
-            <ReportStatusBadge status={report.status} step={report.approvalSteps[report.currentStep]} />
-            <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(report.updatedAt)}</span>
-          </Link>
-        </li>
-      ))}
-    </ListCard>
-  )
-}
-
-export function ReviewList({ reports }: { reports: ReviewItem[] }) {
-  return (
-    <ListCard empty={reports.length === 0 ? <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" /> : null}>
-      {reports.map((report) => (
-        <li key={report.id}>
-          <Link to={`/reports/${report.id}`} className={cx(rowStyle, rowLinkStyle)}>
+    <ListCard empty={rows.length === 0 ? <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" /> : null}>
+      {rows.map((row) => (
+        <li key={row.key}>
+          <Link to={row.to} className={cx(rowStyle, rowLinkStyle)}>
             <span className={css({ display: 'flex', alignItems: 'center', gap: 'sm', minW: '140px' })}>
-              <Avatar user={report.author} size={24} />
-              <span className={css({ fontSize: 'sm', fontWeight: '500' })}>{fullName(report.author)}</span>
+              <Avatar user={row.author} size={24} />
+              <span className={css({ fontSize: 'sm', fontWeight: '500' })}>{fullName(row.author)}</span>
             </span>
-            <span className={titleStyle}>{report.event.title}</span>
-            {report.kind === 'summary' && <Badge tone="accent">まとめ</Badge>}
-            {report.division && <Badge tone="accent">{report.division}</Badge>}
-            <ReportStatusBadge status={report.status} step={report.approvalSteps[report.currentStep]} />
-            {report.submittedAt && <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(report.submittedAt)} 提出</span>}
+            <span className={titleStyle}>{row.title}</span>
+            {row.kind === 'summary' && <Badge tone="accent">まとめ</Badge>}
+            {row.kind === 'annual' && <Badge tone="accent">年間</Badge>}
+            {row.division && <Badge tone="accent">{row.division}</Badge>}
+            <ReportStatusBadge status={row.status} step={row.step} />
+            {row.submittedAt && <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(row.submittedAt)} 提出</span>}
           </Link>
         </li>
       ))}

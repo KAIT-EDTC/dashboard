@@ -1,7 +1,7 @@
-import { annualReportDraftSchema, todayInJst } from '@edtc/shared'
+import { annualReportDraftSchema } from '@edtc/shared'
 import { api, unwrap } from '~/lib/api'
 import { attemptSave, type Autosave } from '~/features/reports/autosave'
-import type { AnnualCurrent, AnnualReportContent, AnnualReportContext, AnnualReportDetail } from './types'
+import type { AnnualReportContent, AnnualReportContext, AnnualReportDetail } from './types'
 
 export function annualContentOf(report: AnnualReportDetail): AnnualReportContent {
   return {
@@ -17,8 +17,9 @@ export function annualContextOf(report: AnnualReportDetail): AnnualReportContext
   return { fiscalYear: report.fiscalYear, deadline: report.deadline, author: report.author, submittedAt: report.submittedAt }
 }
 
-/** 今年度の年間報告書を出す時期か（11月の第2金曜日から3月31日まで。4月に年度が変わると次の11月まで出さない） */
-export const isAnnualReportOpen = (current: Pick<AnnualCurrent, 'opensOn'>) => todayInJst() >= current.opensOn
+/** 書く・続きを書く・見るのリンク先（未作成なら、その年度の作成ページ） */
+export const annualReportPath = (reportId: string | null, fiscalYear?: number) =>
+  reportId ? `/reports/annual/${reportId}` : `/reports/annual/new${fiscalYear ? `?fiscalYear=${fiscalYear}` : ''}`
 
 export const annualReportTitle = (fiscalYear: number) => `${fiscalYear}年度 年間報告書`
 
@@ -29,5 +30,7 @@ export const saveAnnualDraft =
     attemptSave(annualReportDraftSchema, content, (json) => unwrap(api['annual-reports'][':id'].$put({ param: { id: reportId }, json })))
 
 /** 作成ページ: 初めての保存で作る */
-export const createAnnualDraft: Autosave<AnnualReportContent> = (content) =>
-  attemptSave(annualReportDraftSchema, content, (json) => unwrap(api['annual-reports'].$post({ json })))
+export const createAnnualDraft =
+  (fiscalYear: number): Autosave<AnnualReportContent> =>
+  (content) =>
+    attemptSave(annualReportDraftSchema, content, (json) => unwrap(api['annual-reports'].$post({ json: { ...json, fiscalYear } })))

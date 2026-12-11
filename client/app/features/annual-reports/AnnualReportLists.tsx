@@ -1,37 +1,17 @@
-import { isEditableStatus, isPastAnnualReportDeadline } from '@edtc/shared'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
 import { Badge } from '~/components/ui/Badge'
-import { Button, ButtonLink } from '~/components/ui/Button'
+import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
-import { DownloadIcon, EditIcon, FileTextIcon, PenIcon } from '~/components/ui/Icons'
+import { DownloadIcon } from '~/components/ui/Icons'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
-import { inputStyleRaw } from '~/components/ui/Field'
 import { ApiError } from '~/lib/api'
-import { formatDate, formatTimestamp, fullName } from '~/lib/format'
-import { DeadlineBadge } from './AnnualReportInfo'
-import { annualReportTitle } from './content'
+import { formatDate, fullName } from '~/lib/format'
+import { annualReportPath, annualReportTitle } from './content'
 import { exportAnnualReports } from './export'
-import type { AnnualCurrent, AnnualReviewItem, AnnualStatus } from './types'
-
-const rowStyle = css({
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: 'sm',
-  px: 'lg',
-  py: '12px',
-  color: 'fg',
-  borderTopWidth: '1px',
-  _first: { borderTopWidth: '0' },
-  _hover: { bg: 'surface.subtle', color: 'fg' },
-})
-const titleStyle = css({ flex: 1, minW: '160px', fontWeight: '500', truncate: true })
-
-/** 書く・続きを書く・見るのリンク先 */
-export const annualReportPath = (reportId: string | null) => (reportId ? `/reports/annual/${reportId}` : '/reports/annual/new')
+import type { AnnualStatusYear } from './types'
 
 /** 承認済みの年間報告書を Word 様式で書き出すボタン */
 export function AnnualExportButton({ fiscalYear, reportId, size }: { fiscalYear?: number; reportId?: string; size?: 'sm' | 'md' }) {
@@ -55,99 +35,21 @@ export function AnnualExportButton({ fiscalYear, reportId, size }: { fiscalYear?
   )
 }
 
-/** 今年度の自分の年間報告書（期限と、書く・続きを書く・見る） */
-export function CurrentAnnualReportCard({ current }: { current: AnnualCurrent }) {
-  const { fiscalYear, deadline, report } = current
-  const status = report?.status ?? null
-  const editable = !status || isEditableStatus(status)
-  return (
-    <Card title={annualReportTitle(fiscalYear)}>
-      <div className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'md' })}>
-        <div className={css({ flex: 1, minW: '240px', display: 'flex', flexDirection: 'column', gap: 'xs', fontSize: 'sm' })}>
-          <span className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}>
-            <ReportStatusBadge status={status} step={report?.approvalSteps[report.currentStep]} />
-            <DeadlineBadge fiscalYear={fiscalYear} deadline={deadline} status={status} />
-          </span>
-          <span className={css({ color: 'fg.muted' })}>
-            1年間の活動内容・学び・今後の展望を、それぞれ200〜500字で書きます。
-            {editable && isPastAnnualReportDeadline(fiscalYear) && '期限を過ぎていても提出できます。'}
-          </span>
-        </div>
-        <ButtonLink to={annualReportPath(report?.id ?? null)} variant={editable ? 'primary' : 'secondary'}>
-          {!report ? (
-            <>
-              <PenIcon size={16} />
-              書く
-            </>
-          ) : editable ? (
-            <>
-              <EditIcon size={16} />
-              続きを書く
-            </>
-          ) : (
-            <>
-              <FileTextIcon size={16} />
-              見る
-            </>
-          )}
-        </ButtonLink>
-      </div>
-    </Card>
-  )
-}
-
-/** 承認待ちの年間報告書（いまの段階を自分が担当しているもの） */
-export function AnnualReviewList({ reports }: { reports: AnnualReviewItem[] }) {
-  if (reports.length === 0) return null
-  return (
-    <Card title="年間報告書" padded={false}>
-      <ul>
-        {reports.map((report) => (
-          <li key={report.id}>
-            <Link to={annualReportPath(report.id)} className={rowStyle}>
-              <span className={css({ display: 'flex', alignItems: 'center', gap: 'sm', minW: '140px' })}>
-                <Avatar user={report.author} size={24} />
-                <span className={css({ fontSize: 'sm', fontWeight: '500' })}>{fullName(report.author)}</span>
-              </span>
-              <span className={titleStyle}>{annualReportTitle(report.fiscalYear)}</span>
-              {report.division && <Badge tone="accent">{report.division}</Badge>}
-              <ReportStatusBadge status={report.status} step={report.approvalSteps[report.currentStep]} />
-              {report.submittedAt && <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(report.submittedAt)} 提出</span>}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  )
-}
-
 const memberStyle = css({ display: 'flex', alignItems: 'center', gap: 'sm', px: 'sm', py: 'xs', borderRadius: 'md', color: 'fg', fontSize: 'sm' })
 
-const yearSelectStyle = css(inputStyleRaw, { w: 'auto', py: '2px', px: '8px', fontSize: 'sm', fontWeight: '600' })
-
-/** 提出状況: メンバー全員の、選んだ年度の年間報告書の状況（下書きは未提出として扱う）。年度を切り替えると去年度以前も見られる */
-export function AnnualStatusCard({ status }: { status: AnnualStatus }) {
-  const { fiscalYear, deadline, members, years } = status
-  const navigate = useNavigate()
+/** 提出状況: 1年度分の、書く人全員の年間報告書の状況（下書きは未提出として扱う）。イベントの提出状況と同じ形 */
+export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
+  const { fiscalYear, deadline, members } = year
   const count = (value: string | null) => members.filter((m) => m.status === value).length
   const approved = count('approved')
   return (
     <Card
       title={
         <span className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'sm' })}>
-          年間報告書の提出状況
-          <select
-            aria-label="年度"
-            value={fiscalYear}
-            onChange={(e) => navigate(`?tab=status&year=${e.currentTarget.value}`, { preventScrollReset: true })}
-            className={yearSelectStyle}
-          >
-            {years.map((year) => (
-              <option key={year} value={year}>
-                {year}年度
-              </option>
-            ))}
-          </select>
+          <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })}>
+            <Badge tone="accent">年間</Badge>
+            {annualReportTitle(fiscalYear)}
+          </span>
           <span className={css({ fontSize: 'xs', fontWeight: '400', color: 'fg.muted' })}>期限 {formatDate(deadline, { withYear: true })}</span>
         </span>
       }
@@ -163,28 +65,32 @@ export function AnnualStatusCard({ status }: { status: AnnualStatus }) {
         </span>
       }
     >
-      <ul className={css({ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 'xs' })}>
-        {members.map((member) => {
-          const body = (
-            <>
-              <Avatar user={member.user} size={24} />
-              <span className={css({ flex: 1, minW: 0, truncate: true })}>{fullName(member.user)}</span>
-              <ReportStatusBadge status={member.status} emptyLabel="未提出" />
-            </>
-          )
-          return (
-            <li key={member.user.id}>
-              {member.reportId ? (
-                <Link to={annualReportPath(member.reportId)} className={cx(memberStyle, css({ _hover: { bg: 'surface.subtle', color: 'fg' } }))}>
-                  {body}
-                </Link>
-              ) : (
-                <div className={memberStyle}>{body}</div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+      {members.length === 0 ? (
+        <p className={css({ fontSize: 'sm', color: 'fg.subtle' })}>書く人がいません</p>
+      ) : (
+        <ul className={css({ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 'xs' })}>
+          {members.map((member) => {
+            const body = (
+              <>
+                <Avatar user={member.user} size={24} />
+                <span className={css({ flex: 1, minW: 0, truncate: true })}>{fullName(member.user)}</span>
+                <ReportStatusBadge status={member.status} emptyLabel="未提出" />
+              </>
+            )
+            return (
+              <li key={member.user.id}>
+                {member.reportId ? (
+                  <Link to={annualReportPath(member.reportId)} className={cx(memberStyle, css({ _hover: { bg: 'surface.subtle', color: 'fg' } }))}>
+                    {body}
+                  </Link>
+                ) : (
+                  <div className={memberStyle}>{body}</div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </Card>
   )
 }

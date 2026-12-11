@@ -1,3 +1,5 @@
+import { SUBMISSION_STATUS_EVENT_LIMIT } from '@edtc/shared'
+import { Fragment } from 'react'
 import { Link } from 'react-router'
 import { css, cva, cx } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
@@ -5,6 +7,8 @@ import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { CalendarIcon } from '~/components/ui/Icons'
+import { AnnualStatusCard } from '~/features/annual-reports/AnnualReportLists'
+import type { AnnualStatusYear } from '~/features/annual-reports/types'
 import { RoleBadge } from '~/features/events/EventBadges'
 import { formatDateTime, fullName } from '~/lib/format'
 import { ExportButton } from './ExportButton'
@@ -113,13 +117,24 @@ function EventStatus({ event }: { event: SubmissionStatusEvent }) {
   )
 }
 
-/** 提出状況: 始まったイベントごとに、参加者全員の報告書の状況（下書きは未提出として扱う） */
-export function SubmissionStatus({ events }: { events: SubmissionStatusEvent[] }) {
-  if (events.length === 0) return <EmptyState icon={<CalendarIcon size={28} />} title="まだ始まったイベントはありません" />
+/**
+ * 提出状況: 始まったイベントごとに、参加者全員の報告書の状況（下書きは未提出として扱う）。
+ * 年間報告書は出し始めた日をイベントの日付と同じように扱い、日付の新しい順に混ぜて並べる。
+ * イベントは新しい順に SUBMISSION_STATUS_EVENT_LIMIT 件までなので、それで出しきれたイベントより古い年度は出さない
+ */
+export function SubmissionStatus({ events, annual }: { events: SubmissionStatusEvent[]; annual: AnnualStatusYear[] }) {
+  const oldest = events.length >= SUBMISSION_STATUS_EVENT_LIMIT ? events[events.length - 1].startsAt : ''
+  const items = [
+    ...events.map((event) => ({ key: `event-${event.id}`, date: event.startsAt, node: <EventStatus event={event} /> })),
+    ...annual
+      .filter((year) => year.opensOn >= oldest.slice(0, 10))
+      .map((year) => ({ key: `annual-${year.fiscalYear}`, date: year.opensOn, node: <AnnualStatusCard year={year} /> })),
+  ].sort((a, b) => b.date.localeCompare(a.date))
+  if (items.length === 0) return <EmptyState icon={<CalendarIcon size={28} />} title="まだ始まったイベントはありません" />
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}>
-      {events.map((event) => (
-        <EventStatus key={event.id} event={event} />
+      {items.map((item) => (
+        <Fragment key={item.key}>{item.node}</Fragment>
       ))}
     </div>
   )

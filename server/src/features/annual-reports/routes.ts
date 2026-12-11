@@ -3,17 +3,21 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import {
   ANNUAL_REPORT_FIELDS,
+  ANNUAL_REPORT_FIRST_YEAR,
   ANNUAL_REPORT_LABEL,
+  annualReportCreateSchema,
   annualReportDeadline,
   annualReportDraftSchema,
   annualReportOpensOn,
   annualReportSubmitSchema,
+  annualReportYearsFor,
   approvalStepsFor,
-  currentAnnualReportYear,
+  latestOpenAnnualReportYear,
   EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
   reportReviewSchema,
+  todayInJst,
   type AnnualReportField,
   type ReportStatus,
 } from '@edtc/shared'
@@ -76,29 +80,72 @@ async function summaryOf(db: Db, report: AnnualReportRow): Promise<ReportSummary
 /** 自分のその年度の報告書 */
 function myReportOf(db: Db, userId: string, fiscalYear: number) {
   return db
-    .select({ id: annualReports.id, status: annualReports.status, approvalSteps: annualReports.approvalSteps, currentStep: annualReports.currentStep })
+    .select({ id: annualReports.id })
     .from(annualReports)
     .where(and(eq(annualReports.authorId, userId), eq(annualReports.fiscalYear, fiscalYear)))
     .get()
 }
 
-/** 年度と、その提出期限 */
+/** 年度と、その提出期限・出し始める日 */
 const yearInfo = (fiscalYear: number) => ({
   fiscalYear,
   deadline: annualReportDeadline(fiscalYear),
   opensOn: annualReportOpensOn(fiscalYear),
 })
 
+/** 入部（ダッシュボードに登録）した日（日本時間） */
+const joinedOnOf = (createdAt: string) => todayInJst(new Date(createdAt))
+
+/** その年度の年間報告書を新しく書けるか（出し始めた年度で、その期限までに入部していた） */
+async function assertCanWrite(db: Db, userId: string, fiscalYear: number) {
+  const user = await db.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, userId)).get()
+  if (!user || !annualReportYearsFor(joinedOnOf(user.createdAt)).includes(fiscalYear)) {
+    throw badRequest(`${fiscalYear}年度の年間報告書は書けません`)
+  }
+}
+
 const fiscalYearQuery = z.object({ fiscalYear: z.coerce.number().int().min(2000).max(2100).optional() })
 
 export const annualReportsRoute = new Hono<AppEnv>()
   .use(requireAuth)
 
-  // 今年度の年間報告書（期限と、自分の報告書の状態）
-  .get('/current', async (c) => {
-    const fiscalYear = currentAnnualReportYear()
-    const report = await myReportOf(createDb(c.env), c.get('session').userId, fiscalYear)
-    return c.json({ ...yearInfo(fiscalYear), report: report ?? null })
+  // 自分が書く年度（イベントの「対象イベント」と同じ扱い）と、それぞれの報告書の状態（新しい順）。
+  // 出し始めた年度（11月の第2金曜日から）のうち、その期限までに入部していたもの。未提出なら年度が変わっても残る
+  .get('/targets', async (c) => {
+    const { userId } = c.get('session')
+    const db = createDb(c.env)
+    const [user, reports] = await Promise.all([
+      db.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, userId)).get(),
+      db
+        .select({
+          id: annualReports.id,
+          fiscalYear: annualReports.fiscalYear,
+          status: annualReports.status,
+          division: annualReports.division,
+          approvalSteps: annualReports.approvalSteps,
+          currentStep: annualReports.currentStep,
+          updatedAt: annualReports.updatedAt,
+        })
+        .from(annualReports)
+        .where(eq(annualReports.authorId, userId)),
+    ])
+    // 書く年度でなくても、書いた報告書があれば入れる
+    const years = new Set([...(user ? annualReportYearsFor(joinedOnOf(user.createdAt)) : []), ...reports.map((r) => r.fiscalYear)])
+    const targets = [...years]
+      .sort((a, b) => b - a)
+      .map((fiscalYear) => {
+        const report = reports.find((r) => r.fiscalYear === fiscalYear)
+        return {
+          ...yearInfo(fiscalYear),
+          reportId: report?.id ?? null,
+          reportStatus: report?.status ?? null,
+          division: report?.division ?? null,
+          approvalSteps: report?.approvalSteps ?? [],
+          currentStep: report?.currentStep ?? 0,
+          updatedAt: report?.updatedAt ?? null,
+        }
+      })
+    return c.json({ targets })
   })
 
   // 承認待ちのうち、いまの段階を自分が担当しているもの
@@ -114,44 +161,51 @@ export const annualReportsRoute = new Hono<AppEnv>()
     return c.json({ reports: submitted.filter((r) => canReviewNow(session, r)) })
   })
 
-  // 提出状況: メンバー全員の、その年度の年間報告書の状況（中身は見せない。下書きは未提出扱い）。years は切り替えられる年度（新しい順）
-  .get('/status', validate('query', fiscalYearQuery), async (c) => {
+  // 提出状況: 出し始めた年度ごとに、書く人全員の状況（中身は見せない。下書きは未提出扱い）。新しい順
+  // 書く人は、その年度の期限までに入部していた人と、その年度の報告書がある人
+  .get('/status', async (c) => {
     const { userId } = c.get('session')
-    const current = currentAnnualReportYear()
-    const fiscalYear = c.req.valid('query').fiscalYear ?? current
     const db = createDb(c.env)
-    const [members, reports, written] = await Promise.all([
+    const [members, reports] = await Promise.all([
       db.query.users.findMany({
-        columns: memberSummaryColumns,
-        with: { divisions: { columns: { division: true } } },
+        columns: { ...memberSummaryColumns, createdAt: true },
         orderBy: [asc(users.lastNameKana), asc(users.firstNameKana)],
       }),
       db
         .select({
           id: annualReports.id,
+          fiscalYear: annualReports.fiscalYear,
           authorId: annualReports.authorId,
           status: annualReports.status,
           submittedAt: annualReports.submittedAt,
         })
-        .from(annualReports)
-        .where(eq(annualReports.fiscalYear, fiscalYear)),
-      db.selectDistinct({ fiscalYear: annualReports.fiscalYear }).from(annualReports),
+        .from(annualReports),
     ])
-    const years = [...new Set([current, ...written.map((w) => w.fiscalYear)])].filter((y) => y <= current).sort((a, b) => b - a)
-    const reportOf = new Map(reports.map((r) => [r.authorId, r]))
+    // 書く年度に加えて、誰かが書いた報告書がある年度も出す（まだ出し始めていない年度は除く）
+    const latest = latestOpenAnnualReportYear()
+    const yearSet = new Set(reports.map((r) => r.fiscalYear).filter((year) => year <= latest))
+    for (let year = latest; year >= ANNUAL_REPORT_FIRST_YEAR; year--) yearSet.add(year)
+    const years = [...yearSet].sort((a, b) => b - a)
+
     return c.json({
-      ...yearInfo(fiscalYear),
-      years,
-      members: members.map(({ divisions, ...user }) => {
-        const report = reportOf.get(user.id)
-        const shown = report && report.status !== 'draft' ? report : undefined
+      years: years.map((fiscalYear) => {
+        const reportOf = new Map(reports.filter((r) => r.fiscalYear === fiscalYear).map((r) => [r.authorId, r]))
+        const deadline = annualReportDeadline(fiscalYear)
         return {
-          user,
-          divisions: divisions.map((d) => d.division),
-          status: shown?.status ?? null,
-          submittedAt: shown?.submittedAt ?? null,
-          // 開けるのは承認済みと自分の報告書だけ
-          reportId: report && (report.status === 'approved' || report.authorId === userId) ? report.id : null,
+          ...yearInfo(fiscalYear),
+          members: members
+            .filter((m) => (fiscalYear >= ANNUAL_REPORT_FIRST_YEAR && joinedOnOf(m.createdAt) <= deadline) || reportOf.has(m.id))
+            .map(({ createdAt: _, ...user }) => {
+              const report = reportOf.get(user.id)
+              const shown = report && report.status !== 'draft' ? report : undefined
+              return {
+                user,
+                status: shown?.status ?? null,
+                submittedAt: shown?.submittedAt ?? null,
+                // 開けるのは承認済みと自分の報告書だけ
+                reportId: report && (report.status === 'approved' || report.authorId === userId) ? report.id : null,
+              }
+            }),
         }
       }),
     })
@@ -186,13 +240,14 @@ export const annualReportsRoute = new Hono<AppEnv>()
     },
   )
 
-  // 作成ページの初期表示（今年度・本人の情報）。すでに書いていればその報告書のIDを返す
-  .get('/new', async (c) => {
+  // 作成ページの初期表示（年度・本人の情報）。年度を省くといちばん新しい年度。すでに書いていればその報告書のIDを返す
+  .get('/new', validate('query', fiscalYearQuery), async (c) => {
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    const fiscalYear = currentAnnualReportYear()
+    const fiscalYear = c.req.valid('query').fiscalYear ?? latestOpenAnnualReportYear()
     const existing = await myReportOf(db, userId, fiscalYear)
     if (existing) return c.json({ existingId: existing.id, draft: null })
+    await assertCanWrite(db, userId, fiscalYear)
 
     const [author, divisions] = await Promise.all([
       db.query.users.findFirst({ columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true }, where: eq(users.id, userId) }),
@@ -210,13 +265,13 @@ export const annualReportsRoute = new Hono<AppEnv>()
     })
   })
 
-  // 作成ページで初めて保存・提出したときに作る（今年度の分）
-  .post('/', validate('json', annualReportDraftSchema), async (c) => {
-    const content = c.req.valid('json')
+  // 作成ページで初めて保存・提出したときに作る。期限を過ぎた年度の分も、未作成なら作れる
+  .post('/', validate('json', annualReportCreateSchema), async (c) => {
+    const { fiscalYear, ...content } = c.req.valid('json')
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    const fiscalYear = currentAnnualReportYear()
-    if (await myReportOf(db, userId, fiscalYear)) throw conflict('今年度の年間報告書はすでにあります。ページを再読み込みしてください。')
+    if (await myReportOf(db, userId, fiscalYear)) throw conflict(`${fiscalYear}年度の年間報告書はすでにあります。ページを再読み込みしてください。`)
+    await assertCanWrite(db, userId, fiscalYear)
     await assertOwnDivision(db, userId, content.division)
     await assertApprover(db, userId, content.approverId)
 

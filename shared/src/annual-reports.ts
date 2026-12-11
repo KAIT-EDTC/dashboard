@@ -41,6 +41,27 @@ export function annualReportOpensOn(fiscalYear: number): string {
 /** いま書く年度（4月始まりの今年度） */
 export const currentAnnualReportYear = (now: Date = new Date()) => fiscalYearOf(now)
 
+/** 年間報告書を始めた年度（これより前の年度は書かない） */
+export const ANNUAL_REPORT_FIRST_YEAR = 2026
+
+/** 出し始めた年度のうち、いちばん新しいもの（4月〜11月の第2金曜日の前日は去年度） */
+export function latestOpenAnnualReportYear(now: Date = new Date()): number {
+  const year = fiscalYearOf(now)
+  return todayInJst(now) >= annualReportOpensOn(year) ? year : year - 1
+}
+
+/**
+ * その人が書く年度（新しい順）。出し始めた年度のうち、その年度の期限までに入部していたもの。
+ * joinedOn は入部（ダッシュボードに登録）した日（日本時間の YYYY-MM-DD）
+ */
+export function annualReportYearsFor(joinedOn: string, now: Date = new Date()): number[] {
+  const years: number[] = []
+  for (let year = latestOpenAnnualReportYear(now); year >= ANNUAL_REPORT_FIRST_YEAR; year--) {
+    if (joinedOn <= annualReportDeadline(year)) years.push(year)
+  }
+  return years
+}
+
 /** 期限を過ぎたか */
 export function isPastAnnualReportDeadline(fiscalYear: number, now: Date = new Date()): boolean {
   return todayInJst(now) > annualReportDeadline(fiscalYear)
