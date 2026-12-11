@@ -18,6 +18,12 @@ EDTCメンバー専用サイト。イベント管理、活動報告書・年間�
 
 年間報告書の提出期限は翌年の 1 月 15 日です。
 期限を過ぎても提出でき、未提出のままなら年度が変わったあとも「期限切れ」としてホームと報告書ページの対象イベントタブに表示されます。
+
+> [!note]
+> 各報告書のワードまたはエクセルのテンプレの場所は以下のとおりです。  
+> 活動報告書 : `client/app/features/reports/template/activity-report.xlsx`  
+> まとめ報告書 : `client/app/features/reports/template/summary-report.xlsx`  
+> 年間報告書 :  `client/app/features/annual-reports/template/annual-report.docx`
 ### 権限
 
 管理者は下の表に追加で、管理者メニューにて「ユーザー管理」「通知設定」「イベント設定」を行えます。
