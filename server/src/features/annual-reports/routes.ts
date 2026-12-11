@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -11,7 +11,6 @@ import {
   annualReportOpensOn,
   annualReportSubmitSchema,
   annualReportYearsFor,
-  approvalStepsFor,
   latestOpenAnnualReportYear,
   writesAnnualReport,
   EDITABLE_REPORT_STATUSES,
@@ -19,19 +18,25 @@ import {
   isLeader,
   reportReviewSchema,
   todayInJst,
-  type AnnualReportField,
-  type ReportStatus,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { annualReportComments, annualReportReviews, annualReports, userDivisions, users } from '../../db/schema'
-import type { AppEnv, Session } from '../../env'
-import { runInBackground } from '../../lib/background'
+import type { AppEnv } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
 import { canReviewNow, canView, isApprover } from '../reports/access'
-import { assertApprover, assertOwnDivision, nameOf } from '../reports/common'
-import { notifyApproved, notifyAwaitingReview, notifyRejected, type ReportSummary } from '../reports/notifications'
+import {
+  assertApprover,
+  assertEditable,
+  assertOwnDivision,
+  nameOf,
+  reviewReport,
+  submitReport,
+  updateIfUnchanged,
+  withdrawReport,
+  type ReportStore,
+} from '../reports/common'
 
 /**
  * 年間報告書（年度ごとに1人1枚）。承認の流れ・範囲コメント・通知は活動報告書と同じ仕組みを使う。
@@ -39,8 +44,6 @@ import { notifyApproved, notifyAwaitingReview, notifyRejected, type ReportSummar
  */
 
 type AnnualReportRow = typeof annualReports.$inferSelect
-
-const isAnnualField = (field: string): field is AnnualReportField => (ANNUAL_REPORT_FIELDS as readonly string[]).includes(field)
 
 const titleOf = (fiscalYear: number) => `${fiscalYear}年度 ${ANNUAL_REPORT_LABEL}`
 
@@ -50,24 +53,13 @@ async function findAnnualReport(db: Db, id: string): Promise<AnnualReportRow> {
   return report
 }
 
-function assertEditable(session: Session, report: AnnualReportRow) {
-  if (report.authorId !== session.userId) throw forbidden()
-  if (!isEditableStatus(report.status)) throw conflict('提出済みの報告書は編集できません')
-}
-
-/** 状態が変わっていないことを条件に更新する（同時に承認・再提出された場合に上書きしない） */
-async function updateIfUnchanged(db: Db, report: AnnualReportRow, from: readonly ReportStatus[], values: Partial<AnnualReportRow>) {
-  const updated = await db
-    .update(annualReports)
-    .set(values)
-    .where(and(eq(annualReports.id, report.id), inArray(annualReports.status, from), eq(annualReports.currentStep, report.currentStep)))
-    .returning({ id: annualReports.id })
-  if (updated.length === 0) throw conflict('報告書の状態が変わりました。ページを再読み込みしてください。')
-}
-
 /** 通知に載せる要約 */
-async function summaryOf(db: Db, report: AnnualReportRow): Promise<ReportSummary> {
-  return {
+/** 承認の流れ・範囲コメント・通知は、活動報告書と同じ処理にこれを渡して使う */
+const annualReportStore: ReportStore<typeof annualReports> = {
+  reports: annualReports,
+  reviews: annualReportReviews,
+  comments: annualReportComments,
+  summaryOf: async (db, report) => ({
     id: report.id,
     kind: 'annual',
     authorId: report.authorId,
@@ -75,7 +67,8 @@ async function summaryOf(db: Db, report: AnnualReportRow): Promise<ReportSummary
     authorName: await nameOf(db, report.authorId),
     division: report.division,
     approverId: report.approverId,
-  }
+  }),
+  commentableFields: () => ANNUAL_REPORT_FIELDS,
 }
 
 /** 自分のその年度の報告書 */
@@ -324,7 +317,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
-    await updateIfUnchanged(db, report, EDITABLE_REPORT_STATUSES, input)
+    await updateIfUnchanged(db, annualReports, report, EDITABLE_REPORT_STATUSES, input)
     return c.json({ ok: true })
   })
 
@@ -336,93 +329,20 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const report = await findAnnualReport(db, c.req.param('id'))
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-
-    // 部員は所属部署の部署長、役職者は自分で選んだ承認者が承認する
-    const approvalSteps = approvalStepsFor(session)
-    const designated = approvalSteps[0] === 'designated'
-    if (designated && !input.approverId) throw badRequest('承認者を選んでください')
-    const approverId = designated ? input.approverId : null
-    await assertApprover(db, session.userId, approverId)
-    await updateIfUnchanged(db, report, EDITABLE_REPORT_STATUSES, {
-      ...input,
-      approverId,
-      status: 'submitted',
-      submittedAt: new Date().toISOString(),
-      approvalSteps,
-      currentStep: 0,
-    })
-
-    const summary = await summaryOf(db, { ...report, division: input.division, approverId })
-    runInBackground(c, notifyAwaitingReview(c.env, db, summary, approvalSteps[0], report.status === 'rejected' ? 'resubmitted' : 'submitted'))
+    await submitReport(c, db, annualReportStore, report, input)
     return c.json({ ok: true })
   })
 
   // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ
   .post('/:id/withdraw', async (c) => {
-    const session = c.get('session')
     const db = createDb(c.env)
-    const report = await findAnnualReport(db, c.req.param('id'))
-    if (report.authorId !== session.userId) throw forbidden()
-    if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません。ページを再読み込みしてください。')
-    await updateIfUnchanged(db, report, ['submitted'], { status: 'draft' })
+    await withdrawReport(c, db, annualReportStore, await findAnnualReport(db, c.req.param('id')))
     return c.json({ ok: true })
   })
 
   .post('/:id/review', validate('json', reportReviewSchema), async (c) => {
-    const session = c.get('session')
-    const input = c.req.valid('json')
     const db = createDb(c.env)
-    const report = await findAnnualReport(db, c.req.param('id'))
-    if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません')
-    if (!canReviewNow(session, report)) throw forbidden()
-    const step = report.approvalSteps[report.currentStep]
-
-    // 範囲コメントは、確認している本文のその位置を指していること
-    const comments = (input.decision === 'reject' ? input.comments : []).map(({ field, ...comment }) => {
-      if (!isAnnualField(field)) throw badRequest('コメントできない項目です')
-      if (report[field].slice(comment.start, comment.end) !== comment.quote) {
-        throw badRequest('コメントした範囲の本文が変わっています。ページを再読み込みしてください。')
-      }
-      return { ...comment, field }
-    })
-
-    const nextStep = report.currentStep + 1
-    const finished = input.decision === 'approve' && nextStep >= report.approvalSteps.length
-    await updateIfUnchanged(
-      db,
-      report,
-      ['submitted'],
-      input.decision === 'reject'
-        ? { status: 'rejected' }
-        : finished
-          ? { status: 'approved', approvedAt: new Date().toISOString() }
-          : { currentStep: nextStep },
-    )
-
-    const reviewId = crypto.randomUUID()
-    await db.batch([
-      db.insert(annualReportReviews).values({
-        id: reviewId,
-        reportId: report.id,
-        reviewerId: session.userId,
-        step,
-        decision: input.decision,
-        comment: input.comment,
-      }),
-      ...comments.map((comment) => db.insert(annualReportComments).values({ id: crypto.randomUUID(), reviewId, ...comment })),
-    ])
-
-    const summary = await summaryOf(db, report)
-    if (input.decision === 'reject') {
-      runInBackground(
-        c,
-        notifyRejected(c.env, db, summary, { reviewerName: await nameOf(db, session.userId), step, comment: input.comment, inlineCount: comments.length }),
-      )
-    } else if (finished) {
-      runInBackground(c, notifyApproved(c.env, db, summary))
-    } else {
-      runInBackground(c, notifyAwaitingReview(c.env, db, summary, report.approvalSteps[nextStep], 'advanced'))
-    }
+    await reviewReport(c, db, annualReportStore, await findAnnualReport(db, c.req.param('id')), c.req.valid('json'))
     return c.json({ ok: true })
   })
 

@@ -23,12 +23,21 @@ const PARAGRAPHS = {
   title: '1EBD6304',
 } as const
 
-const escapeXml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+/**
+ * XML に書けない制御文字（タブ・改行以外）。入っていると Word が「ファイルが壊れている」として開けなくなるので取り除く。
+ * PowerPoint などからコピーした改行（U+000B）・改ページ（U+000C）は、取り除く前に runsOf で改行にする
+ */
+// eslint-disable-next-line no-control-regex
+const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g
+
+const escapeXml = (value: string) =>
+  value.replace(INVALID_XML_CHARS, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** 文字列を段落の中身（改行は <w:br/>）にする。文字の大きさは様式の欄に合わせて 11pt */
 function runsOf(value: string): string {
   const rPr = '<w:rPr><w:rFonts w:hint="eastAsia"/><w:sz w:val="22"/></w:rPr>'
   return value
+    .replace(/\r\n?|\v|\f/g, '\n')
     .split('\n')
     .map((line, i) => `<w:r>${rPr}${i > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`)
     .join('')

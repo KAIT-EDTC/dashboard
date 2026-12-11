@@ -10,7 +10,7 @@ import { assertStorageAvailable, photoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { rulesOf } from '../events/category-rules'
 import { canView, isApprover } from './access'
-import { assertApprover, assertEditable, assertOwnDivision, findReport, submitReport, updateIfUnchanged, type ReportRow } from './common'
+import { activityReportStore, assertApprover, assertEditable, assertOwnDivision, findReport, submitReport, updateIfUnchanged, type ReportRow } from './common'
 import { findEventForSummary, submissionProgress, summaryMembersOf, summaryReportOf, summaryWriterIdOf, type SummaryMember } from './queries'
 
 /**
@@ -200,7 +200,7 @@ export const summariesRoute = new Hono<AppEnv>()
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
     const members = await summaryMembersOf(db, report.eventId)
-    await updateIfUnchanged(db, report, EDITABLE_REPORT_STATUSES, { ...input, analyses: analysesFor(members, analyses) })
+    await updateIfUnchanged(db, activityReports, report, EDITABLE_REPORT_STATUSES, { ...input, analyses: analysesFor(members, analyses) })
     return c.json({ ok: true })
   })
 
@@ -219,7 +219,7 @@ export const summariesRoute = new Hono<AppEnv>()
     const sorted = analysesFor(members, analyses)
     if (sorted.some((a) => a.text.length === 0)) throw badRequest('参加者全員の自己分析を入力してください')
 
-    await submitReport(c, db, report, { ...input, analyses: sorted })
+    await submitReport(c, db, activityReportStore, report, { ...input, analyses: sorted })
     return c.json({ ok: true })
   })
 
