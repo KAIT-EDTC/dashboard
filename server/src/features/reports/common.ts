@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Context } from 'hono'
-import { approvalStepsFor, EDITABLE_REPORT_STATUSES, isEditableStatus, isLeader, type Division, type ReportKind, type ReportStatus } from '@edtc/shared'
+import { approvalStepsFor, EDITABLE_REPORT_STATUSES, isEditableStatus, isOfficer, type Division, type ReportKind, type ReportStatus } from '@edtc/shared'
 import type { Db } from '../../db'
 import { activityReports, events, userDivisions, users } from '../../db/schema'
 import type { AppEnv, Session } from '../../env'
@@ -40,12 +40,12 @@ export async function assertOwnDivision(db: Db, userId: string, division: Divisi
   if (!row) throw badRequest('所属していない部署は選べません。プロフィールの所属部署を確認してください。')
 }
 
-/** 役職者が選ぶ承認者は、自分以外の部署長・本部長・代表 */
+/** 部署長が選ぶ承認者は、自分以外の本部長・代表 */
 export async function assertApprover(db: Db, userId: string, approverId: string | null) {
   if (!approverId) return
   const approver = await db.select({ headOf: users.headOf, officer: users.officer }).from(users).where(eq(users.id, approverId)).get()
-  if (approverId === userId || !approver || !isLeader(approver)) {
-    throw badRequest('承認者は自分以外の部署長・本部長・代表から選んでください')
+  if (approverId === userId || !approver || !isOfficer(approver)) {
+    throw badRequest('承認者は自分以外の本部長・代表から選んでください')
   }
 }
 
@@ -83,7 +83,7 @@ export async function summaryOf(db: Db, report: ReportRow) {
 }
 
 /**
- * 提出する。部員は所属部署の部署長、役職者（部署長・本部長・代表）は自分で選んだ承認者が承認する。
+ * 提出する。部署長以外（副部長・本部長・代表を含む）は所属部署の部署長、部署長は自分以外の本部長か代表から選んだ承認者が承認する。
  * input は提出時の内容（下書きの保存も兼ねる）
  */
 export async function submitReport(

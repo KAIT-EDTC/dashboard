@@ -1,4 +1,4 @@
-import { isLeader, summaryDraftSchema, summarySubmitSchema } from '@edtc/shared'
+import { isDivisionHead, summaryDraftSchema, summarySubmitSchema } from '@edtc/shared'
 import { useMemo } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
@@ -62,7 +62,7 @@ export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
         divisions={me.divisions}
         canDelete={false}
         autosave={autosave}
-        isLeader={isLeader(me)}
+        isLeader={isDivisionHead(me)}
         approvers={approvers}
       />
     </>

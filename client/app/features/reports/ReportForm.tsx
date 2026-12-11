@@ -30,7 +30,7 @@ type Props = {
   rejection?: ReportReview
   /** 右側の列に追加で出すもの（承認の流れ・履歴） */
   aside?: ReactNode
-  /** 役職者（部署長・本部長・代表）なら承認者を選ぶ */
+  /** 部署長なら承認者（本部長・代表）を選ぶ */
   isLeader: boolean
   /** 承認者の候補（自分以外の部署長・本部長・代表） */
   approvers: ApproverCandidate[]

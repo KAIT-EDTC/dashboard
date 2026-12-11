@@ -1,5 +1,5 @@
 import {
-  isLeader,
+  isDivisionHead,
   REPORT_KIND_LABELS,
   reportDraftSchema,
   reportReviewSchema,
@@ -98,7 +98,7 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
     divisions: me.divisions,
     canDelete,
     rejection: latestRejection(report.reviews),
-    isLeader: isLeader(me),
+    isLeader: isDivisionHead(me),
     approvers,
     aside: <ReviewProgress report={report} />,
   }
