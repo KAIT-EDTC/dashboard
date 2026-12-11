@@ -5,7 +5,6 @@ import type { api } from '~/lib/api'
 type AnnualApi = (typeof api)['annual-reports']
 
 export type AnnualCurrent = InferResponseType<AnnualApi['current']['$get'], 200>
-export type MyAnnualReport = InferResponseType<AnnualApi['mine']['$get'], 200>['reports'][number]
 export type AnnualReviewItem = InferResponseType<AnnualApi['review']['$get'], 200>['reports'][number]
 export type AnnualStatus = InferResponseType<AnnualApi['status']['$get'], 200>
 export type AnnualStatusMember = AnnualStatus['members'][number]

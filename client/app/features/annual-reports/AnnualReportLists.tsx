@@ -1,6 +1,6 @@
 import { isEditableStatus, isPastAnnualReportDeadline } from '@edtc/shared'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
 import { Badge } from '~/components/ui/Badge'
@@ -8,12 +8,13 @@ import { Button, ButtonLink } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { DownloadIcon, EditIcon, FileTextIcon, PenIcon } from '~/components/ui/Icons'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
+import { inputStyleRaw } from '~/components/ui/Field'
 import { ApiError } from '~/lib/api'
 import { formatDate, formatTimestamp, fullName } from '~/lib/format'
 import { DeadlineBadge } from './AnnualReportInfo'
 import { annualReportTitle } from './content'
 import { exportAnnualReports } from './export'
-import type { AnnualCurrent, AnnualReviewItem, AnnualStatus, MyAnnualReport } from './types'
+import type { AnnualCurrent, AnnualReviewItem, AnnualStatus } from './types'
 
 const rowStyle = css({
   display: 'flex',
@@ -95,27 +96,6 @@ export function CurrentAnnualReportCard({ current }: { current: AnnualCurrent })
   )
 }
 
-/** 自分の年間報告書（今年度以外も） */
-export function MyAnnualReportList({ reports }: { reports: MyAnnualReport[] }) {
-  if (reports.length === 0) return null
-  return (
-    <Card title="自分の年間報告書" padded={false}>
-      <ul>
-        {reports.map((report) => (
-          <li key={report.id}>
-            <Link to={annualReportPath(report.id)} className={rowStyle}>
-              <span className={titleStyle}>{annualReportTitle(report.fiscalYear)}</span>
-              {report.division && <Badge>{report.division}</Badge>}
-              <ReportStatusBadge status={report.status} step={report.approvalSteps[report.currentStep]} />
-              <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(report.updatedAt)}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Card>
-  )
-}
-
 /** 承認待ちの年間報告書（いまの段階を自分が担当しているもの） */
 export function AnnualReviewList({ reports }: { reports: AnnualReviewItem[] }) {
   if (reports.length === 0) return null
@@ -143,9 +123,12 @@ export function AnnualReviewList({ reports }: { reports: AnnualReviewItem[] }) {
 
 const memberStyle = css({ display: 'flex', alignItems: 'center', gap: 'sm', px: 'sm', py: 'xs', borderRadius: 'md', color: 'fg', fontSize: 'sm' })
 
-/** 提出状況: メンバー全員の、その年度の年間報告書の状況（下書きは未提出として扱う） */
+const yearSelectStyle = css(inputStyleRaw, { w: 'auto', py: '2px', px: '8px', fontSize: 'sm', fontWeight: '600' })
+
+/** 提出状況: メンバー全員の、選んだ年度の年間報告書の状況（下書きは未提出として扱う）。年度を切り替えると去年度以前も見られる */
 export function AnnualStatusCard({ status }: { status: AnnualStatus }) {
-  const { fiscalYear, deadline, members } = status
+  const { fiscalYear, deadline, members, years } = status
+  const navigate = useNavigate()
   const count = (value: string | null) => members.filter((m) => m.status === value).length
   const approved = count('approved')
   return (
@@ -153,6 +136,18 @@ export function AnnualStatusCard({ status }: { status: AnnualStatus }) {
       title={
         <span className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'sm' })}>
           提出状況
+          <select
+            aria-label="年度"
+            value={fiscalYear}
+            onChange={(e) => navigate(`?tab=annual&year=${e.currentTarget.value}`, { preventScrollReset: true })}
+            className={yearSelectStyle}
+          >
+            {years.map((year) => (
+              <option key={year} value={year}>
+                {year}年度
+              </option>
+            ))}
+          </select>
           <span className={css({ fontSize: 'xs', fontWeight: '400', color: 'fg.muted' })}>期限 {formatDate(deadline, { withYear: true })}</span>
         </span>
       }

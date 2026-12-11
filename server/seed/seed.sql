@@ -456,3 +456,20 @@ INSERT INTO annual_report_reviews (id, report_id, reviewer_id, step, decision, c
 
 INSERT INTO annual_report_comments (id, review_id, field, start, "end", quote, body, suggestion) VALUES
   ('seed-ancm-01', 'seed-anrv-02', 'learnings', 145, 180, 'いろいろなことを経験できてとても楽しい一年だった。来年もがんばりたい。', '感想になっているので、具体的に何ができるようになったかを書いてください。', NULL);
+
+-- 去年度の年間報告書（提出状況の年度切り替えの確認用。本文は今年度の分を使い回す）
+-- 山本さん・中村さん・田中さん: 承認済み / 山田さん: 部署長の確認待ちのまま年度が変わった
+WITH
+  p(id, author_id, source_id, division, status) AS (VALUES
+    ('seed-an-11', 'seed-07', 'seed-an-01', '企画部', 'approved'),
+    ('seed-an-12', 'seed-08', 'seed-an-02', '広報部', 'approved'),
+    ('seed-an-13', 'seed-04', 'seed-an-02', '広報部', 'approved'),
+    ('seed-an-14', 'seed-12', 'seed-an-03', '企画部', 'submitted')
+  )
+INSERT INTO annual_reports (id, fiscal_year, author_id, division, activities, learnings, outlook, status, submitted_at, approval_steps, approved_at)
+SELECT
+  p.id, s.fiscal_year - 1, p.author_id, p.division, s.activities, s.learnings, s.outlook, p.status,
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-370 days'),
+  '["division_head"]',
+  CASE WHEN p.status = 'approved' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days') END
+FROM p JOIN annual_reports s ON s.id = p.source_id;

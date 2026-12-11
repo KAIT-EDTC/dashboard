@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -101,25 +101,6 @@ export const annualReportsRoute = new Hono<AppEnv>()
     return c.json({ ...yearInfo(fiscalYear), report: report ?? null })
   })
 
-  // 自分の年間報告書（全年度）
-  .get('/mine', async (c) => {
-    const reports = await createDb(c.env)
-      .select({
-        id: annualReports.id,
-        fiscalYear: annualReports.fiscalYear,
-        status: annualReports.status,
-        division: annualReports.division,
-        approvalSteps: annualReports.approvalSteps,
-        currentStep: annualReports.currentStep,
-        submittedAt: annualReports.submittedAt,
-        updatedAt: annualReports.updatedAt,
-      })
-      .from(annualReports)
-      .where(eq(annualReports.authorId, c.get('session').userId))
-      .orderBy(desc(annualReports.fiscalYear))
-    return c.json({ reports: reports.map((r) => ({ ...r, deadline: annualReportDeadline(r.fiscalYear) })) })
-  })
-
   // 承認待ちのうち、いまの段階を自分が担当しているもの
   .get('/review', async (c) => {
     const session = c.get('session')
@@ -133,12 +114,13 @@ export const annualReportsRoute = new Hono<AppEnv>()
     return c.json({ reports: submitted.filter((r) => canReviewNow(session, r)) })
   })
 
-  // 提出状況: メンバー全員の、その年度の年間報告書の状況（中身は見せない。下書きは未提出扱い）
+  // 提出状況: メンバー全員の、その年度の年間報告書の状況（中身は見せない。下書きは未提出扱い）。years は切り替えられる年度（新しい順）
   .get('/status', validate('query', fiscalYearQuery), async (c) => {
     const { userId } = c.get('session')
-    const fiscalYear = c.req.valid('query').fiscalYear ?? currentAnnualReportYear()
+    const current = currentAnnualReportYear()
+    const fiscalYear = c.req.valid('query').fiscalYear ?? current
     const db = createDb(c.env)
-    const [members, reports] = await Promise.all([
+    const [members, reports, written] = await Promise.all([
       db.query.users.findMany({
         columns: memberSummaryColumns,
         with: { divisions: { columns: { division: true } } },
@@ -153,10 +135,13 @@ export const annualReportsRoute = new Hono<AppEnv>()
         })
         .from(annualReports)
         .where(eq(annualReports.fiscalYear, fiscalYear)),
+      db.selectDistinct({ fiscalYear: annualReports.fiscalYear }).from(annualReports),
     ])
+    const years = [...new Set([current, ...written.map((w) => w.fiscalYear)])].filter((y) => y <= current).sort((a, b) => b - a)
     const reportOf = new Map(reports.map((r) => [r.authorId, r]))
     return c.json({
       ...yearInfo(fiscalYear),
+      years,
       members: members.map(({ divisions, ...user }) => {
         const report = reportOf.get(user.id)
         const shown = report && report.status !== 'draft' ? report : undefined
