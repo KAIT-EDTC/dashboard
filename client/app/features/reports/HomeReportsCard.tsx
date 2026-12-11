@@ -1,4 +1,4 @@
-import { isEditableStatus, todayInJst, type ReportStatus } from '@edtc/shared'
+import { isEditableStatus, type ReportStatus } from '@edtc/shared'
 import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
@@ -8,7 +8,7 @@ import { EmptyState } from '~/components/ui/EmptyState'
 import { CheckIcon, FileTextIcon } from '~/components/ui/Icons'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { annualReportPath } from '~/features/annual-reports/AnnualReportLists'
-import { annualReportTitle } from '~/features/annual-reports/content'
+import { annualReportTitle, isAnnualReportOpen } from '~/features/annual-reports/content'
 import type { AnnualCurrent, AnnualReviewItem } from '~/features/annual-reports/types'
 import { formatDateTime, formatTimestamp, fullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
@@ -31,7 +31,7 @@ const needsAction = (status: ReportStatus | null) => !status || isEditableStatus
 type Row = { key: string; to: string; startsAt: string; title: string; status: ReportStatus | null; summary?: SummaryTarget }
 
 /** 年間報告書をホームに出すか（11月の第2金曜日から、提出するまで） */
-export const showsAnnual = (annual: AnnualCurrent) => needsAction(annual.report?.status ?? null) && todayInJst() >= annual.opensOn
+export const showsAnnual = (annual: AnnualCurrent) => needsAction(annual.report?.status ?? null) && isAnnualReportOpen(annual)
 
 /** ホーム用: 自分が出す活動報告書・まとめ報告書・年間報告書 */
 export function HomeReportsCard({ targets, summaries, annual }: { targets: ReportTarget[]; summaries: SummaryTarget[]; annual: AnnualCurrent }) {

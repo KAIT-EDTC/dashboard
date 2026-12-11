@@ -4,6 +4,7 @@ import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { AnnualReviewList, AnnualStatusCard, CurrentAnnualReportCard } from '~/features/annual-reports/AnnualReportLists'
+import { isAnnualReportOpen } from '~/features/annual-reports/content'
 import { showsAnnual } from '~/features/reports/HomeReportsCard'
 import { MyReportList, ReviewList, SummaryTargetList, TargetList } from '~/features/reports/ReportLists'
 import { SubmissionStatus } from '~/features/reports/SubmissionStatus'
@@ -62,7 +63,8 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       </div>
       {tab === 'targets' && (
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-          <CurrentAnnualReportCard current={annualCurrent} />
+          {/* 4月に年度が変わったら、11月の第2金曜日まで出さない（それより前に書き始めていれば出す） */}
+          {(isAnnualReportOpen(annualCurrent) || annualCurrent.report) && <CurrentAnnualReportCard current={annualCurrent} />}
           <SummaryTargetList summaries={summaries} />
           <TargetList targets={targets} />
         </div>
