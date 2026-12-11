@@ -12,16 +12,16 @@ import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: '活動報告書 | EDTC ダッシュボード' }]
 
-const TABS = ['targets', 'annual', 'mine', 'review', 'status'] as const
+const TABS = ['targets', 'mine', 'review', 'status'] as const
 type Tab = (typeof TABS)[number]
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams
   const param = params.get('tab')
-  // 年間報告書の提出状況で見る年度（未指定なら今年度）
+  // 提出状況タブで見る年間報告書の年度（未指定なら今年度）
   const year = params.get('year') ?? undefined
   const tab: Tab = (TABS as readonly string[]).includes(param ?? '') ? (param as Tab) : 'targets'
-  // 承認待ちの件数はタブに出すので常に読む（承認する立場でなければ空）。提出状況・年間報告書の一覧はそのタブを開いたときだけ
+  // 承認待ちの件数はタブに出すので常に読む（承認する立場でなければ空）。提出状況（活動報告書・年間報告書）はそのタブを開いたときだけ
   const annual = api['annual-reports']
   const [{ targets, summaries }, { reports: mine }, { reports: review }, { reports: annualReview }, annualCurrent, status, annualStatus] =
     await Promise.all([
@@ -31,7 +31,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
       unwrap(annual.review.$get()),
       unwrap(annual.current.$get()),
       tab === 'status' ? unwrap(api.reports.status.$get()) : Promise.resolve({ events: [] }),
-      tab === 'annual' ? unwrap(annual.status.$get({ query: year ? { fiscalYear: year } : {} })) : Promise.resolve(null),
+      tab === 'status' ? unwrap(annual.status.$get({ query: year ? { fiscalYear: year } : {} })) : Promise.resolve(null),
     ])
   return { tab, targets, summaries, mine, review, annualReview, annualCurrent, annualStatus, statusEvents: status.events }
 }
@@ -42,7 +42,9 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
   const { tab, targets, summaries, mine, review, annualReview, annualCurrent, annualStatus, statusEvents } = loaderData
   const me = useCurrentUser()
   const isReviewer = isLeader(me)
-  const unwritten = targets.filter((t) => !t.reportStatus).length + summaries.filter((s) => !s.reportStatus).length
+  // 年間報告書は、出す時期（11月の第2金曜日から）にまだ書いていなければ数える
+  const unwrittenAnnual = showsAnnual(annualCurrent) && !annualCurrent.report ? 1 : 0
+  const unwritten = targets.filter((t) => !t.reportStatus).length + summaries.filter((s) => !s.reportStatus).length + unwrittenAnnual
   const reviewCount = review.length + annualReview.length
 
   return (
@@ -52,7 +54,6 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
         <TabLinks
           items={[
             { to: '?', label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント', active: tab === 'targets' },
-            { to: '?tab=annual', label: showsAnnual(annualCurrent) ? '年間報告書（未提出）' : '年間報告書', active: tab === 'annual' },
             { to: '?tab=mine', label: '自分の報告書', active: tab === 'mine' },
             ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, active: tab === 'review' }] : []),
             { to: '?tab=status', label: '提出状況', active: tab === 'status' },
@@ -61,14 +62,9 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       </div>
       {tab === 'targets' && (
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
+          <CurrentAnnualReportCard current={annualCurrent} />
           <SummaryTargetList summaries={summaries} />
           <TargetList targets={targets} />
-        </div>
-      )}
-      {tab === 'annual' && (
-        <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-          <CurrentAnnualReportCard current={annualCurrent} />
-          {annualStatus && <AnnualStatusCard status={annualStatus} />}
         </div>
       )}
       {tab === 'mine' && <MyReportList reports={mine} />}
@@ -78,7 +74,12 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
           {(review.length > 0 || annualReview.length === 0) && <ReviewList reports={review} />}
         </div>
       )}
-      {tab === 'status' && <SubmissionStatus events={statusEvents} />}
+      {tab === 'status' && (
+        <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
+          {annualStatus && <AnnualStatusCard status={annualStatus} />}
+          <SubmissionStatus events={statusEvents} />
+        </div>
+      )}
     </>
   )
 }

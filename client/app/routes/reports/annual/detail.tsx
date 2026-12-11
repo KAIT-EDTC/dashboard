@@ -46,7 +46,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   switch (intent) {
     case 'delete': {
       const result = await run(() => unwrap(reports.$delete({ param })))
-      return 'ok' in result ? redirect('/reports?tab=annual') : result
+      return 'ok' in result ? redirect('/reports') : result
     }
     case 'save': {
       const parsed = annualReportDraftSchema.safeParse(content)
@@ -96,10 +96,10 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
         actions={report.status === 'approved' && <AnnualExportButton reportId={report.id} />}
         back={
           isAuthor
-            ? { to: '/reports?tab=annual', label: '年間報告書' }
+            ? { to: '/reports', label: '対象イベント' }
             : canReview
               ? { to: '/reports?tab=review', label: '承認待ち' }
-              : { to: '/reports?tab=annual', label: '年間報告書' }
+              : { to: '/reports?tab=status', label: '提出状況' }
         }
       />
       {canEdit ? (

@@ -135,11 +135,11 @@ export function AnnualStatusCard({ status }: { status: AnnualStatus }) {
     <Card
       title={
         <span className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'sm' })}>
-          提出状況
+          年間報告書の提出状況
           <select
             aria-label="年度"
             value={fiscalYear}
-            onChange={(e) => navigate(`?tab=annual&year=${e.currentTarget.value}`, { preventScrollReset: true })}
+            onChange={(e) => navigate(`?tab=status&year=${e.currentTarget.value}`, { preventScrollReset: true })}
             className={yearSelectStyle}
           >
             {years.map((year) => (

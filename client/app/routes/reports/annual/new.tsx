@@ -47,7 +47,7 @@ export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps
   const me = useCurrentUser()
   return (
     <>
-      <PageHeader title={annualReportTitle(fiscalYear)} description="年間報告書を書く" back={{ to: '/reports?tab=annual', label: '年間報告書' }} />
+      <PageHeader title={annualReportTitle(fiscalYear)} description="年間報告書を書く" back={{ to: '/reports', label: '対象イベント' }} />
       <AnnualReportForm
         context={{ fiscalYear, deadline, author, submittedAt: null }}
         initial={{ division, activities: '', learnings: '', outlook: '', approverId: null }}
