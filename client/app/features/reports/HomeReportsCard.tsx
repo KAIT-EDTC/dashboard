@@ -1,4 +1,4 @@
-import { isEditableStatus, type ReportStatus } from '@edtc/shared'
+import { isEditableStatus, todayInJst, type ReportStatus } from '@edtc/shared'
 import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
@@ -6,6 +6,10 @@ import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { CheckIcon, FileTextIcon } from '~/components/ui/Icons'
+import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
+import { annualReportPath } from '~/features/annual-reports/AnnualReportLists'
+import { annualReportTitle } from '~/features/annual-reports/content'
+import type { AnnualCurrent, AnnualReviewItem } from '~/features/annual-reports/types'
 import { formatDateTime, formatTimestamp, fullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import type { ReportTarget, ReviewItem, SummaryTarget } from './types'
@@ -26,8 +30,11 @@ const needsAction = (status: ReportStatus | null) => !status || isEditableStatus
 
 type Row = { key: string; to: string; startsAt: string; title: string; status: ReportStatus | null; summary?: SummaryTarget }
 
-/** ホーム用: 自分が出す活動報告書・まとめ報告書 */
-export function HomeReportsCard({ targets, summaries }: { targets: ReportTarget[]; summaries: SummaryTarget[] }) {
+/** 年間報告書をホームに出すか（12月1日から、提出するまで） */
+const showsAnnual = (annual: AnnualCurrent) => needsAction(annual.report?.status ?? null) && todayInJst() >= annual.opensOn
+
+/** ホーム用: 自分が出す活動報告書・まとめ報告書・年間報告書 */
+export function HomeReportsCard({ targets, summaries, annual }: { targets: ReportTarget[]; summaries: SummaryTarget[]; annual: AnnualCurrent }) {
   const rows: Row[] = [
     ...summaries
       .filter((s) => needsAction(s.reportStatus))
@@ -52,10 +59,26 @@ export function HomeReportsCard({ targets, summaries }: { targets: ReportTarget[
 
   return (
     <Card title="自分が出す報告書" action={<Link to="/reports" className={css({ fontSize: 'sm' })}>すべて見る</Link>} padded={false}>
-      {rows.length === 0 ? (
+      {rows.length === 0 && !showsAnnual(annual) ? (
         <EmptyState icon={<FileTextIcon size={28} />} title="出す報告書はありません" />
       ) : (
         <ul>
+          {showsAnnual(annual) && (
+            <li>
+              <Link to={annualReportPath(annual.report?.id ?? null)} className={rowLink}>
+                <span className={css({ flex: 1, minW: 0 })}>
+                  <span className={css({ display: 'flex', alignItems: 'center', gap: 'xs', fontWeight: '500' })}>
+                    <Badge tone="accent">年間</Badge>
+                    <span className={css({ truncate: true })}>{annualReportTitle(annual.fiscalYear)}</span>
+                  </span>
+                  <span className={css({ display: 'block', mt: '2px' })}>
+                    <DeadlineBadge fiscalYear={annual.fiscalYear} deadline={annual.deadline} status={annual.report?.status ?? null} />
+                  </span>
+                </span>
+                <ReportStatusBadge status={annual.report?.status ?? null} />
+              </Link>
+            </li>
+          )}
           {rows.map((row) => (
             <li key={row.key}>
               <Link to={row.to} className={rowLink}>
@@ -80,21 +103,40 @@ export function HomeReportsCard({ targets, summaries }: { targets: ReportTarget[
 }
 
 /** ホーム用: 自分が確認する（承認待ちの）報告書。承認する立場の人だけに出す */
-export function HomeReviewCard({ reports }: { reports: ReviewItem[] }) {
+export function HomeReviewCard({ reports, annual }: { reports: ReviewItem[]; annual: AnnualReviewItem[] }) {
+  const rows = [
+    ...annual.map((report) => ({
+      key: `annual-${report.id}`,
+      to: annualReportPath(report.id),
+      author: report.author,
+      kind: 'annual' as const,
+      title: annualReportTitle(report.fiscalYear),
+      submittedAt: report.submittedAt,
+    })),
+    ...reports.map((report) => ({
+      key: report.id,
+      to: `/reports/${report.id}`,
+      author: report.author,
+      kind: report.kind,
+      title: report.event.title,
+      submittedAt: report.submittedAt,
+    })),
+  ].sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''))
   return (
     <Card title="承認待ちの報告書" action={<Link to="/reports?tab=review" className={css({ fontSize: 'sm' })}>すべて見る</Link>} padded={false}>
-      {reports.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" />
       ) : (
         <ul>
-          {reports.slice(0, 5).map((report) => (
-            <li key={report.id}>
-              <Link to={`/reports/${report.id}`} className={rowLink}>
+          {rows.slice(0, 5).map((report) => (
+            <li key={report.key}>
+              <Link to={report.to} className={rowLink}>
                 <Avatar user={report.author} size={24} />
                 <span className={css({ flex: 1, minW: 0 })}>
                   <span className={css({ display: 'flex', alignItems: 'center', gap: 'xs', fontWeight: '500' })}>
                     {report.kind === 'summary' && <Badge tone="accent">まとめ</Badge>}
-                    <span className={css({ truncate: true })}>{report.event.title}</span>
+                    {report.kind === 'annual' && <Badge tone="accent">年間</Badge>}
+                    <span className={css({ truncate: true })}>{report.title}</span>
                   </span>
                   <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.muted', truncate: true })}>
                     {fullName(report.author)}

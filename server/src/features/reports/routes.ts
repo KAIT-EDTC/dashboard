@@ -424,7 +424,8 @@ export const reportsRoute = new Hono<AppEnv>()
     const comments = input.decision === 'reject' ? input.comments : []
     for (const comment of comments) {
       if (!COMMENTABLE_FIELDS_OF[report.kind].includes(comment.field)) throw badRequest('コメントできない項目です')
-      if (report[comment.field].slice(comment.start, comment.end) !== comment.quote) {
+      const text = (report as Partial<Record<typeof comment.field, string>>)[comment.field] ?? ''
+      if (text.slice(comment.start, comment.end) !== comment.quote) {
         throw badRequest('コメントした範囲の本文が変わっています。ページを再読み込みしてください。')
       }
     }

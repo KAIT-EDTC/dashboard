@@ -58,8 +58,8 @@ export const HOSTINGS = ['host', 'guest'] as const
 export type Hosting = (typeof HOSTINGS)[number]
 export const HOSTING_LABELS: Record<Hosting, string> = { host: '主催', guest: '参加' }
 
-/** 範囲を選んでコメントできる文章の項目（番号はこの順に振る） */
-export const COMMENTABLE_FIELDS = ['content', 'reflection', 'overview', 'impressions', 'notes'] as const
+/** 範囲を選んでコメントできる文章の項目（番号はこの順に振る）。activities 以降は年間報告書の項目 */
+export const COMMENTABLE_FIELDS = ['content', 'reflection', 'overview', 'impressions', 'notes', 'activities', 'learnings', 'outlook'] as const
 export type CommentableField = (typeof COMMENTABLE_FIELDS)[number]
 /** 種類ごとの、範囲コメントできる項目 */
 export const COMMENTABLE_FIELDS_OF: Record<ReportKind, readonly CommentableField[]> = {

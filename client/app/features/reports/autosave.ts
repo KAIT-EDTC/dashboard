@@ -6,7 +6,8 @@ import type { ReportContent, SummaryContent } from './content'
 /** 自動保存。失敗したら画面に出すメッセージを返す（成功なら null） */
 export type Autosave<T = ReportContent> = (content: T) => Promise<string | null>
 
-async function attempt<S extends z.ZodType>(schema: S, content: unknown, save: (json: z.output<S>) => Promise<unknown>) {
+/** 検査してから保存する。年間報告書の自動保存でも使う */
+export async function attemptSave<S extends z.ZodType>(schema: S, content: unknown, save: (json: z.output<S>) => Promise<unknown>) {
   const parsed = schema.safeParse(content)
   if (!parsed.success) return parsed.error.issues[0]?.message ?? '入力内容を確認してください'
   try {
@@ -23,22 +24,22 @@ async function attempt<S extends z.ZodType>(schema: S, content: unknown, save: (
 export const saveDraft =
   (reportId: string): Autosave =>
   (content) =>
-    attempt(reportDraftSchema, content, (json) => unwrap(api.reports[':id'].$put({ param: { id: reportId }, json })))
+    attemptSave(reportDraftSchema, content, (json) => unwrap(api.reports[':id'].$put({ param: { id: reportId }, json })))
 
 /** 作成ページ: 初めての保存で報告書を作る */
 export const createDraft =
   (eventId: string): Autosave =>
   (content) =>
-    attempt(reportDraftSchema, content, (json) => unwrap(api.reports.$post({ json: { ...json, eventId } })))
+    attemptSave(reportDraftSchema, content, (json) => unwrap(api.reports.$post({ json: { ...json, eventId } })))
 
 /** まとめ報告書を上書き保存する */
 export const saveSummaryDraft =
   (reportId: string): Autosave<SummaryContent> =>
   (content) =>
-    attempt(summaryDraftSchema, content, (json) => unwrap(api.reports.summaries[':id'].$put({ param: { id: reportId }, json })))
+    attemptSave(summaryDraftSchema, content, (json) => unwrap(api.reports.summaries[':id'].$put({ param: { id: reportId }, json })))
 
 /** まとめ報告書の作成ページ: 初めての保存で作る */
 export const createSummaryDraft =
   (eventId: string): Autosave<SummaryContent> =>
   (content) =>
-    attempt(summaryDraftSchema, content, (json) => unwrap(api.reports.summaries.$post({ json: { ...json, eventId } })))
+    attemptSave(summaryDraftSchema, content, (json) => unwrap(api.reports.summaries.$post({ json: { ...json, eventId } })))

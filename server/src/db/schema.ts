@@ -1,6 +1,7 @@
 import { relations, sql } from 'drizzle-orm'
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import {
+  ANNUAL_REPORT_FIELDS,
   APPROVAL_STEPS,
   BLOG_STATUSES,
   COMMENTABLE_FIELDS,
@@ -463,6 +464,89 @@ export const activityReportComments = sqliteTable(
   (t) => [index('activity_report_comments_review_idx').on(t.reviewId)],
 )
 
+// ---------------------------------------------------------------------------
+// 年間報告書
+// ---------------------------------------------------------------------------
+
+/**
+ * 年間報告書（年間振り返りの Word 様式）。年度ごとに1人1枚。
+ * 学部学科・学籍番号・氏名はユーザーが正なので持たない。承認の流れは活動報告書と同じ
+ */
+export const annualReports = sqliteTable(
+  'annual_reports',
+  {
+    id: text('id').primaryKey(),
+    /** 年度（4月始まり） */
+    fiscalYear: integer('fiscal_year').notNull(),
+    authorId: text('author_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 報告する所属部署。この部署の部長が承認する */
+    division: text('division').$type<Division>(),
+    /** EDTCで活動した内容や部署での仕事 */
+    activities: text('activities').notNull().default(''),
+    /** 活動する中で得た学びや技術 */
+    learnings: text('learnings').notNull().default(''),
+    /** 今後の展望や身に着けたい技術 */
+    outlook: text('outlook').notNull().default(''),
+
+    status: text('status', { enum: REPORT_STATUSES }).notNull().default('draft'),
+    submittedAt: text('submitted_at'),
+    /** 提出時に提出者の立場から決めた承認の流れ（部員: 部署長 / 役職者: 選んだ承認者） */
+    approvalSteps: text('approval_steps', { mode: 'json' }).$type<ApprovalStep[]>().notNull().default(sql`'[]'`),
+    /** 役職者が選んだ承認者（自分以外の部署長・本部長・代表） */
+    approverId: text('approver_id').references(() => users.id, { onDelete: 'set null' }),
+    /** いま確認している段階（approvalSteps の位置）。差し戻されても進んだ段階は保つ */
+    currentStep: integer('current_step').notNull().default(0),
+    approvedAt: text('approved_at'),
+
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('annual_reports_author_year_idx').on(t.authorId, t.fiscalYear),
+    index('annual_reports_year_status_idx').on(t.fiscalYear, t.status),
+  ],
+)
+
+/** 年間報告書の承認・差し戻しの履歴（段階ごとに1行） */
+export const annualReportReviews = sqliteTable(
+  'annual_report_reviews',
+  {
+    id: text('id').primaryKey(),
+    reportId: text('report_id')
+      .notNull()
+      .references(() => annualReports.id, { onDelete: 'cascade' }),
+    reviewerId: text('reviewer_id').references(() => users.id, { onDelete: 'set null' }),
+    step: text('step', { enum: APPROVAL_STEPS }).notNull(),
+    decision: text('decision', { enum: ['approve', 'reject'] }).notNull(),
+    /** 報告書全体へのコメント */
+    comment: text('comment').notNull().default(''),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('annual_report_reviews_report_idx').on(t.reportId)],
+)
+
+/** 年間報告書の差し戻し時に本文の範囲へ付けるコメント */
+export const annualReportComments = sqliteTable(
+  'annual_report_comments',
+  {
+    id: text('id').primaryKey(),
+    reviewId: text('review_id')
+      .notNull()
+      .references(() => annualReportReviews.id, { onDelete: 'cascade' }),
+    field: text('field', { enum: ANNUAL_REPORT_FIELDS }).notNull(),
+    /** コメントした時点の本文での位置（UTF-16）。本文が直されたら quote で探し直す */
+    start: integer('start').notNull(),
+    end: integer('end').notNull(),
+    quote: text('quote').notNull(),
+    body: text('body').notNull(),
+    /** 書き直し案（あれば本人が1クリックで反映できる） */
+    suggestion: text('suggestion'),
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [index('annual_report_comments_review_idx').on(t.reviewId)],
+)
+
 /**
  * 簡易報告書（事後報告だけ。文字数の上限も承認もない）。1イベントにつき1人1件で、書くとすぐイベントページに載る。
  * 書けるかはイベントの種類（event_categories.has_light_report）で決まる
@@ -565,4 +649,20 @@ export const activityReportReviewsRelations = relations(activityReportReviews, (
 
 export const activityReportCommentsRelations = relations(activityReportComments, ({ one }) => ({
   review: one(activityReportReviews, { fields: [activityReportComments.reviewId], references: [activityReportReviews.id] }),
+}))
+
+export const annualReportsRelations = relations(annualReports, ({ one, many }) => ({
+  author: one(users, { fields: [annualReports.authorId], references: [users.id], relationName: 'annualReportAuthor' }),
+  approver: one(users, { fields: [annualReports.approverId], references: [users.id], relationName: 'annualReportApprover' }),
+  reviews: many(annualReportReviews),
+}))
+
+export const annualReportReviewsRelations = relations(annualReportReviews, ({ one, many }) => ({
+  report: one(annualReports, { fields: [annualReportReviews.reportId], references: [annualReports.id] }),
+  reviewer: one(users, { fields: [annualReportReviews.reviewerId], references: [users.id] }),
+  comments: many(annualReportComments),
+}))
+
+export const annualReportCommentsRelations = relations(annualReportComments, ({ one }) => ({
+  review: one(annualReportReviews, { fields: [annualReportComments.reviewId], references: [annualReportReviews.id] }),
 }))

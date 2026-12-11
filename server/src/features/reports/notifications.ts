@@ -1,4 +1,4 @@
-import { APPROVAL_STEP_LABELS, REPORT_KIND_LABELS, type ApprovalStep, type Division, type NotificationKind, type ReportKind } from '@edtc/shared'
+import { ANNUAL_REPORT_LABEL, APPROVAL_STEP_LABELS, REPORT_KIND_LABELS, type ApprovalStep, type Division, type NotificationKind, type ReportKind } from '@edtc/shared'
 import type { Db } from '../../db'
 import type { Bindings } from '../../env'
 import { EMBED_COLORS, sendDirectMessage, sendDirectMessages } from '../../lib/discord'
@@ -6,11 +6,14 @@ import { getNotificationSettings } from '../admin/notification-settings'
 import { approverIdsOf } from './queries'
 
 /**
- * 活動報告書・まとめ報告書の通知は、関係者（その段階の承認者・書いた本人）だけにDMで送る。
+ * 活動報告書・まとめ報告書・年間報告書の通知は、関係者（その段階の承認者・書いた本人）だけにDMで送る。
  * 通知チャンネルに流すと関係ない人まで通知されるため
  */
 
-const dashboardUrl = (env: Bindings, reportId: string) => `${env.FRONTEND_URL}/reports/${reportId}`
+const dashboardUrl = (env: Bindings, report: ReportSummary) =>
+  `${env.FRONTEND_URL}/reports/${report.kind === 'annual' ? 'annual/' : ''}${report.id}`
+
+const labelOf = (kind: ReportSummary['kind']) => (kind === 'annual' ? ANNUAL_REPORT_LABEL : REPORT_KIND_LABELS[kind])
 
 /** 「通知設定」でオフにされていないか（DMもチャンネル通知と同じく種類ごとに止められる） */
 async function isEnabled(env: Bindings, db: Db, kind: NotificationKind): Promise<boolean> {
@@ -23,10 +26,12 @@ async function isEnabled(env: Bindings, db: Db, kind: NotificationKind): Promise
   }
 }
 
-type ReportSummary = {
+export type ReportSummary = {
   id: string
-  kind: ReportKind
+  /** annual: 年間報告書 */
+  kind: ReportKind | 'annual'
   authorId: string
+  /** 通知の見出し（イベント名。年間報告書は「2026年度 年間報告書」） */
   eventTitle: string
   authorName: string
   division: Division | null
@@ -44,10 +49,10 @@ export async function notifyAwaitingReview(
   if (!(await isEnabled(env, db, 'reportReviewRequested'))) return
   const approverIds = await approverIdsOf(db, step, report)
   if (approverIds.length === 0) {
-    console.warn(`${REPORT_KIND_LABELS[report.kind]} ${report.id} を確認できる${APPROVAL_STEP_LABELS[step]}が見つからないため、DMを送れませんでした`)
+    console.warn(`${labelOf(report.kind)} ${report.id} を確認できる${APPROVAL_STEP_LABELS[step]}が見つからないため、DMを送れませんでした`)
     return
   }
-  const label = REPORT_KIND_LABELS[report.kind]
+  const label = labelOf(report.kind)
   const message = {
     submitted: `📝 ${label}が提出されました。確認をお願いします。`,
     resubmitted: `🔄 修正依頼した${label}が再提出されました。確認をお願いします。`,
@@ -58,7 +63,7 @@ export async function notifyAwaitingReview(
     embeds: [
       {
         title: report.eventTitle,
-        url: dashboardUrl(env, report.id),
+        url: dashboardUrl(env, report),
         color: EMBED_COLORS.info,
         fields: [
           { name: '提出者', value: report.authorName, inline: true },
@@ -73,8 +78,8 @@ export async function notifyAwaitingReview(
 export async function notifyApproved(env: Bindings, db: Db, report: ReportSummary) {
   if (!(await isEnabled(env, db, 'reportReviewed'))) return
   await sendDirectMessage(env, report.authorId, {
-    content: `✅ ${REPORT_KIND_LABELS[report.kind]}が承認されました。`,
-    embeds: [{ title: report.eventTitle, url: dashboardUrl(env, report.id), color: EMBED_COLORS.success }],
+    content: `✅ ${labelOf(report.kind)}が承認されました。`,
+    embeds: [{ title: report.eventTitle, url: dashboardUrl(env, report), color: EMBED_COLORS.success }],
   })
 }
 
@@ -86,11 +91,11 @@ export async function notifyRejected(
 ) {
   if (!(await isEnabled(env, db, 'reportReviewed'))) return
   await sendDirectMessage(env, report.authorId, {
-    content: `✏️ ${REPORT_KIND_LABELS[report.kind]}に修正依頼が届きました。`,
+    content: `✏️ ${labelOf(report.kind)}に修正依頼が届きました。`,
     embeds: [
       {
         title: report.eventTitle,
-        url: dashboardUrl(env, report.id),
+        url: dashboardUrl(env, report),
         description: review.comment || undefined,
         color: EMBED_COLORS.warning,
         fields: [
