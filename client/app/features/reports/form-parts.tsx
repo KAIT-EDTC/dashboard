@@ -263,7 +263,7 @@ export function SubmitCard({
   )
 }
 
-/** 所属部署と、役職者なら承認者 */
+/** 所属部署と、部署長なら承認者 */
 export function DivisionApproverFields({
   division,
   approverId,

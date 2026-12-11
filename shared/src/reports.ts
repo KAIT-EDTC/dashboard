@@ -134,7 +134,7 @@ export function positionLabels(user: Position): string[] {
 /**
  * 承認の段階。
  * division_head: 報告書で選んだ所属部署の部署長（部員の報告書）
- * designated: 提出者が選んだ承認者1人（役職者の報告書。自分以外の部署長・本部長・代表から選ぶ）
+ * designated: 提出者が選んだ承認者1人（部署長の報告書。自分以外の本部長・代表から選ぶ）
  */
 export const APPROVAL_STEPS = ['division_head', 'designated'] as const
 export type ApprovalStep = (typeof APPROVAL_STEPS)[number]
@@ -143,9 +143,18 @@ export const APPROVAL_STEP_LABELS: Record<ApprovalStep, string> = {
   designated: '承認者',
 }
 
-/** 提出者の立場から承認の流れを決める。部員は部署長、役職者は自分で選んだ承認者 */
+/** 部署長か（承認者を自分で選ぶ立場） */
+export const isDivisionHead = (user: Position) => user.headOf.length > 0
+
+/** 本部長・代表か（部署長の報告書を承認できる） */
+export const isOfficer = (user: Position) => !!user.officer
+
+/**
+ * 提出者の立場から承認の流れを決める。
+ * 副部長・本部長・代表を含むすべてのメンバーは所属部署の部署長、部署長は自分以外の本部長か代表から選んだ承認者
+ */
 export function approvalStepsFor(author: Position): ApprovalStep[] {
-  return isLeader(author) ? ['designated'] : ['division_head']
+  return isDivisionHead(author) ? ['designated'] : ['division_head']
 }
 
 /** その段階を承認できるか（自分の報告書かどうかは呼び出し側で確認する） */

@@ -1,4 +1,4 @@
-import { isLeader, reportDraftSchema, reportSubmitSchema } from '@edtc/shared'
+import { isDivisionHead, reportDraftSchema, reportSubmitSchema } from '@edtc/shared'
 import { useMemo } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
@@ -58,7 +58,7 @@ export default function NewReportPage({ loaderData }: Route.ComponentProps) {
         divisions={me.divisions}
         canDelete={false}
         autosave={autosave}
-        isLeader={isLeader(me)}
+        isLeader={isDivisionHead(me)}
         approvers={approvers}
       />
     </>
