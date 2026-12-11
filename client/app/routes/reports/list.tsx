@@ -4,6 +4,7 @@ import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { AnnualReviewList, AnnualStatusCard, CurrentAnnualReportCard, MyAnnualReportList } from '~/features/annual-reports/AnnualReportLists'
+import { showsAnnual } from '~/features/reports/HomeReportsCard'
 import { MyReportList, ReviewList, SummaryTargetList, TargetList } from '~/features/reports/ReportLists'
 import { SubmissionStatus } from '~/features/reports/SubmissionStatus'
 import { api, unwrap } from '~/lib/api'
@@ -41,8 +42,6 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
   const isReviewer = isLeader(me)
   const unwritten = targets.filter((t) => !t.reportStatus).length + summaries.filter((s) => !s.reportStatus).length
   const reviewCount = review.length + annualReview.length
-  const annualState = annualCurrent.report?.status
-  const annualDone = annualState === 'submitted' || annualState === 'approved'
 
   return (
     <>
@@ -51,7 +50,7 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
         <TabLinks
           items={[
             { to: '?', label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント', active: tab === 'targets' },
-            { to: '?tab=annual', label: annualDone ? '年間報告書' : '年間報告書（未提出）', active: tab === 'annual' },
+            { to: '?tab=annual', label: showsAnnual(annualCurrent) ? '年間報告書（未提出）' : '年間報告書', active: tab === 'annual' },
             { to: '?tab=mine', label: '自分の報告書', active: tab === 'mine' },
             ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, active: tab === 'review' }] : []),
             { to: '?tab=status', label: '提出状況', active: tab === 'status' },

@@ -30,8 +30,8 @@ const needsAction = (status: ReportStatus | null) => !status || isEditableStatus
 
 type Row = { key: string; to: string; startsAt: string; title: string; status: ReportStatus | null; summary?: SummaryTarget }
 
-/** 年間報告書をホームに出すか（12月1日から、提出するまで） */
-const showsAnnual = (annual: AnnualCurrent) => needsAction(annual.report?.status ?? null) && todayInJst() >= annual.opensOn
+/** 年間報告書をホームに出すか（11月の第2金曜日から、提出するまで） */
+export const showsAnnual = (annual: AnnualCurrent) => needsAction(annual.report?.status ?? null) && todayInJst() >= annual.opensOn
 
 /** ホーム用: 自分が出す活動報告書・まとめ報告書・年間報告書 */
 export function HomeReportsCard({ targets, summaries, annual }: { targets: ReportTarget[]; summaries: SummaryTarget[]; annual: AnnualCurrent }) {

@@ -30,9 +30,12 @@ export function annualReportDeadline(fiscalYear: number): string {
   return `${fiscalYear + 1}-01-15`
 }
 
-/** ホームの「自分が出す報告書」に出し始める日（期限の前の12月1日） */
+/** 年間報告書をホームなどに出し始める日（その年の11月の第2金曜日） */
 export function annualReportOpensOn(fiscalYear: number): string {
-  return `${fiscalYear}-12-01`
+  // 11月1日の曜日（0: 日曜）から、最初の金曜日を求めて1週足す
+  const weekday = new Date(Date.UTC(fiscalYear, 10, 1)).getUTCDay()
+  const day = 1 + ((5 - weekday + 7) % 7) + 7
+  return `${fiscalYear}-11-${String(day).padStart(2, '0')}`
 }
 
 /** いま書く年度（4月始まりの今年度） */
