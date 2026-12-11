@@ -51,13 +51,18 @@ export function latestOpenAnnualReportYear(now: Date = new Date()): number {
 }
 
 /**
- * その人が書く年度（新しい順）。出し始めた年度のうち、その年度の期限までに入部していたもの。
+ * その年度の年間報告書を書く人か。その年度のうち（3月31日まで）に入部していれば書く（期限を過ぎてから入部しても書ける）。
  * joinedOn は入部（ダッシュボードに登録）した日（日本時間の YYYY-MM-DD）
  */
+export function writesAnnualReport(joinedOn: string, fiscalYear: number): boolean {
+  return fiscalYear >= ANNUAL_REPORT_FIRST_YEAR && fiscalYearOf(joinedOn) <= fiscalYear
+}
+
+/** その人が書く年度（新しい順）。出し始めた年度のうち、writesAnnualReport にあてはまるもの */
 export function annualReportYearsFor(joinedOn: string, now: Date = new Date()): number[] {
   const years: number[] = []
   for (let year = latestOpenAnnualReportYear(now); year >= ANNUAL_REPORT_FIRST_YEAR; year--) {
-    if (joinedOn <= annualReportDeadline(year)) years.push(year)
+    if (writesAnnualReport(joinedOn, year)) years.push(year)
   }
   return years
 }

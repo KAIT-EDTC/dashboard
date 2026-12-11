@@ -13,6 +13,7 @@ import {
   annualReportYearsFor,
   approvalStepsFor,
   latestOpenAnnualReportYear,
+  writesAnnualReport,
   EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
@@ -190,11 +191,10 @@ export const annualReportsRoute = new Hono<AppEnv>()
     return c.json({
       years: years.map((fiscalYear) => {
         const reportOf = new Map(reports.filter((r) => r.fiscalYear === fiscalYear).map((r) => [r.authorId, r]))
-        const deadline = annualReportDeadline(fiscalYear)
         return {
           ...yearInfo(fiscalYear),
           members: members
-            .filter((m) => (fiscalYear >= ANNUAL_REPORT_FIRST_YEAR && joinedOnOf(m.createdAt) <= deadline) || reportOf.has(m.id))
+            .filter((m) => writesAnnualReport(joinedOnOf(m.createdAt), fiscalYear) || reportOf.has(m.id))
             .map(({ createdAt: _, ...user }) => {
               const report = reportOf.get(user.id)
               const shown = report && report.status !== 'draft' ? report : undefined
