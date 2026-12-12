@@ -1,5 +1,5 @@
 import { and, asc, eq, isNotNull, ne, or } from 'drizzle-orm'
-import { canApproveStep, isLeader, positionLabels, type ApprovalStep, type Division } from '@edtc/shared'
+import { canApproveStep, isOfficer, positionLabels, type ApprovalStep, type Division } from '@edtc/shared'
 import { memberSummaryColumns, type Db } from '../../db'
 import { activityReports, eventParticipants, events, users } from '../../db/schema'
 import { eventHasLecturer, rulesOf } from '../events/category-rules'
@@ -145,11 +145,11 @@ function leadersExcept(db: Db, userId: string) {
     .where(and(ne(users.id, userId), or(isNotNull(users.officer), ne(users.headOf, []))))
 }
 
-/** 役職者が報告書の承認者として選べる人（自分以外の部署長・本部長・代表） */
+/** 部署長が報告書の承認者として選べる人（自分以外の本部長・代表） */
 export async function approverCandidatesFor(db: Db, userId: string) {
   const leaders = await leadersExcept(db, userId)
   return leaders
-    .filter(isLeader)
+    .filter(isOfficer)
     .map(({ headOf, officer, ...member }) => ({ ...member, positions: positionLabels({ headOf, officer }) }))
     .sort((a, b) => a.positions.join().localeCompare(b.positions.join(), 'ja'))
 }

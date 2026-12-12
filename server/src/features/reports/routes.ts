@@ -175,7 +175,7 @@ export const reportsRoute = new Hono<AppEnv>()
     return c.json({ reports })
   })
 
-  // 役職者が選べる承認者（自分以外の部署長・本部長・代表）
+  // 部署長が選べる承認者（自分以外の本部長・代表）
   .get('/approvers', async (c) => {
     return c.json({ approvers: await approverCandidatesFor(createDb(c.env), c.get('session').userId) })
   })

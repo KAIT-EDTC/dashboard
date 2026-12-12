@@ -389,9 +389,9 @@ export const activityReports = sqliteTable(
 
     status: text('status', { enum: REPORT_STATUSES }).notNull().default('draft'),
     submittedAt: text('submitted_at'),
-    /** 提出時に提出者の立場から決めた承認の流れ（部員: 部署長 / 役職者: 選んだ承認者） */
+    /** 提出時に提出者の立場から決めた承認の流れ（部署長以外: 所属部署の部署長 / 部署長: 選んだ承認者） */
     approvalSteps: text('approval_steps', { mode: 'json' }).$type<ApprovalStep[]>().notNull().default(sql`'[]'`),
-    /** 役職者が選んだ承認者（自分以外の部署長・本部長・代表） */
+    /** 部署長が選んだ承認者（自分以外の本部長・代表） */
     approverId: text('approver_id').references(() => users.id, { onDelete: 'set null' }),
     /** いま確認している段階（approvalSteps の位置）。差し戻されても進んだ段階は保つ */
     currentStep: integer('current_step').notNull().default(0),
