@@ -3,7 +3,7 @@ import { css, cva } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { CheckIcon, ClockIcon, XIcon } from '~/components/ui/Icons'
 import { formatTimestamp, fullName } from '~/lib/format'
-import type { ReportDetail } from './types'
+import type { ReviewedReport } from './types'
 
 const markStyle = cva({
   base: { w: '24px', h: '24px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 'full', fontSize: 'xs', fontWeight: '700' },
@@ -17,7 +17,7 @@ const markStyle = cva({
   },
 })
 
-type Progress = Pick<ReportDetail, 'status' | 'approvalSteps' | 'currentStep' | 'reviews' | 'approver' | 'division'>
+type Progress = ReviewedReport
 type StepState = 'done' | 'current' | 'rejected' | 'waiting'
 
 /** その段階の状態と、横に出す説明 */

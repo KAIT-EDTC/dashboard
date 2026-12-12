@@ -11,6 +11,8 @@ export type ReportDetailResponse = InferResponseType<(typeof api.reports)[':id']
 export type ReportDetail = ReportDetailResponse['report']
 export type ReportReview = ReportDetail['reviews'][number]
 export type ReportComment = ReportReview['comments'][number]
+/** 承認の流れ・確認の履歴の表示に使う部分（活動報告書・まとめ報告書・年間報告書で共通） */
+export type ReviewedReport = Pick<ReportDetail, 'status' | 'approvalSteps' | 'currentStep' | 'reviews' | 'approver' | 'division'>
 export type ApproverCandidate = InferResponseType<typeof api.reports.approvers.$get, 200>['approvers'][number]
 export type SubmissionStatusEvent = InferResponseType<typeof api.reports.status.$get, 200>['events'][number]
 export type NewReportResponse = InferResponseType<typeof api.reports.new.$get, 200>

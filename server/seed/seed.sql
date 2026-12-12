@@ -419,3 +419,57 @@ SELECT
   strftime('%Y-%m-%dT%H:%M:%fZ', 'now', created_hours || ' hours'),
   strftime('%Y-%m-%dT%H:%M:%fZ', 'now', updated_hours || ' hours')
 FROM l;
+
+-- ---------------------------------------------------------------------------
+-- 年間報告書（今年度。期限は翌年の1月15日）
+-- 山本さん: 承認済み / 中村さん: 広報部長の確認待ち / 山田さん: 修正依頼（範囲コメント付き） / 佐々木さん: 書きかけの下書き
+-- ---------------------------------------------------------------------------
+
+WITH
+  fy(year) AS (SELECT CAST(strftime('%Y', 'now', '+9 hours', '-3 months') AS INTEGER)),
+  a(id, author_id, division, activities, learnings, outlook, status, submitted_day, approved_day) AS (VALUES
+    ('seed-an-01', 'seed-07', '企画部', 'この1年は企画部として、遊行塾の運営とドローン体験会の企画を担当した。遊行塾では、毎回の会場予約と備品の準備、当日の受付を受け持ち、参加者が迷わず作業を始められるように机の配置や資料の置き方を工夫した。ドローン体験会では、学内で飛ばせる場所を総務部と一緒に調べ、安全のためのルールを作って参加者に説明した。後期からは新入生向けの企画会議にも参加し、アンケートの集計と、次の企画の候補を出す役も任された。',
+      '一番の学びは、企画は当日よりも準備で決まるということだった。最初の遊行塾では備品の数を数え間違え、当日に買い出しに走ることになった。それ以降はチェックリストを作り、前日に部の仲間とダブルチェックするようにしたところ、当日のトラブルが大きく減った。技術面では、ドローンの基本的な操縦と、飛行前の機体点検の手順を身につけた。また、アンケートの集計でスプレッドシートの関数を使うようになり、集計にかかる時間を半分ほどにできた。',
+      '来年度は、ドローン体験会を初心者向けと経験者向けの2回に分けて開きたい。そのために、プログラミングで自動飛行させる方法を学び、経験者向けの回で教えられるようになりたいと考えている。また、企画部の中で引き継ぎの資料がまとまっていないと感じたので、会場予約や備品の準備の流れを文書にまとめ、誰が担当しても同じ質で企画を進められるようにしたい。後輩が企画を任されたときに、相談に乗れる先輩になることも目標にしている。',
+      'approved', -6, -4),
+    ('seed-an-02', 'seed-08', '広報部', '広報部として、イベントの写真撮影とSNSの投稿を主に担当した。年間で20回ほどのイベントに参加して写真を撮り、その日のうちに選んで加工し、部のアカウントに投稿した。夏からはブログ記事の編集も手伝い、メンバーが書いた記事の誤字や読みにくいところを直して、公開までの手続きを進めた。学園祭では、展示のポスターとパンフレットのデザインを担当し、印刷所とのやり取りも行った。企画部の打ち合わせにも出て、告知の時期や内容を一緒に決めた。',
+      '写真については、人の表情が伝わる撮り方を意識するようになった。最初は全体を広く撮ることが多かったが、先輩から作業している手元や笑顔を近くで撮るように助言をもらい、投稿への反応が目に見えて増えた。デザインでは、文字の大きさや余白の取り方で読みやすさが大きく変わることを学んだ。ツールとしては、画像の加工ソフトの使い方に加えて、ブログのためにMarkdownの書き方も覚えた。締め切りから逆算して作業を割り振る段取りの力も身についたと思う。',
+      '来年度は、動画での発信に挑戦したい。短い動画で活動の雰囲気を伝えれば、新入生がEDTCに興味を持つきっかけになると考えている。そのために、動画の撮影と編集の基本を独学で学び、春の新歓までに紹介動画を1本作ることを目標にする。また、広報部のSNSの投稿が特定の人に偏っているので、投稿の手順と写真の選び方をまとめたガイドを作り、部員の誰もが投稿できるようにしたい。数字を見ながら、どの投稿がよく見られたかを振り返る習慣もつけたい。',
+      'submitted', -2, NULL),
+    ('seed-an-03', 'seed-12', '企画部', '企画部として、ホームエレクトロニクスの工作会を2回企画した。テーマ決め、材料の発注、当日の進行を担当し、参加者が最後まで作り終えられるように説明の資料を作った。また、遊行塾のうち3回で講師補助を務め、手が止まっている人に声をかけてサポートした。部の定例会議では議事録係を半年間担当し、決まったことと次までにやることを整理して共有した。秋には他大学との交流会にも参加し、相手の企画の進め方を聞いて部に持ち帰った。',
+      '人に教えることの難しさと面白さを学んだ。自分ではわかっているつもりのことでも、説明しようとすると言葉に詰まることが多く、教える準備をすることで自分の理解も深まった。はんだ付けや回路の読み方など、工作の基本的な技術も身についた。議事録係を通して、話し合いの要点を短くまとめる力もついたと思う。いろいろなことを経験できてとても楽しい一年だった。来年もがんばりたい。仲間と協力して一つのものを作り上げる達成感は、ほかでは得られないものだった。',
+      '来年度は、自分が講師として遊行塾を1回担当したい。テーマは、家電の中で使われているセンサーの仕組みにしたいと考えている。そのために、マイコンでセンサーの値を読み取る方法を学び、参加者が手を動かしながら理解できる教材を作る。また、工作会の材料の発注で予算をオーバーしかけたことがあったので、見積もりの立て方を総務部の人に教わり、予算の中で企画を組み立てられるようになりたい。議事録の書き方も後輩に引き継ぎたい。',
+      'rejected', -5, NULL),
+    ('seed-an-04', 'seed-13', '企画部', '企画部で、遊行塾の準備の手伝いをした。', '', '', 'draft', NULL, NULL)
+  )
+INSERT INTO annual_reports (id, fiscal_year, author_id, division, activities, learnings, outlook, status, submitted_at, approval_steps, approved_at)
+SELECT
+  a.id, fy.year, a.author_id, a.division, a.activities, a.learnings, a.outlook, a.status,
+  CASE WHEN a.submitted_day IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ', 'now', a.submitted_day || ' days') END,
+  CASE WHEN a.status = 'draft' THEN '[]' ELSE '["division_head"]' END,
+  CASE WHEN a.approved_day IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ', 'now', a.approved_day || ' days') END
+FROM a, fy;
+
+INSERT INTO annual_report_reviews (id, report_id, reviewer_id, step, decision, comment, created_at) VALUES
+  ('seed-anrv-01', 'seed-an-01', 'seed-03', 'division_head', 'approve', '1年間おつかれさまでした。チェックリストは部で使わせてください。', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-4 days')),
+  ('seed-anrv-02', 'seed-an-03', 'seed-03', 'division_head', 'reject', '学びの欄を1か所だけ直してください。', strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 days'));
+
+INSERT INTO annual_report_comments (id, review_id, field, start, "end", quote, body, suggestion) VALUES
+  ('seed-ancm-01', 'seed-anrv-02', 'learnings', 145, 180, 'いろいろなことを経験できてとても楽しい一年だった。来年もがんばりたい。', '感想になっているので、具体的に何ができるようになったかを書いてください。', NULL);
+
+-- 去年度の年間報告書（過去の年度の表示の確認用。本文は今年度の分を使い回す）
+-- 山本さん・中村さん・田中さん: 承認済み / 山田さん: 部署長の確認待ちのまま年度が変わった
+WITH
+  p(id, author_id, source_id, division, status) AS (VALUES
+    ('seed-an-11', 'seed-07', 'seed-an-01', '企画部', 'approved'),
+    ('seed-an-12', 'seed-08', 'seed-an-02', '広報部', 'approved'),
+    ('seed-an-13', 'seed-04', 'seed-an-02', '広報部', 'approved'),
+    ('seed-an-14', 'seed-12', 'seed-an-03', '企画部', 'submitted')
+  )
+INSERT INTO annual_reports (id, fiscal_year, author_id, division, activities, learnings, outlook, status, submitted_at, approval_steps, approved_at)
+SELECT
+  p.id, s.fiscal_year - 1, p.author_id, p.division, s.activities, s.learnings, s.outlook, p.status,
+  strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-370 days'),
+  '["division_head"]',
+  CASE WHEN p.status = 'approved' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-365 days') END
+FROM p JOIN annual_reports s ON s.id = p.source_id;

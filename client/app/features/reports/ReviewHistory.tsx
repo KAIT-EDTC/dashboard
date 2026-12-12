@@ -6,10 +6,10 @@ import { Card } from '~/components/ui/Card'
 import { formatTimestamp, fullName } from '~/lib/format'
 import { ApprovalProgress } from './ApprovalProgress'
 import { RequestCard } from './InlineComment'
-import type { ReportDetail, ReportReview } from './types'
+import type { ReportReview, ReviewedReport } from './types'
 
 /** 右側の列に並べる、承認の流れと確認の履歴 */
-export function ReviewProgress({ report }: { report: ReportDetail }) {
+export function ReviewProgress({ report }: { report: ReviewedReport }) {
   return (
     <>
       <ApprovalProgress report={report} />

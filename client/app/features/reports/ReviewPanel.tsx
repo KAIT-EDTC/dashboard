@@ -17,14 +17,17 @@ import { ReportStatusBadge } from './ReportStatusBadge'
 import { ReportView } from './ReportView'
 import { ReviewProgress } from './ReviewHistory'
 import { SummaryView } from './SummaryView'
-import type { ReportDetail, ReportDetailResponse } from './types'
+import type { ReportDetailResponse, ReviewedReport } from './types'
 
 type PendingRequest = Required<InlineCommentInput> & { key: string }
 type Decision = ReportReviewInput['decision']
 type Draft = TextRange & { field: CommentableField; mode: RequestMode }
 
-/** 確認する人の画面。本文を選ぶとその場でコメント・書き直し案を付けられ、まとめて承認・差し戻しする */
-export function ReviewWorkspace({ report, authorRole, members, photos }: Pick<ReportDetailResponse, 'report' | 'authorRole' | 'members' | 'photos'>) {
+/**
+ * 確認する人の画面の中身。本文を選ぶとその場でコメント・書き直し案を付けられ、まとめて承認・差し戻しする。
+ * 返す renderText / renderAfter / aside を報告書の表示（ReportView など）に渡す。送信はいまのページの clientAction に intent: 'review' で届く
+ */
+export function useReviewWorkspace(report: ReviewedReport) {
   const fetcher = useFetcher<ReportActionData>()
   const [requests, setRequests] = useState<PendingRequest[]>([])
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -160,7 +163,12 @@ export function ReviewWorkspace({ report, authorRole, members, photos }: Pick<Re
       </>
     ),
   }
+  return viewProps
+}
 
+/** 活動報告書・まとめ報告書を確認する人の画面 */
+export function ReviewWorkspace({ report, authorRole, members, photos }: Pick<ReportDetailResponse, 'report' | 'authorRole' | 'members' | 'photos'>) {
+  const viewProps = useReviewWorkspace(report)
   return report.kind === 'summary' ? (
     <SummaryView report={report} members={members} photos={photos} {...viewProps} />
   ) : (
@@ -188,7 +196,7 @@ function WithdrawButton() {
 }
 
 /** 確認する権限がない人・本人向けの右側の列 */
-export function ReviewStatus({ report, canWithdraw }: { report: ReportDetail; canWithdraw: boolean }) {
+export function ReviewStatus({ report, canWithdraw }: { report: ReviewedReport; canWithdraw: boolean }) {
   const step = report.approvalSteps[report.currentStep]
   return (
     <>

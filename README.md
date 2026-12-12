@@ -1,6 +1,6 @@
 # EDTC ダッシュボード
 
-EDTCメンバー専用サイト。イベント管理、活動報告書の提出と承認、HP ([EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2)) へのブログ投稿、メンバー紹介を一元的に管理します。
+EDTCメンバー専用サイト。イベント管理、活動報告書・年間報告書の提出と承認、HP ([EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2)) へのブログ投稿、メンバー紹介を一元的に管理します。
 
 ログインには Discord のOAuth2.0 を使います。EDTC サーバーに所属していれば認証することが出来ます。
 
@@ -12,6 +12,19 @@ EDTCメンバー専用サイト。イベント管理、活動報告書の提出�
 ブログは提出された後、[EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2) に Markdown ファイルと画像データのセットで PR が作られます。  
 修正点がなく、問題ない場合 main にマージされ本番環境にデプロイされます。
 
+###  報告書
+
+イベントの出欠の回答期限後で報告書を書けない場合、初回に限り回答期限後でも出欠の回答ができるため報告書を書くことができます。
+
+年間報告書の提出期限は翌年の 1 月 15 日です。
+期限を過ぎても提出でき、未提出のままなら年度が変わったあとも「期限切れ」としてホームと報告書ページの対象イベントタブに表示されます。
+年度のうち（3 月 31 日まで）に登録した人はその年度の年間報告書の対象になり、期限のあとに入った人も書けます。
+
+> [!note]
+> 各報告書のワードまたはエクセルのテンプレの場所は以下のとおりです。  
+> 活動報告書 : `client/app/features/reports/template/activity-report.xlsx`  
+> まとめ報告書 : `client/app/features/reports/template/summary-report.xlsx`  
+> 年間報告書 :  `client/app/features/annual-reports/template/annual-report.docx`
 ### 権限
 
 管理者は下の表に追加で、管理者メニューにて「ユーザー管理」「通知設定」「イベント設定」を行えます。

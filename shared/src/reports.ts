@@ -58,8 +58,8 @@ export const HOSTINGS = ['host', 'guest'] as const
 export type Hosting = (typeof HOSTINGS)[number]
 export const HOSTING_LABELS: Record<Hosting, string> = { host: '主催', guest: '参加' }
 
-/** 範囲を選んでコメントできる文章の項目（番号はこの順に振る） */
-export const COMMENTABLE_FIELDS = ['content', 'reflection', 'overview', 'impressions', 'notes'] as const
+/** 範囲を選んでコメントできる文章の項目（番号はこの順に振る）。activities 以降は年間報告書の項目 */
+export const COMMENTABLE_FIELDS = ['content', 'reflection', 'overview', 'impressions', 'notes', 'activities', 'learnings', 'outlook'] as const
 export type CommentableField = (typeof COMMENTABLE_FIELDS)[number]
 /** 種類ごとの、範囲コメントできる項目 */
 export const COMMENTABLE_FIELDS_OF: Record<ReportKind, readonly CommentableField[]> = {
@@ -89,6 +89,9 @@ export const SUMMARY_LIMITS = {
   /** 活動写真（様式の「図1. 活動写真」の枠に横一列で並べる） */
   photos: { max: 3, maxBytes: 1_500_000 },
 } as const
+
+/** 提出状況タブに出す、始まったイベントの数（新しい順） */
+export const SUBMISSION_STATUS_EVENT_LIMIT = 20
 
 /** 活動評価（1: 悪 〜 5: 良） */
 export const RATING_MIN = 1

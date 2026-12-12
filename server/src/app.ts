@@ -4,6 +4,7 @@ import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import type { AppEnv } from './env'
 import { adminRoute } from './features/admin/routes'
+import { annualReportsRoute } from './features/annual-reports/routes'
 import { devLoginRoute } from './features/auth/dev-login'
 import { authRoute } from './features/auth/routes'
 import { blogRoute } from './features/blog/routes'
@@ -36,6 +37,7 @@ const routes = app
   .route('/api/events', eventsRoute)
   .route('/api/blog', blogRoute)
   .route('/api/reports', reportsRoute)
+  .route('/api/annual-reports', annualReportsRoute)
   .route('/api/webhooks/github', githubWebhookRoute)
 
 export default app

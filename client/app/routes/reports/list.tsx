@@ -17,22 +17,30 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const param = new URL(request.url).searchParams.get('tab')
   const tab: Tab = (TABS as readonly string[]).includes(param ?? '') ? (param as Tab) : 'targets'
   // 承認待ちの件数はタブに出すので常に読む（承認する立場でなければ空）。提出状況はそのタブを開いたときだけ
-  const [{ targets, summaries }, { reports: mine }, { reports: review }, status] = await Promise.all([
-    unwrap(api.reports.targets.$get()),
-    unwrap(api.reports.mine.$get()),
-    unwrap(api.reports.review.$get()),
-    tab === 'status' ? unwrap(api.reports.status.$get()) : Promise.resolve({ events: [] }),
-  ])
-  return { tab, targets, summaries, mine, review, statusEvents: status.events }
+  // 年間報告書はイベントと同じ扱いで、それぞれのタブに混ぜて出す
+  const annual = api['annual-reports']
+  const [{ targets, summaries }, { reports: mine }, { reports: review }, { targets: annualTargets }, { reports: annualReview }, status, annualStatus] =
+    await Promise.all([
+      unwrap(api.reports.targets.$get()),
+      unwrap(api.reports.mine.$get()),
+      unwrap(api.reports.review.$get()),
+      unwrap(annual.targets.$get()),
+      unwrap(annual.review.$get()),
+      tab === 'status' ? unwrap(api.reports.status.$get()) : Promise.resolve({ events: [] }),
+      tab === 'status' ? unwrap(annual.status.$get()) : Promise.resolve({ years: [] }),
+    ])
+  return { tab, targets, summaries, mine, review, annualTargets, annualReview, statusEvents: status.events, annualStatus: annualStatus.years }
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function ReportsPage({ loaderData }: Route.ComponentProps) {
-  const { tab, targets, summaries, mine, review, statusEvents } = loaderData
+  const { tab, targets, summaries, mine, review, annualTargets, annualReview, statusEvents, annualStatus } = loaderData
   const me = useCurrentUser()
   const isReviewer = isLeader(me)
-  const unwritten = targets.filter((t) => !t.reportStatus).length + summaries.filter((s) => !s.reportStatus).length
+  const unwritten =
+    targets.filter((t) => !t.reportStatus).length + summaries.filter((s) => !s.reportStatus).length + annualTargets.filter((a) => !a.reportStatus).length
+  const reviewCount = review.length + annualReview.length
 
   return (
     <>
@@ -42,7 +50,7 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
           items={[
             { to: '?', label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント', active: tab === 'targets' },
             { to: '?tab=mine', label: '自分の報告書', active: tab === 'mine' },
-            ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${review.length}）`, active: tab === 'review' }] : []),
+            ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, active: tab === 'review' }] : []),
             { to: '?tab=status', label: '提出状況', active: tab === 'status' },
           ]}
         />
@@ -50,12 +58,12 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       {tab === 'targets' && (
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
           <SummaryTargetList summaries={summaries} />
-          <TargetList targets={targets} />
+          <TargetList targets={targets} annual={annualTargets} />
         </div>
       )}
-      {tab === 'mine' && <MyReportList reports={mine} />}
-      {tab === 'review' && <ReviewList reports={review} />}
-      {tab === 'status' && <SubmissionStatus events={statusEvents} />}
+      {tab === 'mine' && <MyReportList reports={mine} annual={annualTargets} />}
+      {tab === 'review' && <ReviewList reports={review} annual={annualReview} />}
+      {tab === 'status' && <SubmissionStatus events={statusEvents} annual={annualStatus} />}
     </>
   )
 }

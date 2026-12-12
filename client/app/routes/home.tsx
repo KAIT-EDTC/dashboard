@@ -16,15 +16,17 @@ export const meta: Route.MetaFunction = () => [{ title: 'ホーム | EDTC ダッ
 
 export async function clientLoader() {
   // 承認待ちは承認する立場でなければ空
-  const [{ events }, { items }, { shifts }, { posts }, { targets, summaries }, { reports: review }] = await Promise.all([
+  const [{ events }, { items }, { shifts }, { posts }, { targets, summaries }, { reports: review }, { targets: annual }, { reports: annualReview }] = await Promise.all([
     unwrap(api.events.$get({ query: { scope: 'upcoming' } })),
     unwrap(api.events['my-items'].$get()),
     unwrap(api.events['my-shifts'].$get()),
     unwrap(api.blog.posts.$get({ query: { scope: 'mine' } })),
     unwrap(api.reports.targets.$get()),
     unwrap(api.reports.review.$get()),
+    unwrap(api['annual-reports'].targets.$get()),
+    unwrap(api['annual-reports'].review.$get()),
   ])
-  return { events, items, shifts, posts, targets, summaries, review }
+  return { events, items, shifts, posts, targets, summaries, review, annual, annualReview }
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
@@ -58,8 +60,8 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
       <div className={css({ display: 'grid', gridTemplateColumns: { base: 'minmax(0, 1fr)', lg: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 'lg', alignItems: 'start' })}>
         <UpcomingEventsCard events={loaderData.events} />
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-          <HomeReportsCard targets={loaderData.targets} summaries={loaderData.summaries} />
-          {isLeader(me) && <HomeReviewCard reports={loaderData.review} />}
+          <HomeReportsCard targets={loaderData.targets} summaries={loaderData.summaries} annual={loaderData.annual} />
+          {isLeader(me) && <HomeReviewCard reports={loaderData.review} annual={loaderData.annualReview} />}
           <MyShiftsCard shifts={loaderData.shifts} />
           <MyItemsCard items={loaderData.items} />
           <MyPostsCard posts={loaderData.posts} />

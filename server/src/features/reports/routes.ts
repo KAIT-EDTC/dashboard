@@ -2,7 +2,6 @@ import { and, asc, desc, eq, inArray, lte, not, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
-  COMMENTABLE_FIELDS_OF,
   EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
@@ -11,6 +10,7 @@ import {
   reportDraftSchema,
   reportReviewSchema,
   reportSubmitSchema,
+  SUBMISSION_STATUS_EVENT_LIMIT,
   type ParticipantRole,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
@@ -24,15 +24,23 @@ import {
   users,
 } from '../../db/schema'
 import type { AppEnv } from '../../env'
-import { runInBackground } from '../../lib/background'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { photoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
 import { eventHasLecturer, eventHasReport, lecturerByCategory } from '../events/category-rules'
 import { canReviewNow, canView, isApprover } from './access'
-import { assertApprover, assertEditable, assertOwnDivision, findReport, nameOf, submitReport, summaryOf, updateIfUnchanged } from './common'
-import { notifyApproved, notifyAwaitingReview, notifyRejected } from './notifications'
+import {
+  activityReportStore,
+  assertApprover,
+  assertEditable,
+  assertOwnDivision,
+  findReport,
+  reviewReport,
+  submitReport,
+  updateIfUnchanged,
+  withdrawReport,
+} from './common'
 import { approverCandidatesFor, isTargetParticipant, myReportOf, submissionProgress, summaryMembersOf } from './queries'
 import { photosOf, summariesRoute, visibleMembers } from './summaries'
 
@@ -188,7 +196,7 @@ export const reportsRoute = new Hono<AppEnv>()
       .from(events)
       .where(and(lte(events.startsAt, nowInJst()), eventHasReport))
       .orderBy(desc(events.startsAt))
-      .limit(20)
+      .limit(SUBMISSION_STATUS_EVENT_LIMIT)
     if (recent.length === 0) return c.json({ events: [] })
     const eventIds = recent.map((e) => e.id)
 
@@ -385,7 +393,7 @@ export const reportsRoute = new Hono<AppEnv>()
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
-    await updateIfUnchanged(db, report, EDITABLE_REPORT_STATUSES, input)
+    await updateIfUnchanged(db, activityReports, report, EDITABLE_REPORT_STATUSES, input)
     return c.json({ ok: true })
   })
 
@@ -396,81 +404,20 @@ export const reportsRoute = new Hono<AppEnv>()
     const report = await findReport(db, c.req.param('id'), 'activity')
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-    await submitReport(c, db, report, input)
+    await submitReport(c, db, activityReportStore, report, input)
     return c.json({ ok: true })
   })
 
   // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ
   .post('/:id/withdraw', async (c) => {
-    const session = c.get('session')
     const db = createDb(c.env)
-    const report = await findReport(db, c.req.param('id'))
-    if (report.authorId !== session.userId) throw forbidden()
-    if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません。ページを再読み込みしてください。')
-    await updateIfUnchanged(db, report, ['submitted'], { status: 'draft' })
+    await withdrawReport(c, db, activityReportStore, await findReport(db, c.req.param('id')))
     return c.json({ ok: true })
   })
 
   .post('/:id/review', validate('json', reportReviewSchema), async (c) => {
-    const session = c.get('session')
-    const input = c.req.valid('json')
     const db = createDb(c.env)
-    const report = await findReport(db, c.req.param('id'))
-    if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません')
-    if (!canReviewNow(session, report)) throw forbidden()
-    const step = report.approvalSteps[report.currentStep]
-
-    // 範囲コメントは、確認している本文のその位置を指していること
-    const comments = input.decision === 'reject' ? input.comments : []
-    for (const comment of comments) {
-      if (!COMMENTABLE_FIELDS_OF[report.kind].includes(comment.field)) throw badRequest('コメントできない項目です')
-      if (report[comment.field].slice(comment.start, comment.end) !== comment.quote) {
-        throw badRequest('コメントした範囲の本文が変わっています。ページを再読み込みしてください。')
-      }
-    }
-
-    const nextStep = report.currentStep + 1
-    const finished = input.decision === 'approve' && nextStep >= report.approvalSteps.length
-    await updateIfUnchanged(
-      db,
-      report,
-      ['submitted'],
-      input.decision === 'reject'
-        ? { status: 'rejected' }
-        : finished
-          ? { status: 'approved', approvedAt: new Date().toISOString() }
-          : { currentStep: nextStep },
-    )
-
-    const reviewId = crypto.randomUUID()
-    await db.batch([
-      db.insert(activityReportReviews).values({
-        id: reviewId,
-        reportId: report.id,
-        reviewerId: session.userId,
-        step,
-        decision: input.decision,
-        comment: input.comment,
-      }),
-      ...comments.map((comment) => db.insert(activityReportComments).values({ id: crypto.randomUUID(), reviewId, ...comment })),
-    ])
-
-    const summary = await summaryOf(db, report)
-    if (input.decision === 'reject') {
-      runInBackground(
-        c,
-        notifyRejected(c.env, db, summary, {
-          reviewerName: await nameOf(db, session.userId),
-          step,
-          comment: input.comment,
-          inlineCount: comments.length,
-        }),
-      )
-    } else if (finished) {
-      runInBackground(c, notifyApproved(c.env, db, summary))
-    } else {
-      runInBackground(c, notifyAwaitingReview(c.env, db, summary, report.approvalSteps[nextStep], 'advanced'))
-    }
+    await reviewReport(c, db, activityReportStore, await findReport(db, c.req.param('id')), c.req.valid('json'))
     return c.json({ ok: true })
   })
 
