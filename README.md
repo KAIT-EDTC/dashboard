@@ -1,6 +1,6 @@
 # EDTC ダッシュボード
 
-EDTCメンバー専用サイト。イベント管理、活動報告書・年間報告書の提出と承認、HP ([EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2)) へのブログ投稿、メンバー紹介を一元的に管理します。
+EDTCメンバー専用サイト。イベント管理、報告書(個人/まとめ/年間)の提出と承認、HP ([EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2)) へのブログ投稿、メンバー紹介を一元的に管理します。
 
 ログインには Discord のOAuth2.0 を使います。EDTC サーバーに所属していれば認証することが出来ます。
 
@@ -52,6 +52,26 @@ EDTCメンバー専用サイト。イベント管理、活動報告書・年間�
 ## 開発
 
 Node.js 22 以上が必要です（`.nvmrc`）。
+
+### AI Agent
+
+> [!note]
+> このリポジトリにおいて、SKILL・Plugin は Claude Code を対象としています。
+
+Slop による認知負荷を低減するため以下の SKILL と Plugin を入れています。
+
+- Matt 氏の `pr`
+- Dietrich 氏の `ponytail`
+
+`pr` スキルは自動で適用されますが、 `ponytail` プラグインは 以下のコマンドが必要です(リポジトリ直下で実行してください)
+
+```sh
+# Dietrich 氏の MarketPlace を登録する。
+claude plugin marketplace add DietrichGebert/ponytail
+
+# ponytail をインストールする。
+claude plugin install ponytail@ponytail --scope project
+```
 
 ### 環境変数の設定
 
@@ -152,7 +172,7 @@ npm run db:migrate
 ### 開発サーバを立ち上げる
 
 こちらもリポジトリ直下で実行してください。  
-client は `http://localhost:8787` で、server は `https://localhost:5173` で立ち上がります。
+client は `http://localhost:5173` で、server は `http://localhost:8787` で立ち上がります。
 
 ```sh
 npm run dev
