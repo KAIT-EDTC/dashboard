@@ -1,4 +1,4 @@
-import { PARTICIPANT_ROLE_LABELS, romanizedName } from '@edtc/shared'
+import { romanizedName } from '@edtc/shared'
 import { unzipSync, zipSync } from 'fflate'
 import type { InferResponseType } from 'hono/client'
 import { api, unwrap } from '~/lib/api'
@@ -51,7 +51,7 @@ function fillTemplate(template: XlsxFiles, report: ExportedReport): Uint8Array {
     ['J12', minute(event.endsAt)],
     ['C14', event.title],
     ['C17', event.location],
-    ['C20', report.role ? PARTICIPANT_ROLE_LABELS[report.role] : null],
+    ['C20', report.role || null],
     ['C23', report.content],
     ['C29', report.reflection],
     ['C39', report.notes],

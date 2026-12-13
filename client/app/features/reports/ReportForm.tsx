@@ -1,8 +1,9 @@
-import { REPORT_FIELD_LABELS, REPORT_LIMITS, reportSubmitSchema, type Division, type ReportStatus } from '@edtc/shared'
+import { REPORT_FIELD_LABELS, REPORT_LIMITS, REPORT_ROLE_MAX, reportSubmitSchema, type Division, type ReportStatus } from '@edtc/shared'
 import { useState, type ReactNode } from 'react'
 import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
+import { TextField } from '~/components/ui/Field'
 import type { FormErrors } from '~/lib/form'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
@@ -94,6 +95,19 @@ export function ReportForm({ context, initial, status, divisions, canDelete, rej
               errors={fieldErrors}
               onChange={(next) => setContent((prev) => ({ ...prev, ...next }))}
             />
+            <TextField
+              label="役割"
+              value={content.role}
+              onChange={(e) => set('role', e.currentTarget.value)}
+              maxLength={REPORT_ROLE_MAX}
+              list="report-role-options"
+              placeholder="講師・講師補助・展示説明員など（任意）"
+              error={fieldErrors.role}
+            />
+            <datalist id="report-role-options">
+              <option value="講師" />
+              <option value="講師補助" />
+            </datalist>
             {field('content', { rows: 5, required: true, placeholder: '計画していた活動内容（担当する作業・進行など）', max: REPORT_LIMITS.content.max })}
             {field('reflection', { rows: 10, required: true, placeholder: '準備段階でなにを行ったか・計画とどう違ったか・反省点・次回に向けて', min: REPORT_LIMITS.reflection.min, max: REPORT_LIMITS.reflection.max })}
             <RatingInput label={REPORT_FIELD_LABELS.rating} value={content.rating} onChange={(rating) => set('rating', rating)} error={fieldErrors.rating} />

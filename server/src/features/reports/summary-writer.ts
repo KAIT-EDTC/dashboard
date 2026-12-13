@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, not, or, sql, type SQL } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { summaryWriterSchema } from '@edtc/shared'
 import { createDb, type Db } from '../../db'
@@ -7,57 +7,40 @@ import type { AppEnv } from '../../env'
 import { badRequest, conflict, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertCanManage } from '../../middleware/auth'
-import { eventHasLecturer, rulesOf } from '../events/category-rules'
 import { isTargetParticipant, summaryReportOf } from './queries'
 
 /**
  * まとめ報告書の担当者の決め方。担当者に関わる判定と更新はこのファイルにまとめる。
  *
  * 1. 書き始めた（まとめ報告書がある）なら、書いている人
- * 2. まだなら、講師を置く種類は講師（参加の対象者に限る）、置かない種類は主催者が指名した人（events.summaryWriterId）
+ * 2. まだなら、主催者が指名した人（events.summaryWriterId）
  *
- * 担当者が替わったとき（講師の変更・指名の変更）、書きかけ（下書き・修正依頼）のまとめ報告書は新しい担当者に引き継ぐ。
+ * 指名を替えたとき、書きかけ（下書き・修正依頼）のまとめ報告書は新しい担当者に引き継ぐ。
  * 提出後は替わらない。
  */
 
 type SummaryRow = { id: string; authorId: string; status: string }
 
 /** 担当者を決める（読み込み済みの値から。いなければ null） */
-export function pickSummaryWriter(input: {
-  summaryAuthorId: string | null | undefined
-  hasLecturer: boolean
-  lecturerId: string | null | undefined
-  designatedId: string | null
-}): string | null {
-  return input.summaryAuthorId ?? (input.hasLecturer ? (input.lecturerId ?? null) : input.designatedId)
+export function pickSummaryWriter(input: { summaryAuthorId: string | null | undefined; designatedId: string | null }): string | null {
+  return input.summaryAuthorId ?? input.designatedId
 }
 
 /** イベントのまとめ報告書と、その担当者 */
-export async function summaryWriterOf(db: Db, event: { id: string; category: string; summaryWriterId: string | null }) {
-  const [summary, { hasLecturer }, lecturer] = await Promise.all([
-    summaryReportOf(db, event.id),
-    rulesOf(db, event.category),
-    db
-      .select({ userId: eventParticipants.userId })
-      .from(eventParticipants)
-      .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.role, 'lecturer'), isTargetParticipant))
-      .get(),
-  ])
-  const writerId = pickSummaryWriter({ summaryAuthorId: summary?.authorId, hasLecturer, lecturerId: lecturer?.userId, designatedId: event.summaryWriterId })
-  return { summary, writerId }
+export async function summaryWriterOf(db: Db, event: { id: string; summaryWriterId: string | null }) {
+  const summary = await summaryReportOf(db, event.id)
+  return { summary, writerId: pickSummaryWriter({ summaryAuthorId: summary?.authorId, designatedId: event.summaryWriterId }) }
 }
 
 /**
  * events を from しているクエリで、そのユーザーが（書き始める前の）担当者になるイベント。
  * まとめ報告書を書き始めた後は author で判定する
  */
-export function isDefaultSummaryWriter(db: Db, userId: string): SQL {
-  const lecturing = db
-    .select({ eventId: eventParticipants.eventId })
-    .from(eventParticipants)
-    .where(and(eq(eventParticipants.userId, userId), eq(eventParticipants.role, 'lecturer'), isTargetParticipant))
-  return or(and(eventHasLecturer, inArray(events.id, lecturing)), and(not(eventHasLecturer), eq(events.summaryWriterId, userId)))!
-}
+export const isDefaultSummaryWriter = (userId: string) => eq(events.summaryWriterId, userId)
+
+/** 不参加にした人の指名を外す文（batch に入れる）。書き始めていれば作成者が担当者なので影響しない */
+export const releaseSummaryWriter = (db: Db, eventId: string, userId: string) =>
+  db.update(events).set({ summaryWriterId: null }).where(and(eq(events.id, eventId), eq(events.summaryWriterId, userId)))
 
 const isEditable = (summary: SummaryRow) => summary.status === 'draft' || summary.status === 'rejected'
 
@@ -70,44 +53,20 @@ function handOverSummary(db: Db, summary: SummaryRow | undefined, nextWriterId: 
   return [db.update(activityReports).set({ authorId: nextWriterId, division: null, approverId: null }).where(eq(activityReports.id, summary.id))]
 }
 
-/** 講師を替えたときの文（batch に入れる）。書きかけのまとめ報告書を新しい講師に引き継ぐ */
-export async function onLecturerChanged(db: Db, eventId: string, lecturerId: string) {
-  return handOverSummary(db, await summaryReportOf(db, eventId), lecturerId)
-}
-
 /**
- * 講師を置かない種類になったイベントから講師を外す文（batch に入れる）。
- * まとめ報告書の担当者が未指名なら、講師だった人を指名したことにして担当を引き継ぐ
- */
-export function dropLecturers(db: Db, target: SQL) {
-  const ep = eventParticipants
-  return [
-    db
-      .update(events)
-      .set({ summaryWriterId: sql`(select ${ep.userId} from ${ep} where ${ep.eventId} = ${events.id} and ${ep.role} = 'lecturer' limit 1)` })
-      .where(and(target, isNull(events.summaryWriterId))),
-    db
-      .update(ep)
-      .set({ role: 'assistant' })
-      .where(and(eq(ep.role, 'lecturer'), inArray(ep.eventId, db.select({ id: events.id }).from(events).where(target)))),
-  ] as const
-}
-
-/**
- * /api/events/:id/summary-writer — まとめ報告書の担当者を指名する（講師を置かない種類のイベントで、主催者・管理者）。
+ * /api/events/:id/summary-writer — まとめ報告書の担当者を指名する（主催者・管理者）。
  * null で未定に戻す。書きかけのまとめ報告書は新しい担当者に引き継ぐ。提出後は替えられない
  */
 export const eventSummaryWriterRoute = new Hono<AppEnv>().put('/', validate('json', summaryWriterSchema), async (c) => {
   const { userId } = c.req.valid('json')
   const db = createDb(c.env)
   const event = await db
-    .select({ id: events.id, category: events.category, createdBy: events.createdBy })
+    .select({ id: events.id, createdBy: events.createdBy })
     .from(events)
     .where(eq(events.id, c.req.param('id')!))
     .get()
   if (!event) throw notFound('イベントが見つかりません')
   assertCanManage(c.get('session'), event.createdBy)
-  if ((await rulesOf(db, event.category)).hasLecturer) throw badRequest('講師を置く種類のイベントは、講師がまとめ報告書を書きます')
 
   if (userId) {
     const participant = await db

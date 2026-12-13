@@ -1,4 +1,4 @@
-import { REPORT_FIELD_LABELS, type CommentableField, type ParticipantRole, type ReportField } from '@edtc/shared'
+import { REPORT_FIELD_LABELS, type CommentableField } from '@edtc/shared'
 import type { ReactNode } from 'react'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
@@ -8,10 +8,10 @@ import { RatingMeter } from './Rating'
 import { ReportInfo } from './ReportInfo'
 import type { ReportDetail } from './types'
 
-function Section({ field, children, after }: { field: ReportField; children: ReactNode; after?: ReactNode }) {
+function Section({ label, children, after }: { label: string; children: ReactNode; after?: ReactNode }) {
   return (
     <section className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}>
-      <h3 className={css({ fontSize: 'xs', fontWeight: '700', color: 'fg.subtle' })}>{REPORT_FIELD_LABELS[field]}</h3>
+      <h3 className={css({ fontSize: 'xs', fontWeight: '700', color: 'fg.subtle' })}>{label}</h3>
       <div className={css({ fontSize: 'sm', lineHeight: '1.8' })}>{children}</div>
       {after}
     </section>
@@ -23,7 +23,6 @@ const EMPTY_TEXT: Record<ActivityTextField, string> = { content: '—', reflecti
 
 type Props = {
   report: ReportDetail
-  authorRole: ParticipantRole | null
   /** 右側の列（確認パネル・承認の流れ・履歴など） */
   aside?: ReactNode
   /** 確認する人向け: 本文の表示を差し替える（範囲選択とハイライト） */
@@ -34,7 +33,7 @@ type Props = {
 }
 
 /** 報告書の読み取り表示（Excel様式の本書と同じ並び） */
-export function ReportView({ report, authorRole, aside, renderText, renderAfter, hint }: Props) {
+export function ReportView({ report, aside, renderText, renderAfter, hint }: Props) {
   const text = (field: ActivityTextField) => {
     const value = report[field]
     if (!value) return EMPTY_TEXT[field]
@@ -45,23 +44,24 @@ export function ReportView({ report, authorRole, aside, renderText, renderAfter,
       <Card title="報告内容">
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
           {hint}
-          <Section field="division">{report.division ?? '未選択'}</Section>
+          <Section label={REPORT_FIELD_LABELS.division}>{report.division ?? '未選択'}</Section>
+          <Section label="役割">{report.role || '—'}</Section>
           {(['content', 'reflection'] as const).map((field) => (
-            <Section key={field} field={field} after={renderAfter?.(field)}>
+            <Section key={field} label={REPORT_FIELD_LABELS[field]} after={renderAfter?.(field)}>
               {text(field)}
             </Section>
           ))}
-          <Section field="rating">
+          <Section label={REPORT_FIELD_LABELS.rating}>
             <RatingMeter value={report.rating} />
           </Section>
-          <Section field="notes" after={renderAfter?.('notes')}>
+          <Section label={REPORT_FIELD_LABELS.notes} after={renderAfter?.('notes')}>
             {text('notes')}
           </Section>
         </div>
       </Card>
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
         {aside}
-        <ReportInfo context={contextOf(report, authorRole)} />
+        <ReportInfo context={contextOf(report)} />
       </div>
     </div>
   )

@@ -167,12 +167,12 @@ export function useReviewWorkspace(report: ReviewedReport) {
 }
 
 /** 活動報告書・まとめ報告書を確認する人の画面 */
-export function ReviewWorkspace({ report, authorRole, members, photos }: Pick<ReportDetailResponse, 'report' | 'authorRole' | 'members' | 'photos'>) {
+export function ReviewWorkspace({ report, members, photos }: Pick<ReportDetailResponse, 'report' | 'members' | 'photos'>) {
   const viewProps = useReviewWorkspace(report)
   return report.kind === 'summary' ? (
     <SummaryView report={report} members={members} photos={photos} {...viewProps} />
   ) : (
-    <ReportView report={report} authorRole={authorRole} {...viewProps} />
+    <ReportView report={report} {...viewProps} />
   )
 }
 

@@ -264,10 +264,9 @@ UPDATE users SET head_of = '["営業部"]' WHERE id = 'seed-05';
 UPDATE users SET head_of = '["人事部"]' WHERE id = 'seed-06';
 UPDATE users SET head_of = '["総務部"]' WHERE id = 'seed-09';
 
-UPDATE event_participants SET role = 'lecturer' WHERE user_id = 'seed-03' AND event_id IN ('seed-ev-01', 'seed-ev-05');
-UPDATE event_participants SET role = 'lecturer' WHERE user_id = 'seed-07' AND event_id = 'seed-ev-09';
--- 親睦・ミーティングは講師を置かない種類（マイグレーションの初期値）。前期おつかれさま会は主催の渡辺さんがまとめ担当
+-- まとめ報告書の担当者（主催者が指名）。前期おつかれさま会は主催の渡辺さん、第5回 遊行塾は講師の高橋さん
 UPDATE events SET summary_writer_id = 'seed-06' WHERE id = 'seed-ev-02';
+UPDATE events SET summary_writer_id = 'seed-03' WHERE id = 'seed-ev-05';
 
 -- ---------------------------------------------------------------------------
 -- 活動報告書（過去の3イベント）
@@ -339,6 +338,10 @@ SELECT
   approval_steps, approver_id,
   CASE WHEN approved_day IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%fZ', 'now', approved_day || ' days') END
 FROM r;
+
+-- 役割は書いた人が自由に書く（遊行塾の回だけ入れておく）
+UPDATE activity_reports SET role = CASE WHEN event_id = 'seed-ev-01' AND author_id = 'seed-03' THEN '講師' ELSE '講師補助' END
+WHERE kind = 'activity' AND event_id IN ('seed-ev-01', 'seed-ev-09');
 
 -- ---------------------------------------------------------------------------
 -- まとめ報告書（イベントに1つ。担当は指名された人か講師）

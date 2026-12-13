@@ -45,15 +45,15 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function NewReportPage({ loaderData }: Route.ComponentProps) {
-  const { eventId, event, author, authorRole, division, approvers } = loaderData
+  const { eventId, event, author, division, approvers } = loaderData
   const me = useCurrentUser()
   const autosave = useMemo(() => createDraft(eventId), [eventId])
   return (
     <>
       <PageHeader title={event.title} description="活動報告書を書く" back={{ to: '/reports', label: '活動報告書' }} />
       <ReportForm
-        context={{ event, author, authorRole, submittedAt: null }}
-        initial={{ division, content: '', reflection: '', rating: null, notes: '', approverId: null }}
+        context={{ event, author, submittedAt: null }}
+        initial={{ division, role: '', content: '', reflection: '', rating: null, notes: '', approverId: null }}
         status="draft"
         divisions={me.divisions}
         canDelete={false}

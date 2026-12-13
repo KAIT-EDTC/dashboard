@@ -2,7 +2,7 @@ import type { Division } from './divisions'
 
 /**
  * 活動報告書（旧: シン・活動報告書.xlsx）。
- * 活動日時・活動名・実施場所・役割はイベントから自動で入り、本人は内容と振り返りを書く
+ * 活動日時・活動名・実施場所はイベントから自動で入り、本人は役割・内容・振り返りを書く
  */
 export const REPORT_STATUSES = ['draft', 'submitted', 'approved', 'rejected'] as const
 export type ReportStatus = (typeof REPORT_STATUSES)[number]
@@ -27,6 +27,9 @@ export const REPORT_KIND_LABELS: Record<ReportKind, string> = {
 /** 本人が書き直せる状態（下書き・修正依頼） */
 export const EDITABLE_REPORT_STATUSES: readonly ReportStatus[] = ['draft', 'rejected']
 export const isEditableStatus = (status: ReportStatus) => EDITABLE_REPORT_STATUSES.includes(status)
+
+/** 役割（講師・講師補助・展示説明員など。自由記述・任意）の上限 */
+export const REPORT_ROLE_MAX = 30
 
 /** 本人が書く項目 */
 export const REPORT_FIELDS = ['division', 'content', 'reflection', 'rating', 'notes'] as const

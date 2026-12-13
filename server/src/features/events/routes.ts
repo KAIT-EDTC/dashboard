@@ -36,7 +36,7 @@ import { assertStorageAvailable } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
 import { reportSectionOf, summaryPhotoKeysOf } from '../reports/for-events'
-import { dropLecturers, eventSummaryWriterRoute, onLecturerChanged } from '../reports/summary-writer'
+import { eventSummaryWriterRoute, releaseSummaryWriter } from '../reports/summary-writer'
 import { eventCategoriesRoute } from './categories'
 import { eventLightReportsRoute, lightReportBlocker, lightReportsOf } from './light-reports'
 import { notifyEventCreated } from './notifications'
@@ -286,8 +286,7 @@ export const eventsRoute = new Hono<AppEnv>()
         ...event,
         categoryLabel: category?.label ?? event.category,
         categoryTone: category?.tone ?? ('neutral' as CategoryTone),
-        /** 講師を置くか・報告書を書くか（種類の設定） */
-        hasLecturer: category?.hasLecturer ?? true,
+        /** 報告書を書くか（種類の設定） */
         hasReport: category?.hasReport ?? true,
         /** 簡易報告書を書くか（種類の設定） */
         hasLightReport: category?.hasLightReport ?? false,
@@ -313,12 +312,10 @@ export const eventsRoute = new Hono<AppEnv>()
     assertCanManage(c.get('session'), event.createdBy)
     const { targetDivisions, targetUserIds: rawUserIds, ...input } = c.req.valid('json')
     const targetUserIds = [...new Set(rawUserIds)]
-    const category = await findCategory(db, input.category)
+    await findCategory(db, input.category)
     await assertUsersExist(db, targetUserIds)
     await db.batch([
       db.update(events).set(input).where(eq(events.id, event.id)),
-      // 講師を置かない種類に変えたら、講師の役割を外す
-      ...(category.hasLecturer ? [] : dropLecturers(db, eq(events.id, event.id))),
       ...replaceTargets(db, event.id, targetDivisions, targetUserIds),
       ...(await syncShifts(db, event.id, input, event)),
     ])
@@ -459,24 +456,21 @@ export const eventsRoute = new Hono<AppEnv>()
         set: { status, comment, updatedAt: now },
       })
 
-    // 不参加にしたら担当していた持ち物・シフトと講師の役割を手放す
+    // 不参加にしたら担当していた持ち物・シフトとまとめ報告書の担当を手放す
     if (status === 'declined') {
       await db.batch([
         db
           .update(eventItems)
           .set({ assigneeId: null, prepared: false })
           .where(and(eq(eventItems.eventId, event.id), eq(eventItems.assigneeId, session.userId))),
-        db
-          .update(eventParticipants)
-          .set({ role: 'assistant' })
-          .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, session.userId))),
         leaveAllShifts(db, event.id, session.userId),
+        releaseSummaryWriter(db, event.id, session.userId),
       ])
     }
     return c.json({ ok: true })
   })
 
-  // 出席・支払い・役割の記録（主催者・管理者）
+  // 出席・支払いの記録（主催者・管理者）
   .patch('/:id/participants/:userId', validate('json', participantUpdateSchema), async (c) => {
     const input = c.req.valid('json')
     const db = createDb(c.env)
@@ -487,21 +481,7 @@ export const eventsRoute = new Hono<AppEnv>()
     const participant = await db.select({ userId: eventParticipants.userId }).from(eventParticipants).where(target).get()
     if (!participant) throw notFound('参加者が見つかりません')
 
-    if (input.role === 'lecturer' && !(await findCategory(db, event.category)).hasLecturer) throw badRequest('この種類のイベントには講師を置きません')
-    const update = db.update(eventParticipants).set(input).where(target)
-    if (input.role === 'lecturer') {
-      // 講師は1人だけ。新しく講師にしたら、それまでの講師は講師補助に戻す。書きかけのまとめ報告書は新しい講師に引き継ぐ
-      await db.batch([
-        db
-          .update(eventParticipants)
-          .set({ role: 'assistant' })
-          .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.role, 'lecturer'))),
-        update,
-        ...(await onLecturerChanged(db, event.id, participant.userId)),
-      ])
-    } else {
-      await update
-    }
+    await db.update(eventParticipants).set(input).where(target)
     return c.json({ ok: true })
   })
 

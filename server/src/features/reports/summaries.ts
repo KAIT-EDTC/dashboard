@@ -27,14 +27,14 @@ export function visibleMembers(
   const isAuthor = summary.authorId === session.userId
   const privileged = isAuthor || session.role === 'admin' || isLeader(session)
   const canReadReflection = isAuthor || (summary.status !== 'draft' && isApprover(session, summary))
-  return members.map(({ user: { studentId, ...user }, role, report }) => ({
+  return members.map(({ user: { studentId, ...user }, report }) => ({
     user: { ...user, studentId: privileged ? studentId : null },
-    role,
     /** まとめ報告書の担当者（活動報告書は書かなくてよい） */
     isWriter: user.id === summary.authorId,
     report: report && {
       id: report.status === 'approved' || report.authorId === session.userId ? report.id : null,
       status: report.status,
+      role: report.role,
       rating: report.rating,
       reflection: canReadReflection ? report.reflection : null,
     },
@@ -172,8 +172,8 @@ export const summariesRoute = new Hono<AppEnv>()
             ...summary,
             author: { ...author, studentId: canSeeIds ? studentId : null },
             photos: await photosOf(db, summary.id),
-            // 様式の参加者欄・自己分析欄の並び（講師が先頭）。評価は各自の活動報告書から
-            members: members.map((m) => ({
+            // 様式の参加者欄・自己分析欄の並び（担当者が先頭）。評価は各自の活動報告書から
+            members: [...members].sort((a, b) => Number(b.user.id === summary.authorId) - Number(a.user.id === summary.authorId)).map((m) => ({
               lastName: m.user.lastName,
               firstName: m.user.firstName,
               studentId: canSeeIds ? m.user.studentId : null,

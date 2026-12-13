@@ -9,6 +9,7 @@ import {
   RATING_MIN,
   REPORT_FIELD_LABELS,
   REPORT_LIMITS,
+  REPORT_ROLE_MAX,
   SUMMARY_FIELD_LABELS,
   SUMMARY_LIMITS,
 } from '../reports'
@@ -27,6 +28,7 @@ const rating = z.number().int().min(RATING_MIN).max(RATING_MAX)
 /** 下書き保存。上限だけ確認し、未入力でもよい */
 export const reportDraftSchema = z.object({
   division: z.enum(DIVISIONS).nullable(),
+  role: z.string().trim().max(REPORT_ROLE_MAX, `役割は${REPORT_ROLE_MAX}文字以内にしてください`).default(''),
   content: maxChars('content'),
   reflection: maxChars('reflection'),
   rating: rating.nullable(),
@@ -88,7 +90,7 @@ export const summarySubmitSchema = summaryDraftSchema.extend({
 
 export const summaryCreateSchema = summaryDraftSchema.extend({ eventId: z.string().min(1) })
 
-/** まとめ報告書の担当者の指名。null で講師に戻す */
+/** まとめ報告書の担当者の指名。null で未定に戻す */
 export const summaryWriterSchema = z.object({ userId: z.string().min(1).nullable() })
 
 // --- 簡易報告書 -----------------------------------------------------------------

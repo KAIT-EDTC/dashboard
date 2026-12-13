@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { eventCategoriesSaveSchema } from '@edtc/shared'
 import { createDb } from '../../db'
@@ -7,7 +7,6 @@ import type { AppEnv } from '../../env'
 import { badRequest, conflict } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertAdmin } from '../../middleware/auth'
-import { dropLecturers } from '../reports/summary-writer'
 
 /** イベントの種類。誰でも読めて、変更は管理者だけが一括で保存する */
 export const eventCategoriesRoute = new Hono<AppEnv>()
@@ -17,7 +16,6 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
         id: eventCategories.id,
         label: eventCategories.label,
         tone: eventCategories.tone,
-        hasLecturer: eventCategories.hasLecturer,
         hasReport: eventCategories.hasReport,
         hasLightReport: eventCategories.hasLightReport,
       })
@@ -59,13 +57,9 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
         return before && before.label !== category.label ? [before.id] : []
       }),
     )
-    // 講師を置かない設定にした種類は、そのイベントの講師を外す
-    const lecturerDropped = next.flatMap((category) => (category.id && currentById.get(category.id)?.hasLecturer && !category.hasLecturer ? [category.id] : []))
-
-    // 名前以外の設定（色・講師・報告書・簡易報告書）
+    // 名前以外の設定（色・報告書・簡易報告書）
     const rules = (category: (typeof next)[number]) => ({
       tone: category.tone,
-      hasLecturer: category.hasLecturer,
       hasReport: category.hasReport,
       hasLightReport: category.hasLightReport,
     })
@@ -81,7 +75,6 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
               .where(eq(eventCategories.id, category.id))
           : db.insert(eventCategories).values({ id: crypto.randomUUID(), label: category.label, ...rules(category), sortOrder: index }),
       ),
-      ...(lecturerDropped.length > 0 ? dropLecturers(db, inArray(events.category, lecturerDropped)) : []),
     ]
     await db.batch(statements as [(typeof statements)[number], ...typeof statements])
     return c.json({ ok: true })

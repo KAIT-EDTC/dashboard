@@ -87,7 +87,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function ReportPage({ loaderData }: Route.ComponentProps) {
-  const { report, authorRole, members, photos, canEdit, canDelete, canReview, canWithdraw, approvers } = loaderData
+  const { report, members, photos, canEdit, canDelete, canReview, canWithdraw, approvers } = loaderData
   const me = useCurrentUser()
   const isAuthor = report.authorId === me.id
   const isSummary = report.kind === 'summary'
@@ -102,7 +102,7 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
     approvers,
     aside: <ReviewProgress report={report} />,
   }
-  const context = contextOf(report, authorRole)
+  const context = contextOf(report)
 
   return (
     <>
@@ -139,11 +139,11 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
           <ReportForm key={report.updatedAt} context={context} initial={contentOf(report)} autosave={autosave} {...formProps} />
         )
       ) : canReview ? (
-        <ReviewWorkspace key={`${report.id}-${report.currentStep}`} report={report} authorRole={authorRole} members={members} photos={photos} />
+        <ReviewWorkspace key={`${report.id}-${report.currentStep}`} report={report} members={members} photos={photos} />
       ) : isSummary ? (
         <SummaryView report={report} members={members} photos={photos} aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />} />
       ) : (
-        <ReportView report={report} authorRole={authorRole} aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />} />
+        <ReportView report={report} aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />} />
       )}
     </>
   )

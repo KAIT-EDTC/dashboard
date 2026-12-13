@@ -13,8 +13,6 @@ import { RatingMeter } from './Rating'
 
 /** イベント詳細: 承認済みの活動報告書 */
 export function EventReports({ event, reports }: { event: EventDetail; reports: EventReport[] }) {
-  // 講師を置かないイベントには役割がない
-  const roleOf = (userId: string) => (event.hasLecturer ? event.participants.find((p) => p.userId === userId)?.role : undefined)
   return (
     <Card
       title={`活動報告書（${reports.length}）`}
@@ -26,7 +24,6 @@ export function EventReports({ event, reports }: { event: EventDetail; reports: 
       ) : (
         <ul>
           {reports.map((report) => {
-            const role = roleOf(report.authorId)
             return (
               <li key={report.id}>
                 <Link
@@ -36,7 +33,7 @@ export function EventReports({ event, reports }: { event: EventDetail; reports: 
                   <span className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}>
                     <Avatar user={report.author} size={24} />
                     <span className={css({ fontSize: 'sm', fontWeight: '600' })}>{fullName(report.author)}</span>
-                    {role && <RoleBadge role={role} />}
+                    {report.role && <RoleBadge role={report.role} />}
                     {report.division && <Badge>{report.division}</Badge>}
                     <span className={css({ ml: 'auto' })}>
                       <RatingMeter value={report.rating} />

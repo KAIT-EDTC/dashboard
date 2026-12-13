@@ -6,7 +6,6 @@ import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { Checkbox } from '~/components/ui/Field'
 import { formatYen, fullName } from '~/lib/format'
-import { RoleBadge } from './EventBadges'
 import type { EventDetail, EventDetailResponse, EventParticipant, PendingMember } from './types'
 
 /** 出席・支払いのチェック（主催者・管理者のみ） */
@@ -59,7 +58,6 @@ export function ParticipantList({ event, pending, canManage, summary }: Props) {
                   <Link to={`/members/${p.userId}`} className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 'sm', rowGap: 'xs', flex: 1, minW: 0, color: 'fg', _hover: { color: 'accent' } })}>
                     <Avatar user={p.user} size={28} />
                     <span className={css({ fontSize: 'sm', fontWeight: '500', whiteSpace: 'nowrap' })}>{fullName(p.user)}</span>
-                    {status === 'going' && event.hasLecturer && <RoleBadge role={p.role} />}
                     {p.userId === writerId && <Badge tone="accent">まとめ担当</Badge>}
                     {p.comment && <span className={css({ fontSize: 'xs', color: 'fg.muted', truncate: true })}>「{p.comment}」</span>}
                   </Link>

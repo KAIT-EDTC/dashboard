@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lte, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -11,7 +11,6 @@ import {
   reportReviewSchema,
   reportSubmitSchema,
   SUBMISSION_STATUS_EVENT_LIMIT,
-  type ParticipantRole,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import {
@@ -28,7 +27,7 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { photoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
-import { eventHasLecturer, eventHasReport, lecturerByCategory } from '../events/category-rules'
+import { eventHasReport } from '../events/category-rules'
 import { canReviewNow, canView, isApprover } from './access'
 import {
   activityReportStore,
@@ -53,10 +52,10 @@ const eventColumns = {
   endsAt: events.endsAt,
 }
 
-/** 報告書を書けるのは、参加したイベントが始まってから。書く人のそのイベントでの役割を返す */
+/** 報告書を書けるのは、参加したイベントが始まってから */
 async function assertCanWrite(db: Db, eventId: string, userId: string) {
   const participation = await db
-    .select({ startsAt: events.startsAt, role: eventParticipants.role, hasLecturer: eventHasLecturer, hasReport: eventHasReport })
+    .select({ startsAt: events.startsAt, hasReport: eventHasReport })
     .from(eventParticipants)
     .innerJoin(events, eq(events.id, eventParticipants.eventId))
     .where(and(eq(eventParticipants.eventId, eventId), eq(eventParticipants.userId, userId), isTargetParticipant))
@@ -64,16 +63,11 @@ async function assertCanWrite(db: Db, eventId: string, userId: string) {
   if (!participation) throw forbidden('このイベントに参加した人だけが報告書を書けます')
   if (!participation.hasReport) throw badRequest('この種類のイベントは報告書を書きません')
   if (participation.startsAt > nowInJst()) throw badRequest('報告書はイベントが始まってから書けます')
-  // 講師を置かないイベントには役割がない
-  return participation.hasLecturer ? participation.role : null
 }
 
 const isActivity = eq(activityReports.kind, 'activity')
 
-/** 参加者の役割。講師を置かないイベントには役割がないので null */
-const roleOrNull = sql<ParticipantRole | null>`case when ${eventHasLecturer} then ${eventParticipants.role} end`
-
-/** 自分が担当するまとめ報告書（始まったイベントで、指名された・講師として担当する・すでに書いている） */
+/** 自分が担当するまとめ報告書（始まったイベントで、指名された・すでに書いている） */
 async function summaryTargetsOf(db: Db, userId: string) {
   const rows = await db
     .select({
@@ -88,7 +82,7 @@ async function summaryTargetsOf(db: Db, userId: string) {
       and(
         lte(events.startsAt, nowInJst()),
         eventHasReport,
-        or(isDefaultSummaryWriter(db, userId), eq(activityReports.authorId, userId)),
+        or(isDefaultSummaryWriter(userId), eq(activityReports.authorId, userId)),
       ),
     )
     .orderBy(desc(events.startsAt))
@@ -114,7 +108,6 @@ export const reportsRoute = new Hono<AppEnv>()
       .select({
         ...eventColumns,
         location: events.location,
-        role: roleOrNull,
         reportId: activityReports.id,
         reportStatus: activityReports.status,
       })
@@ -183,7 +176,6 @@ export const reportsRoute = new Hono<AppEnv>()
         startsAt: events.startsAt,
         endsAt: events.endsAt,
         summaryWriterId: events.summaryWriterId,
-        hasLecturer: eventHasLecturer,
       })
       .from(events)
       .where(and(lte(events.startsAt, nowInJst()), eventHasReport))
@@ -194,7 +186,7 @@ export const reportsRoute = new Hono<AppEnv>()
 
     const [participants, reports] = await Promise.all([
       db.query.eventParticipants.findMany({
-        columns: { eventId: true, userId: true, role: true },
+        columns: { eventId: true, userId: true },
         with: { user: { columns: memberSummaryColumns } },
         where: and(inArray(eventParticipants.eventId, eventIds), isTargetParticipant),
         orderBy: asc(eventParticipants.createdAt),
@@ -206,6 +198,7 @@ export const reportsRoute = new Hono<AppEnv>()
           eventId: activityReports.eventId,
           authorId: activityReports.authorId,
           status: activityReports.status,
+          role: activityReports.role,
         })
         .from(activityReports)
         .where(inArray(activityReports.eventId, eventIds)),
@@ -217,22 +210,17 @@ export const reportsRoute = new Hono<AppEnv>()
     const summaryByEvent = new Map(reports.filter((r) => r.kind === 'summary').map((r) => [r.eventId, r]))
 
     return c.json({
-      events: recent.map(({ summaryWriterId, hasLecturer, ...event }) => {
+      events: recent.map(({ summaryWriterId, ...event }) => {
         const members = participants.filter((p) => p.eventId === event.id)
         const summary = summaryByEvent.get(event.id)
-        const writerId = pickSummaryWriter({
-          summaryAuthorId: summary?.authorId,
-          hasLecturer,
-          lecturerId: members.find((m) => m.role === 'lecturer')?.userId,
-          designatedId: summaryWriterId,
-        })
+        const writerId = pickSummaryWriter({ summaryAuthorId: summary?.authorId, designatedId: summaryWriterId })
         return {
           ...event,
           members: members.map((p) => {
             const report = reportOf.get(`${event.id}:${p.userId}`)
             return {
               user: p.user,
-              role: hasLecturer ? p.role : null,
+              role: report && report.status !== 'draft' ? report.role : '',
               status: shownStatus(report),
               reportId: report ? visibleId(report) : null,
               /** まとめ報告書の担当者（活動報告書は書かなくてよい） */
@@ -258,7 +246,7 @@ export const reportsRoute = new Hono<AppEnv>()
       const session = c.get('session')
       const db = createDb(c.env)
       const rows = await db.query.activityReports.findMany({
-        columns: { id: true, eventId: true, authorId: true, division: true, content: true, reflection: true, rating: true, notes: true, submittedAt: true },
+        columns: { id: true, eventId: true, authorId: true, division: true, role: true, content: true, reflection: true, rating: true, notes: true, submittedAt: true },
         with: {
           author: { columns: { lastName: true, firstName: true, lastNameKana: true, firstNameKana: true, studentId: true } },
           event: { columns: { title: true, startsAt: true, endsAt: true, location: true, category: true } },
@@ -270,20 +258,12 @@ export const reportsRoute = new Hono<AppEnv>()
           reportId ? eq(activityReports.id, reportId) : undefined,
         ),
       })
-      const roles = rows.length
-        ? await db
-            .select({ eventId: eventParticipants.eventId, userId: eventParticipants.userId, role: eventParticipants.role })
-            .from(eventParticipants)
-            .where(inArray(eventParticipants.eventId, [...new Set(rows.map((r) => r.eventId))]))
-        : []
       const privileged = session.role === 'admin' || isLeader(session)
-      const hasLecturer = await lecturerByCategory(db)
 
       const reports = rows
         .map(({ author: { studentId, ...author }, ...report }) => ({
           ...report,
           author: { ...author, studentId: privileged || report.authorId === session.userId ? studentId : null },
-          role: hasLecturer(report.event.category) ? (roles.find((r) => r.eventId === report.eventId && r.userId === report.authorId)?.role ?? null) : null,
         }))
         .sort((a, b) => b.event.startsAt.localeCompare(a.event.startsAt) || a.author.lastNameKana.localeCompare(b.author.lastNameKana, 'ja'))
       return c.json({ reports })
@@ -299,7 +279,7 @@ export const reportsRoute = new Hono<AppEnv>()
     const existing = await myReportOf(db, eventId, userId)
     if (existing) return c.json({ existingId: existing.id, draft: null })
 
-    const authorRole = await assertCanWrite(db, eventId, userId)
+    await assertCanWrite(db, eventId, userId)
     const [event, author, divisions] = await Promise.all([
       db.select({ id: events.id, title: events.title, startsAt: events.startsAt, endsAt: events.endsAt, location: events.location }).from(events).where(eq(events.id, eventId)).get(),
       db.query.users.findFirst({ columns: { ...memberSummaryColumns, studentId: true }, where: eq(users.id, userId) }),
@@ -311,7 +291,6 @@ export const reportsRoute = new Hono<AppEnv>()
       draft: {
         event,
         author,
-        authorRole,
         // 所属部署が1つなら最初から選んでおく
         division: divisions.length === 1 ? divisions[0].division : null,
       },
@@ -355,12 +334,6 @@ export const reportsRoute = new Hono<AppEnv>()
     })
     if (!row || !canView(session, row)) throw notFound('報告書が見つかりません')
 
-    const participant = await db
-      .select({ role: eventParticipants.role })
-      .from(eventParticipants)
-      .where(and(eq(eventParticipants.eventId, row.eventId), eq(eventParticipants.userId, row.authorId)))
-      .get()
-
     // 学籍番号は本人と承認の流れにいる人にだけ見せる
     const isAuthor = row.authorId === session.userId
     const { studentId, ...author } = row.author
@@ -369,7 +342,6 @@ export const reportsRoute = new Hono<AppEnv>()
     const photos = row.kind === 'summary' ? await photosOf(db, row.id) : []
     return c.json({
       report: { ...row, author: { ...author, studentId: isAuthor || isApprover(session, row) ? studentId : null } },
-      authorRole: (await lecturerByCategory(db))(row.event.category) ? (participant?.role ?? null) : null,
       members,
       photos,
       canEdit: isAuthor && isEditableStatus(row.status),
