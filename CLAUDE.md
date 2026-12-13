@@ -63,9 +63,9 @@ npm workspaces のモノレポ。
 
 - ローカル（トップレベル）: `wrangler dev`。
 - `production`: main への push で `.github/workflows/deploy.yml` が typecheck・lint・build → リモート D1 マイグレーション → デプロイの順に実行する。1 つの Worker が `client/build/client` の静的ファイルと `/api/*` を同じオリジン（dashboard.kaitedtc.com）から配信する。
-- `preview`: PR ごとに `.github/workflows/preview.yml` が専用の D1 を作り直し、マイグレーションとシードを入れてデプロイする。Discord ログイン・ブログ提出・通知は動かず、`DEV_LOGIN=preview` でダミーユーザーを使う。
+- `preview`: PR ごとに `.github/workflows/preview.yml` が専用の D1 を作り直し、マイグレーションとシードを入れてデプロイする。Discord ログイン・ブログ提出・通知は動かず、`DEV_LOGIN=preview` でダミーユーザーを使う。D1 は Free プランだとアカウントあたり 10 個までなので、開いている PR が多いとプレビューを作れないことがある。
 
 ## 注意
 
 - `.env` / `.dev.vars` の値を追跡対象のファイルに書かない。pre-commit で secretlint がステージ済みファイルを検査する。
-- README の「開発サーバを立ち上げる」はポートが逆に書かれている（正しくは client が 5173、server が 8787）。
+- コミットメッセージは日本語で、Conventional Commits の type は英語のまま書く（例: `feat: 報告書の承認者を…`、`doc: 誤植を訂正`）。
