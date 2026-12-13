@@ -1,6 +1,6 @@
 # EDTC ダッシュボード
 
-EDTCメンバー専用サイト。イベント管理、活動報告書・年間報告書の提出と承認、HP ([EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2)) へのブログ投稿、メンバー紹介を一元的に管理します。
+EDTCメンバー専用サイト。イベント管理、報告書(個人/まとめ/年間)の提出と承認、HP ([EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2)) へのブログ投稿、メンバー紹介を一元的に管理します。
 
 ログインには Discord のOAuth2.0 を使います。EDTC サーバーに所属していれば認証することが出来ます。
 
