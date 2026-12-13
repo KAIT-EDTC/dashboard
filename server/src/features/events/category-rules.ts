@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Db } from '../../db'
-import { eventCategories, eventParticipants, events } from '../../db/schema'
+import { eventCategories, events } from '../../db/schema'
 
 /**
  * イベントの種類ごとの決まり（「イベント設定」で管理者が変える）。
@@ -28,22 +28,4 @@ export async function rulesOf(db: Db, category: string): Promise<{ hasLecturer: 
     .where(eq(eventCategories.id, category))
     .get()
   return row ?? { hasLecturer: true, hasReport: true, hasLightReport: false }
-}
-
-/**
- * 講師を置かない種類になったイベントから講師を外す文（呼び出し側で batch に入れる）。
- * まとめ報告書の担当者が未指名なら、講師だった人を指名したことにして担当を引き継ぐ
- */
-export function dropLecturers(db: Db, target: SQL) {
-  const ep = eventParticipants
-  return [
-    db
-      .update(events)
-      .set({ summaryWriterId: sql`(select ${ep.userId} from ${ep} where ${ep.eventId} = ${events.id} and ${ep.role} = 'lecturer' limit 1)` })
-      .where(and(target, isNull(events.summaryWriterId))),
-    db
-      .update(ep)
-      .set({ role: 'assistant' })
-      .where(and(eq(ep.role, 'lecturer'), inArray(ep.eventId, db.select({ id: events.id }).from(events).where(target)))),
-  ] as const
 }

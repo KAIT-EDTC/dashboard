@@ -7,7 +7,7 @@ import type { AppEnv } from '../../env'
 import { badRequest, conflict } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertAdmin } from '../../middleware/auth'
-import { dropLecturers } from './category-rules'
+import { dropLecturers } from '../reports/summary-writer'
 
 /** イベントの種類。誰でも読めて、変更は管理者だけが一括で保存する */
 export const eventCategoriesRoute = new Hono<AppEnv>()

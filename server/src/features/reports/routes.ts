@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte, not, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lte, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -43,6 +43,7 @@ import {
 } from './common'
 import { approverCandidatesFor, isTargetParticipant, myReportOf, submissionProgress, summaryMembersOf } from './queries'
 import { photosOf, summariesRoute, visibleMembers } from './summaries'
+import { isDefaultSummaryWriter, pickSummaryWriter } from './summary-writer'
 
 /** 報告書の一覧に出すイベントの情報 */
 const eventColumns = {
@@ -74,10 +75,6 @@ const roleOrNull = sql<ParticipantRole | null>`case when ${eventHasLecturer} the
 
 /** 自分が担当するまとめ報告書（始まったイベントで、指名された・講師として担当する・すでに書いている） */
 async function summaryTargetsOf(db: Db, userId: string) {
-  const lecturing = db
-    .select({ eventId: eventParticipants.eventId })
-    .from(eventParticipants)
-    .where(and(eq(eventParticipants.userId, userId), eq(eventParticipants.role, 'lecturer'), isTargetParticipant))
   const rows = await db
     .select({
       ...eventColumns,
@@ -91,12 +88,7 @@ async function summaryTargetsOf(db: Db, userId: string) {
       and(
         lte(events.startsAt, nowInJst()),
         eventHasReport,
-        or(
-          // 講師を置く種類は講師、置かない種類は指名された人
-          and(eventHasLecturer, inArray(events.id, lecturing)),
-          and(not(eventHasLecturer), eq(events.summaryWriterId, userId)),
-          eq(activityReports.authorId, userId),
-        ),
+        or(isDefaultSummaryWriter(db, userId), eq(activityReports.authorId, userId)),
       ),
     )
     .orderBy(desc(events.startsAt))
@@ -228,9 +220,12 @@ export const reportsRoute = new Hono<AppEnv>()
       events: recent.map(({ summaryWriterId, hasLecturer, ...event }) => {
         const members = participants.filter((p) => p.eventId === event.id)
         const summary = summaryByEvent.get(event.id)
-        // 担当者: 書き始めた人、指名された人、講師の順
-        // 担当者: 書き始めた人。まだなら講師（講師を置かない種類は指名された人）
-        const writerId = summary?.authorId ?? (hasLecturer ? members.find((m) => m.role === 'lecturer')?.userId : summaryWriterId)
+        const writerId = pickSummaryWriter({
+          summaryAuthorId: summary?.authorId,
+          hasLecturer,
+          lecturerId: members.find((m) => m.role === 'lecturer')?.userId,
+          designatedId: summaryWriterId,
+        })
         return {
           ...event,
           members: members.map((p) => {
