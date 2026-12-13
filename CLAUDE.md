@@ -1,0 +1,71 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+EDTC メンバー専用ダッシュボード。イベント・出欠、活動報告書／まとめ報告書／年間報告書の提出と承認、HP（KAIT-EDTC/EDTCHP_v2）へのブログ投稿、メンバー紹介を扱う。UI 文言・コメント・エラーメッセージは日本語で書く。
+
+## コマンド
+
+リポジトリ直下で実行する（Node 22 以上、`.nvmrc`）。
+
+```sh
+npm install                 # 依存関係 + pre-commit フック（secretlint）+ client の Panda codegen
+npm run dev                 # client (http://localhost:5173) と server (wrangler dev, http://localhost:8787) を同時に起動
+npm run typecheck           # 全ワークスペース。client は react-router typegen のあと tsc
+npm run lint                # ESLint（client のみ）
+npm run build               # client のビルド（server は wrangler がバンドルする）
+npm run typecheck -w server # ワークスペース単位で実行する場合
+```
+
+テストフレームワークは無い。CI（`.github/workflows/ci.yml`）は typecheck → lint → build なので、変更後はこの 3 つを通す。
+
+DB（D1 / Drizzle）:
+
+```sh
+npm run db:generate   # server/src/db/schema.ts からマイグレーション SQL を server/drizzle/ に生成
+npm run db:migrate    # ローカル D1 に適用
+npm run db:seed       # ダミーデータを入れ直す（clear → seed、冪等）
+```
+
+スキーマを変えたら `schema.ts` を編集して `db:generate` で SQL を作る。マイグレーションは手書きしない。本番への適用は main への push で deploy ワークフローが行う。
+
+ローカル開発は `server/.dev.vars` に `DEV_LOGIN=true` を入れると、Discord を通さずシードのダミーユーザー（ID が `seed-` で始まる）でログインできる。
+
+## 構成
+
+npm workspaces のモノレポ。
+
+- `shared/` — client と server で共有する定数・ラベル・zod スキーマ・業務ロジック（承認の流れ `approvalStepsFor` / `canApproveStep`、学籍番号の解析、ブログ Markdown の生成など）。ビルドせず `src/index.ts` を直接 import する。入力の検証は client と server の両方で同じ shared のスキーマを使う。
+- `server/` — Cloudflare Workers + Hono + Drizzle（D1）+ R2（`FILES`: イベント添付・まとめ報告書の写真）。
+- `client/` — React Router v7 の SPA モード（`ssr: false`）+ Panda CSS。`styled-system/` は生成物。
+
+### server
+
+- `src/app.ts` が全ルートを `/api/*` に組み立て、`AppType` を export する。client は `@edtc/server` を devDependency に持ち、`hono/client` の `hc<AppType>` で型付きの RPC 呼び出しをする。ルートはメソッドチェーンでつなげないと型が client に届かない。
+- `src/features/<機能>/routes.ts` に機能ごとの Hono ルート。認証は `middleware/auth.ts` の `requireAuth`（ロールは毎回 DB から読む）、権限チェックは `assertCanManage` / `assertAdmin`。
+- エラーは `lib/errors.ts` のヘルパー（`badRequest` / `forbidden` など）を throw し、`app.onError` が `{ error }` の JSON にする。バリデーションは `lib/validator.ts` の `validate`（`{ error, fieldErrors }` で 400 を返す）。
+- Discord 通知などレスポンス後に回す処理は `lib/background.ts` の `runInBackground`。
+- `src/index.ts` の `scheduled`（cron）がアップロードから 2 年経った R2 のファイルを消す。
+- ブログは `features/blog/publisher.ts` が GitHub App 経由で EDTCHP_v2 に PR を作る。提出のたびにブランチを「最新のデフォルトブランチ + 記事 1 コミット」で作り直すので、記事の正はダッシュボード側。PR の状態は `features/blog/webhook.ts` が GitHub Webhook で受け取る。
+- 報告書の閲覧・承認の権限は `features/reports/access.ts`。承認者は役職（部署長・本部長・代表、Discord ロールからログインごとに再計算される `headOf` / `officer`）で決まり、管理者ロールは承認に関わらない。
+
+### client
+
+- `app/routes.ts` で URL とルートモジュールを対応させる。ログイン後の画面は `routes/app-layout.tsx` の配下。
+- データ取得と送信は各ルートの `clientLoader` / `clientAction` で行い、`lib/api.ts` の `unwrap(api....$get(...))` を通す。`unwrap` は 401 で `/login` へ redirect を投げ、それ以外の失敗は `ApiError` を投げる。フォームでは `lib/form.ts` の `catchApiError` / `zodErrors` でエラーを表示用の形にする。
+- ルートの型は `./+types/<ファイル名>`（react-router typegen の生成物）から import する。
+- import エイリアスは `~` → `client/app`、`styled-system` → Panda の生成物。
+- 報告書のテンプレート（xlsx / docx）は `features/reports/template/` と `features/annual-reports/template/` にあり、エクスポートはブラウザ側で行う。
+
+## デプロイ・環境
+
+`server/wrangler.jsonc` に 3 つの環境がある。
+
+- ローカル（トップレベル）: `wrangler dev`。
+- `production`: main への push で `.github/workflows/deploy.yml` が typecheck・lint・build → リモート D1 マイグレーション → デプロイの順に実行する。1 つの Worker が `client/build/client` の静的ファイルと `/api/*` を同じオリジン（dashboard.kaitedtc.com）から配信する。
+- `preview`: PR ごとに `.github/workflows/preview.yml` が専用の D1 を作り直し、マイグレーションとシードを入れてデプロイする。Discord ログイン・ブログ提出・通知は動かず、`DEV_LOGIN=preview` でダミーユーザーを使う。
+
+## 注意
+
+- `.env` / `.dev.vars` の値を追跡対象のファイルに書かない。pre-commit で secretlint がステージ済みファイルを検査する。
+- README の「開発サーバを立ち上げる」はポートが逆に書かれている（正しくは client が 5173、server が 8787）。

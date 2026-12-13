@@ -53,6 +53,26 @@ EDTCメンバー専用サイト。イベント管理、活動報告書・年間�
 
 Node.js 22 以上が必要です（`.nvmrc`）。
 
+### AI Agent
+
+> [!note]
+> このリポジトリにおいて、SKILL・Plugin は Claude Code を対象としています。
+
+Slop による認知負荷を低減するため以下の SKILL と Plugin を入れています。
+
+- Matt 氏の `pr`
+- Dietrich 氏の `ponytail`
+
+`pr` スキルは自動で適用されますが、 `ponytail` プラグインは 以下のコマンドが必要です(リポジトリ直下で実行してください)
+
+```sh
+# Dietrich 氏の MarcketPlace を登録する。
+claude plugin marketplace add DietrichGebert/ponytail
+
+# ponytail をインストールする。
+claude plugin install ponytail@ponytail --scope project
+```
+
 ### 環境変数の設定
 
 > [!important] 
