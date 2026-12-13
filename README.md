@@ -66,7 +66,7 @@ Slop による認知負荷を低減するため以下の SKILL と Plugin を入
 `pr` スキルは自動で適用されますが、 `ponytail` プラグインは 以下のコマンドが必要です(リポジトリ直下で実行してください)
 
 ```sh
-# Dietrich 氏の MarcketPlace を登録する。
+# Dietrich 氏の MarketPlace を登録する。
 claude plugin marketplace add DietrichGebert/ponytail
 
 # ponytail をインストールする。
@@ -172,7 +172,7 @@ npm run db:migrate
 ### 開発サーバを立ち上げる
 
 こちらもリポジトリ直下で実行してください。  
-client は `http://localhost:5173` で、server は `https://localhost:8787` で立ち上がります。
+client は `http://localhost:5173` で、server は `http://localhost:8787` で立ち上がります。
 
 ```sh
 npm run dev
