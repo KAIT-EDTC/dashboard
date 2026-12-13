@@ -172,7 +172,7 @@ npm run db:migrate
 ### 開発サーバを立ち上げる
 
 こちらもリポジトリ直下で実行してください。  
-client は `http://localhost:8787` で、server は `https://localhost:5173` で立ち上がります。
+client は `http://localhost:5173` で、server は `https://localhost:8787` で立ち上がります。
 
 ```sh
 npm run dev
