@@ -63,7 +63,11 @@ Slop による認知負荷を低減するため以下の SKILL と Plugin を入
 - Matt 氏の `pr`
 - Dietrich 氏の `ponytail`
 
-`pr` スキルは自動で適用されますが、 `ponytail` プラグインは 以下のコマンドが必要です(リポジトリ直下で実行してください)
+`pr` スキルは自動で適用されます。 `ponytail` プラグインは使う場所によって準備が異なります。
+
+#### ローカル（ターミナル・デスクトップアプリ・VS Code）
+
+以下のコマンドが必要です(リポジトリ直下で実行してください)。
 
 ```sh
 # Dietrich 氏の MarketPlace を登録する。
@@ -72,6 +76,16 @@ claude plugin marketplace add DietrichGebert/ponytail
 # ponytail をインストールする。
 claude plugin install ponytail@ponytail --scope project
 ```
+
+#### クラウドセッション（claude.ai/code・モバイルアプリなど）
+
+クラウドセッションはリポジトリの `.claude/settings.json` に書いたマーケットプレイスを登録しないため、上のプラグイン設定だけでは ponytail が読み込まれません。
+
+- **何もしなくても**: このリポジトリだけを開いたクラウドセッションでは、`.claude/hooks/ponytail-cloud.sh` が固定したコミットの ponytail を取得し、プラグインと同じ hook（ルールの注入・モード切り替え・サブエージェントへの適用）を動かします。スラッシュコマンド（`/ponytail` や `/ponytail-review` など）は使えないので、レベルの切り替えは `@ponytail ultra` のように `@` で書いてください。
+- **全機能を使いたい場合（推奨・各自 1 回だけ）**: [claude.ai/customize/plugins](https://claude.ai/customize/plugins) でマーケットプレイス `DietrichGebert/ponytail` を追加し、`ponytail` を有効にしてから新しいセッションを始めてください。アカウントのプラグインとして読み込まれ、スラッシュコマンドも使えます。このときリポジトリ側の hook は自動で止まります（二重に適用されません）。
+- 複数リポジトリを開いたセッションや Claude Projects のスレッドではリポジトリの hook が動かないため、上のアカウント設定が必要です。
+
+ponytail を更新するときは `.claude/hooks/ponytail-cloud.sh` の `rev` を新しいコミットの SHA に書き換えてください。
 
 ### 環境変数の設定
 

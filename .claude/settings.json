@@ -12,5 +12,41 @@
   },
   "env": {
     "PONYTAIL_DEFAULT_MODE": "full"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ponytail-cloud.sh ponytail-activate.js",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ponytail-cloud.sh ponytail-subagent.js",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/ponytail-cloud.sh ponytail-mode-tracker.js",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
   }
 }
