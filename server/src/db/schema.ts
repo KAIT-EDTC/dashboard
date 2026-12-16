@@ -127,12 +127,6 @@ export const eventCategories = sqliteTable('event_categories', {
   label: text('label').notNull().unique(),
   /** バッジ・カレンダーの色（CATEGORY_TONES の名前か `#rrggbb`） */
   tone: text('tone').$type<CategoryTone>().notNull().default('neutral'),
-  /** 使っていない（講師の役割をなくした）。次のマイグレーションで削除する */
-  hasLecturer: integer('has_lecturer', { mode: 'boolean' }).notNull().default(true),
-  /** 使っていない（報告書はイベントごとに events.report_mode で決める）。次のマイグレーションで削除する */
-  hasReport: integer('has_report', { mode: 'boolean' }).notNull().default(true),
-  /** 使っていない（同上）。次のマイグレーションで削除する */
-  hasLightReport: integer('has_light_report', { mode: 'boolean' }).notNull().default(false),
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: timestamps.createdAt,
 })
@@ -236,8 +230,6 @@ export const eventParticipants = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     status: text('status', { enum: RSVP_STATUSES }).notNull(),
     comment: text('comment').notNull().default(''),
-    /** 使っていない（役割は活動報告書の role に書く）。次のマイグレーションで削除する */
-    role: text('role', { enum: ['lecturer', 'assistant'] }).notNull().default('assistant'),
     /** 当日の出席（主催者が記録） */
     attended: integer('attended', { mode: 'boolean' }).notNull().default(false),
     /** 参加費の支払い（主催者が記録） */
