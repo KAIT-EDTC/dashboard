@@ -56,7 +56,7 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
   return (
     <>
       <PageHeader title="イベント設定" description="イベントを作るときに選ぶ種類を管理します。色はバッジとカレンダーに使われます。" />
-      <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '820px' })}>
+      <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '560px' })}>
         <UnsavedAlert blocker={blocker} />
         {/* 保存して一覧が変わったら編集中の状態を作り直す */}
         <ListEditor<CategoryRules & { eventCount: number }>
