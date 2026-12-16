@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { countChars, EDITABLE_REPORT_STATUSES, isLeader, SUMMARY_LIMITS, nowInJst, summaryCreateSchema, summaryDraftSchema, summarySubmitSchema, type SummaryDraftInput } from '@edtc/shared'
@@ -11,7 +11,8 @@ import { validate } from '../../lib/validator'
 import { rulesOf } from '../events/category-rules'
 import { canView, isApprover } from './access'
 import { activityReportStore, assertApprover, assertEditable, assertOwnDivision, findReport, submitReport, updateIfUnchanged, type ReportRow } from './common'
-import { findEventForSummary, submissionProgress, summaryMembersOf, summaryReportOf, summaryWriterIdOf, type SummaryMember } from './queries'
+import { submissionProgress, summaryMembersOf, summaryReportOf, type SummaryMember } from './queries'
+import { summaryWriterOf } from './summary-writer'
 
 /**
  * まとめ報告書を見る人に合わせて参加者の情報を絞る。
@@ -42,10 +43,14 @@ export function visibleMembers(
 
 /** 書けるのは担当者だけで、イベントが始まってから */
 async function assertSummaryWriter(db: Db, eventId: string, userId: string) {
-  const event = await findEventForSummary(db, eventId)
+  const event = await db
+    .select({ id: events.id, startsAt: events.startsAt, category: events.category, summaryWriterId: events.summaryWriterId })
+    .from(events)
+    .where(eq(events.id, eventId))
+    .get()
   if (!event) throw notFound('イベントが見つかりません')
   if (!(await rulesOf(db, event.category)).hasReport) throw badRequest('この種類のイベントは報告書を書きません')
-  if ((await summaryWriterIdOf(db, event)) !== userId) throw forbidden('まとめ報告書は担当者だけが書けます')
+  if ((await summaryWriterOf(db, event)).writerId !== userId) throw forbidden('まとめ報告書は担当者だけが書けます')
   if (event.startsAt > nowInJst()) throw badRequest('まとめ報告書はイベントが始まってから書けます')
   return event
 }
@@ -106,7 +111,7 @@ export const summariesRoute = new Hono<AppEnv>()
     })
   })
 
-  // 作成ページで初めて保存・提出したときに作る。担当者もこの人に決める（あとで講師が替わっても担当は動かない）
+  // 作成ページで初めて保存・提出したときに作る。以後は書いている人が担当者になる
   .post('/', validate('json', summaryCreateSchema), async (c) => {
     const { eventId, analyses, ...content } = c.req.valid('json')
     const { userId } = c.get('session')
@@ -119,13 +124,7 @@ export const summariesRoute = new Hono<AppEnv>()
 
     const id = crypto.randomUUID()
     const members = await summaryMembersOf(db, eventId)
-    await db.batch([
-      db.insert(activityReports).values({ id, eventId, authorId: userId, kind: 'summary', analyses: analysesFor(members, analyses), ...content }),
-      db
-        .update(events)
-        .set({ summaryWriterId: userId })
-        .where(and(eq(events.id, eventId), isNull(events.summaryWriterId))),
-    ])
+    await db.insert(activityReports).values({ id, eventId, authorId: userId, kind: 'summary', analyses: analysesFor(members, analyses), ...content })
     return c.json({ id }, 201)
   })
 

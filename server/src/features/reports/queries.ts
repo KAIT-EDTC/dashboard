@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull, ne, or } from 'drizzle-orm'
 import { canApproveStep, isOfficer, positionLabels, type ApprovalStep, type Division } from '@edtc/shared'
 import { memberSummaryColumns, type Db } from '../../db'
 import { activityReports, eventParticipants, events, users } from '../../db/schema'
-import { eventHasLecturer, rulesOf } from '../events/category-rules'
+import { eventHasLecturer } from '../events/category-rules'
 
 /** 報告書の対象: 参加と回答した人か、当日出席した人 */
 export const isTargetParticipant = or(eq(eventParticipants.status, 'going'), eq(eventParticipants.attended, true))
@@ -31,20 +31,6 @@ export function myReportOf(db: Db, eventId: string, userId: string) {
 }
 
 // --- まとめ報告書 -------------------------------------------------------------
-
-/**
- * まとめ報告書を書く人（まだ書き始めていないとき）。講師を置く種類なら講師、置かない種類なら主催者が指名した人。
- * いなければ null。書き始めた後は、まとめ報告書を書いている人が担当者
- */
-export async function summaryWriterIdOf(db: Db, event: { id: string; category: string; summaryWriterId: string | null }): Promise<string | null> {
-  if (!(await rulesOf(db, event.category)).hasLecturer) return event.summaryWriterId
-  const lecturer = await db
-    .select({ userId: eventParticipants.userId })
-    .from(eventParticipants)
-    .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.role, 'lecturer'), isTargetParticipant))
-    .get()
-  return lecturer?.userId ?? null
-}
 
 /** イベントのまとめ報告書（なければ undefined） */
 export function summaryReportOf(db: Db, eventId: string) {
@@ -103,15 +89,6 @@ export function submissionProgress(members: SummaryMember[], writerId: string | 
   const required = members.filter((m) => m.user.id !== writerId)
   const submitted = required.filter((m) => m.report?.status === 'submitted' || m.report?.status === 'approved').length
   return { submitted, total: required.length }
-}
-
-/** まとめ報告書の担当者を決めるときに使うイベントの情報 */
-export function findEventForSummary(db: Db, eventId: string) {
-  return db
-    .select({ id: events.id, title: events.title, startsAt: events.startsAt, category: events.category, summaryWriterId: events.summaryWriterId, createdBy: events.createdBy })
-    .from(events)
-    .where(eq(events.id, eventId))
-    .get()
 }
 
 /**

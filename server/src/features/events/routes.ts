@@ -11,14 +11,12 @@ import {
   nowInJst,
   participantUpdateSchema,
   rsvpSchema,
-  summaryWriterSchema,
   type CategoryTone,
   type Division,
   type RsvpStatus,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import {
-  activityReports,
   eventAttachments,
   eventCategories,
   eventItems,
@@ -28,28 +26,18 @@ import {
   eventShifts,
   eventTargetDivisions,
   eventTargetUsers,
-  reportPhotos,
   userDivisions,
   users,
 } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { runInBackground } from '../../lib/background'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
-import { assertStorageAvailable, photoKey } from '../../lib/storage'
+import { assertStorageAvailable } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
-import {
-  approvedReportsOf,
-  isReportTarget,
-  isTargetParticipant,
-  myReportOf,
-  submissionProgress,
-  summaryMembersOf,
-  summaryReportOf,
-  summaryWriterIdOf,
-} from '../reports/queries'
+import { reportSectionOf, summaryPhotoKeysOf } from '../reports/for-events'
+import { dropLecturers, eventSummaryWriterRoute, onLecturerChanged } from '../reports/summary-writer'
 import { eventCategoriesRoute } from './categories'
-import { dropLecturers } from './category-rules'
 import { eventLightReportsRoute, lightReportBlocker, lightReportsOf } from './light-reports'
 import { notifyEventCreated } from './notifications'
 import { eventShiftsRoute, leaveAllShifts, myUpcomingShifts, syncShifts } from './shifts'
@@ -144,15 +132,6 @@ function replaceTargets(db: Db, eventId: string, divisions: Division[], userIds:
     ...(divisions.length > 0 ? [db.insert(td).values(divisions.map((division) => ({ eventId, division })))] : []),
     ...(userIds.length > 0 ? [db.insert(tu).values(userIds.map((userId) => ({ eventId, userId })))] : []),
   ]
-}
-
-/**
- * 書きかけ（下書き・修正依頼）のまとめ報告書を新しい担当者に引き継ぐ文（batch に入れる）。
- * 所属部署と承認者は前の担当者が選んだものなので外す。提出後や担当者が変わらないときは何もしない
- */
-function handOverSummary(db: Db, summary: { id: string; authorId: string; status: string } | undefined, nextWriterId: string | null) {
-  if (!summary || !nextWriterId || nextWriterId === summary.authorId || (summary.status !== 'draft' && summary.status !== 'rejected')) return []
-  return [db.update(activityReports).set({ authorId: nextWriterId, division: null, approverId: null }).where(eq(activityReports.id, summary.id))]
 }
 
 export const eventsRoute = new Hono<AppEnv>()
@@ -293,18 +272,11 @@ export const eventsRoute = new Hono<AppEnv>()
     if (!found) throw notFound('イベントが見つかりません')
 
     const { targetDivisions, targetUsers, ...event } = found
-    const [category, reports, lightReports, myReport, summary, summaryMembers, defaultWriterId] = await Promise.all([
-      db.select().from(eventCategories).where(eq(eventCategories.id, event.category)).get(),
-      approvedReportsOf(db, event.id),
+    const category = await db.select().from(eventCategories).where(eq(eventCategories.id, event.category)).get()
+    const [reportSection, lightReports] = await Promise.all([
+      reportSectionOf(db, event, category?.hasReport ?? true, userId),
       lightReportsOf(db, event.id),
-      myReportOf(db, event.id, userId),
-      summaryReportOf(db, event.id),
-      summaryMembersOf(db, event.id),
-      summaryWriterIdOf(db, found),
     ])
-    // まとめ報告書の担当者: 書き始めた人。まだなら講師（講師を置かない種類は指名された人）
-    const writerId = summary?.authorId ?? defaultWriterId
-    const writer = writerId ? (event.participants.find((p) => p.userId === writerId)?.user ?? null) : null
     const targeted = targetDivisions.length > 0 || targetUsers.length > 0
     const targetMembers = targeted ? await findTargetMembers(db, event.id) : []
     const answered = new Set(event.participants.map((p) => p.userId))
@@ -327,27 +299,11 @@ export const eventsRoute = new Hono<AppEnv>()
       isTarget: !targeted || targetMembers.some((m) => m.id === userId),
       /** 対象者のうち、まだ出欠を回答していない人 */
       pending: targetMembers.filter((m) => !answered.has(m.id)),
-      /** 承認済みの活動報告書と、自分の報告書の状態 */
-      reports,
-      myReport: myReport ?? null,
-      /** 参加した人は、イベントが始まったら報告書を書ける（報告書を書かない種類は除く。まとめ報告書の担当者は書かなくてよい） */
-      canWriteReport: (category?.hasReport ?? true) && !!mine && isReportTarget(mine) && event.startsAt <= nowInJst() && writerId !== userId,
+      /** 活動報告書・まとめ報告書（reports / myReport / canWriteReport / summary） */
+      ...reportSection,
       /** 簡易報告書（承認なし。書いた人の名前付きで全員に見せる）と、自分が書けるか */
       lightReports,
       canWriteLightReport: lightReportBlocker(event, category?.hasLightReport ?? false, mine) === null,
-      /** まとめ報告書。下書きは担当者にだけ見せる */
-      summary: {
-        writer,
-        /** 指名された担当者（講師を置かない種類のみ使う） */
-        assignedId: event.summaryWriterId,
-        report:
-          summary && (summary.status !== 'draft' || summary.authorId === userId)
-            ? { id: summary.id, status: summary.status, approvalSteps: summary.approvalSteps, currentStep: summary.currentStep }
-            : null,
-        /** 書き始めたか（提出前に担当を替えられるかの目安） */
-        started: !!summary,
-        ...submissionProgress(summaryMembers, writerId),
-      },
     })
   })
 
@@ -374,17 +330,13 @@ export const eventsRoute = new Hono<AppEnv>()
     const event = await findEvent(db, c.req.param('id'))
     assertCanManage(c.get('session'), event.createdBy)
     // 添付ファイルとまとめ報告書の写真は、D1の行はイベントと一緒に消えるので、R2の実体を先に集めておく
-    const [files, photos] = await Promise.all([
+    const [files, photoKeys] = await Promise.all([
       db.select({ r2Key: eventAttachments.r2Key }).from(eventAttachments).where(eq(eventAttachments.eventId, event.id)),
-      db
-        .select({ reportId: reportPhotos.reportId, fileName: reportPhotos.fileName })
-        .from(reportPhotos)
-        .innerJoin(activityReports, eq(activityReports.id, reportPhotos.reportId))
-        .where(eq(activityReports.eventId, event.id)),
+      summaryPhotoKeysOf(db, event.id),
     ])
     await db.delete(events).where(eq(events.id, event.id))
     // 行は先に消えているので、R2の削除に失敗しても画面上は残らない（実体だけが残る）
-    const keys = [...files.map((f) => f.r2Key), ...photos.map((p) => photoKey(p.reportId, p.fileName))]
+    const keys = [...files.map((f) => f.r2Key), ...photoKeys]
     if (keys.length > 0) await c.env.FILES.delete(keys)
     return c.json({ ok: true })
   })
@@ -545,7 +497,7 @@ export const eventsRoute = new Hono<AppEnv>()
           .set({ role: 'assistant' })
           .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.role, 'lecturer'))),
         update,
-        ...handOverSummary(db, await summaryReportOf(db, event.id), participant.userId),
+        ...(await onLecturerChanged(db, event.id, participant.userId)),
       ])
     } else {
       await update
@@ -553,35 +505,13 @@ export const eventsRoute = new Hono<AppEnv>()
     return c.json({ ok: true })
   })
 
-  // まとめ報告書の担当者を指名する（講師を置かない種類のイベントで、主催者・管理者）。null で未定に戻す。
-  // 書きかけ（下書き・修正依頼）のまとめ報告書は新しい担当者に引き継ぐ。提出後は替えられない
-  .put('/:id/summary-writer', validate('json', summaryWriterSchema), async (c) => {
-    const { userId } = c.req.valid('json')
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-    assertCanManage(c.get('session'), event.createdBy)
-    if ((await findCategory(db, event.category)).hasLecturer) throw badRequest('講師を置く種類のイベントは、講師がまとめ報告書を書きます')
-
-    if (userId) {
-      const participant = await db
-        .select({ userId: eventParticipants.userId })
-        .from(eventParticipants)
-        .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, userId), isTargetParticipant))
-        .get()
-      if (!participant) throw badRequest('担当者は参加者から選んでください')
-    }
-    const summary = await summaryReportOf(db, event.id)
-    if (summary && summary.status !== 'draft' && summary.status !== 'rejected') {
-      throw conflict('提出済みのまとめ報告書があるため、担当者を変更できません')
-    }
-
-    await db.batch([db.update(events).set({ summaryWriterId: userId }).where(eq(events.id, event.id)), ...handOverSummary(db, summary, userId)])
-    return c.json({ ok: true })
-  })
-
   // --- シフト ---------------------------------------------------------------
 
   .route('/:id/shifts', eventShiftsRoute)
+
+  // --- まとめ報告書の担当者 ---------------------------------------------------
+
+  .route('/:id/summary-writer', eventSummaryWriterRoute)
 
   // --- 簡易報告書 -----------------------------------------------------------
 
