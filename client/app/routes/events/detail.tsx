@@ -136,7 +136,7 @@ export default function EventDetailPage({ loaderData }: Route.ComponentProps) {
                 </ButtonLink>
               )
             )}
-            {event.hasReport && <SummaryButton eventId={event.id} summary={summary} userId={me.id} started={started} />}
+            {event.reportMode === 'full' && <SummaryButton eventId={event.id} summary={summary} userId={me.id} started={started} />}
             {/* イベントのタイトルと日付を引き継いだブログの下書きを作る */}
             <Form method="post" action="/blog?index">
               <input type="hidden" name="eventId" value={event.id} />
@@ -163,11 +163,11 @@ export default function EventDetailPage({ loaderData }: Route.ComponentProps) {
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
           <EventInfo event={event} userId={me.id} canManage={canManage} />
           <EventNotices reports={reports} />
-          {/* 報告書を書かない種類のイベントには出さない（書かない設定にする前の承認済みの報告書は残す） */}
-          {event.hasReport && <EventSummary event={event} summary={summary} canManage={canManage} started={started} />}
-          {started && (event.hasReport || reports.length > 0) && <EventReports event={event} reports={reports} />}
+          {/* 報告書を書かないイベントには出さない（書かない設定にする前の承認済みの報告書は残す） */}
+          {event.reportMode === 'full' && <EventSummary event={event} summary={summary} canManage={canManage} started={started} />}
+          {started && (event.reportMode === 'full' || reports.length > 0) && <EventReports event={event} reports={reports} />}
           {/* 簡易報告書は事後報告だけで承認がなく、書いた人の名前付きで載る（書かない設定にする前のものは残す） */}
-          {started && (event.hasLightReport || lightReports.length > 0) && (
+          {started && (event.reportMode === 'light' || lightReports.length > 0) && (
             <LightReports reports={lightReports} userId={me.id} canWrite={canWriteLightReport} />
           )}
           <ShiftList event={event} userId={me.id} />

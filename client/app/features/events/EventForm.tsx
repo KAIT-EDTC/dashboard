@@ -1,4 +1,4 @@
-import { hourLabel, type Division, type EventInput } from '@edtc/shared'
+import { EVENT_REPORT_MODES, EVENT_REPORT_MODE_LABELS, hourLabel, type Division, type EventInput, type EventReportMode } from '@edtc/shared'
 import { useState, type ReactNode } from 'react'
 import { Form } from 'react-router'
 import { css } from 'styled-system/css'
@@ -27,6 +27,46 @@ type EventFormProps = {
   submitLabel: string
   /** 送信ボタンの左に並べる要素（キャンセルなど） */
   secondaryActions?: ReactNode
+}
+
+const REPORT_MODE_DESCRIPTIONS: Record<EventReportMode, string> = {
+  full: '参加者が活動報告書を、担当者がまとめ報告書を書きます。提出すると承認を受けます。',
+  light: '参加者が事後報告だけを書きます。承認はなく、書いた人の名前付きでイベントページに載ります。',
+  none: '報告書を書きません（ミーティングなど）。',
+}
+
+/** 書く報告書を1つ選ぶ。報告書と簡易報告書はどちらか一方 */
+function ReportModeSettings({ defaultValue, error }: { defaultValue: EventReportMode; error?: string }) {
+  return (
+    <Card title="報告書">
+      <div role="radiogroup" aria-label="報告書" className={css({ display: 'flex', flexDirection: 'column', gap: 'sm' })}>
+        {EVENT_REPORT_MODES.map((mode) => (
+          <label
+            key={mode}
+            className={css({
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 'sm',
+              p: '12px',
+              borderWidth: '1px',
+              borderColor: 'border',
+              borderRadius: 'md',
+              cursor: 'pointer',
+              _hover: { borderColor: 'border.strong' },
+              '&:has(input:checked)': { bg: 'accent.subtle', borderColor: 'accent' },
+            })}
+          >
+            <input type="radio" name="reportMode" value={mode} defaultChecked={mode === defaultValue} className={css({ mt: '3px', accentColor: 'accent' })} />
+            <span className={css({ display: 'flex', flexDirection: 'column', gap: '2px' })}>
+              <span className={css({ fontSize: 'sm', fontWeight: '600' })}>{EVENT_REPORT_MODE_LABELS[mode]}</span>
+              <span className={css({ fontSize: 'xs', color: 'fg.muted' })}>{REPORT_MODE_DESCRIPTIONS[mode]}</span>
+            </span>
+          </label>
+        ))}
+        {error && <p className={css({ fontSize: 'xs', color: 'danger.fg' })}>{error}</p>}
+      </div>
+    </Card>
+  )
 }
 
 const HOURS = Array.from({ length: 25 }, (_, hour) => hour)
@@ -118,6 +158,8 @@ export function EventForm({ defaultValue = {}, attachments, eventId, categories,
           <AttachmentField existing={attachments} eventId={eventId} />
         </div>
       </Card>
+
+      <ReportModeSettings defaultValue={defaultValue.reportMode ?? 'full'} error={e.reportMode} />
 
       <Card title="参加の受付">
         <div className={grid}>

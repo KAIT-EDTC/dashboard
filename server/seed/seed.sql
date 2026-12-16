@@ -89,7 +89,7 @@ INSERT INTO user_divisions (user_id, division) VALUES
 -- イベント（日付は今日から何日後か。マイナスは過去）
 -- ---------------------------------------------------------------------------
 
--- 簡易報告書ありのダミーの種類（ほかの種類はマイグレーションの初期値を使う）
+-- ダミーの種類（ほかの種類はマイグレーションの初期値を使う）
 INSERT INTO event_categories (id, label, tone, has_lecturer, has_report, has_light_report, sort_order) VALUES
   ('seed-cat-study', '勉強会', 'success', 0, 0, 1, 100);
 
@@ -106,9 +106,12 @@ WITH
     ('seed-ev-09', '第3回 遊行塾 Arduino入門', 'activity', 'Arduinoでブザーを鳴らします。', 'E棟 3階 工作室', -35, '13:00', '16:30', -38, '23:59', NULL, 500, 'seed-07'),
     ('seed-ev-10', 'もくもく勉強会 Git入門', 'seed-cat-study', 'Gitの基本操作を、みんなで手を動かしながら覚えます。ノートパソコンを持ってきてください。', '部室', -5, '17:00', '19:00', NULL, NULL, NULL, NULL, 'seed-11')
   )
-INSERT INTO events (id, title, category, description, location, starts_at, ends_at, rsvp_deadline, capacity, fee, created_by)
+INSERT INTO events (id, title, category, report_mode, description, location, starts_at, ends_at, rsvp_deadline, capacity, fee, created_by)
 SELECT
-  id, title, category, description, location,
+  id, title, category,
+  -- 報告書は種類の設定に合わせる（ミーティングは書かない、勉強会は簡易報告書）
+  coalesce((SELECT CASE WHEN c.has_report = 1 THEN 'full' WHEN c.has_light_report = 1 THEN 'light' ELSE 'none' END FROM event_categories c WHERE c.id = e.category), 'full'),
+  description, location,
   strftime('%Y-%m-%d', 'now', '+9 hours', start_day || ' days') || 'T' || start_time,
   CASE WHEN end_time IS NULL THEN NULL ELSE strftime('%Y-%m-%d', 'now', '+9 hours', start_day || ' days') || 'T' || end_time END,
   CASE WHEN deadline_day IS NULL THEN NULL ELSE strftime('%Y-%m-%d', 'now', '+9 hours', deadline_day || ' days') || 'T' || deadline_time END,

@@ -265,7 +265,7 @@ export const eventsRoute = new Hono<AppEnv>()
     const { targetDivisions, targetUsers, ...event } = found
     const category = await db.select().from(eventCategories).where(eq(eventCategories.id, event.category)).get()
     const [reportSection, lightReports] = await Promise.all([
-      reportSectionOf(db, event, category?.hasReport ?? true, userId),
+      reportSectionOf(db, event, event.reportMode === 'full', userId),
       lightReportsOf(db, event.id),
     ])
     const targeted = targetDivisions.length > 0 || targetUsers.length > 0
@@ -277,10 +277,6 @@ export const eventsRoute = new Hono<AppEnv>()
         ...event,
         categoryLabel: category?.label ?? event.category,
         categoryTone: category?.tone ?? ('neutral' as CategoryTone),
-        /** 報告書を書くか（種類の設定） */
-        hasReport: category?.hasReport ?? true,
-        /** 簡易報告書を書くか（種類の設定） */
-        hasLightReport: category?.hasLightReport ?? false,
         targetDivisions: sortDivisions(targetDivisions.map((t) => t.division)),
         targetUsers: targetUsers.map((t) => t.user),
       },
@@ -293,7 +289,7 @@ export const eventsRoute = new Hono<AppEnv>()
       ...reportSection,
       /** 簡易報告書（承認なし。書いた人の名前付きで全員に見せる）と、自分が書けるか */
       lightReports,
-      canWriteLightReport: lightReportBlocker(event, category?.hasLightReport ?? false, mine) === null,
+      canWriteLightReport: lightReportBlocker(event, mine) === null,
     })
   })
 

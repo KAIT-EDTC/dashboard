@@ -8,7 +8,6 @@ import type { AppEnv, Session } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { assertStorageAvailable, photoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
-import { rulesOf } from '../events/category-rules'
 import { canView, isApprover } from './access'
 import { activityReportStore, assertApprover, assertEditable, assertOwnDivision, findReport, submitReport, updateIfUnchanged, type ReportRow } from './common'
 import { submissionProgress, summaryMembersOf, summaryReportOf, type SummaryMember } from './queries'
@@ -44,12 +43,12 @@ export function visibleMembers(
 /** 書けるのは担当者だけで、イベントが始まってから */
 async function assertSummaryWriter(db: Db, eventId: string, userId: string) {
   const event = await db
-    .select({ id: events.id, startsAt: events.startsAt, category: events.category, summaryWriterId: events.summaryWriterId })
+    .select({ id: events.id, startsAt: events.startsAt, reportMode: events.reportMode, summaryWriterId: events.summaryWriterId })
     .from(events)
     .where(eq(events.id, eventId))
     .get()
   if (!event) throw notFound('イベントが見つかりません')
-  if (!(await rulesOf(db, event.category)).hasReport) throw badRequest('この種類のイベントは報告書を書きません')
+  if (event.reportMode !== 'full') throw badRequest('このイベントは報告書を書きません')
   if ((await summaryWriterOf(db, event)).writerId !== userId) throw forbidden('まとめ報告書は担当者だけが書けます')
   if (event.startsAt > nowInJst()) throw badRequest('まとめ報告書はイベントが始まってから書けます')
   return event

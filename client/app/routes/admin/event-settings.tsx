@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { css } from 'styled-system/css'
 import { Badge } from '~/components/ui/Badge'
-import { Checkbox, inputStyleRaw } from '~/components/ui/Field'
+import { inputStyleRaw } from '~/components/ui/Field'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { ListEditor, UnsavedAlert, useUnsavedGuard } from '~/features/admin/ListEditor'
 import { useCurrentUser } from '~/features/auth/use-current-user'
@@ -17,7 +17,7 @@ export async function clientLoader() {
   return unwrap(api.events.categories.$get())
 }
 
-/** 編集画面から { categories: [{ id?, label, tone, hasReport, hasLightReport }] } が JSON で送られてくる。上から順に並べて一括で保存する */
+/** 編集画面から { categories: [{ id?, label, tone }] } が JSON で送られてくる。上から順に並べて一括で保存する */
 export async function clientAction({ request }: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
   const { categories } = (await request.json()) as { categories: ({ id?: string; label: string } & CategoryRules)[] }
   const result = await catchApiError(() => unwrap(api.events.categories.$put({ json: { categories } })))
@@ -32,8 +32,8 @@ export default function EventSettingsPage({ loaderData }: Route.ComponentProps) 
   return <EventSettingsView categories={loaderData.categories} />
 }
 
-/** 名前以外の、種類ごとの設定 */
-type CategoryRules = { tone: CategoryTone; hasReport: boolean; hasLightReport: boolean }
+/** 名前以外の、種類ごとの設定（報告書はイベントごとに決める） */
+type CategoryRules = { tone: CategoryTone }
 type Category = { id: string; label: string } & CategoryRules
 
 function EventSettingsView({ categories }: { categories: Category[] }) {
@@ -49,8 +49,6 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
           イベントを作るときに選ぶ種類を管理します。
           <br />
           変更は「保存」を押すとまとめて反映されます。使われている種類は削除できません。色はバッジとカレンダーに使われます。
-          <br />
-          報告書と簡易報告書はどちらか一方だけ選べます。
         </>
       }
       />
@@ -63,15 +61,13 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
           saved={categories}
           noun="種類"
           labelMax={CATEGORY_LABEL_MAX}
-          newRowExtra={{ tone: 'accent', hasReport: true, hasLightReport: false }}
+          newRowExtra={{ tone: 'accent' }}
           minRows={1}
           toPayload={(rows) => ({
             categories: rows.map((row) => ({
               ...(row.id ? { id: row.id } : {}),
               label: row.label,
               tone: row.tone,
-              hasReport: row.hasReport,
-              hasLightReport: row.hasLightReport,
             })),
           })}
           renderExtra={(row, patch) => (
@@ -89,17 +85,6 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
                   </option>
                 ))}
               </select>
-              {/* 報告書と簡易報告書はどちらか一方。片方を付けたらもう片方を外す */}
-              <Checkbox
-                label="報告書あり"
-                checked={row.hasReport}
-                onChange={(e) => patch({ hasReport: e.currentTarget.checked, ...(e.currentTarget.checked && { hasLightReport: false }) })}
-              />
-              <Checkbox
-                label="簡易報告書あり"
-                checked={row.hasLightReport}
-                onChange={(e) => patch({ hasLightReport: e.currentTarget.checked, ...(e.currentTarget.checked && { hasReport: false }) })}
-              />
             </span>
           )}
           onDirtyChange={setDirty}

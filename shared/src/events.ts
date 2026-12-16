@@ -12,6 +12,18 @@ export const CATEGORY_TONE_LABELS: Record<CategoryTone, string> = {
   neutral: '灰',
 }
 
+/**
+ * イベントで書く報告書。none: 書かない / light: 簡易報告書（参加者の事後報告だけ・承認なし）/ full: 活動報告書とまとめ報告書（承認あり）。
+ * 報告書と簡易報告書はどちらか一方
+ */
+export const EVENT_REPORT_MODES = ['full', 'light', 'none'] as const
+export type EventReportMode = (typeof EVENT_REPORT_MODES)[number]
+export const EVENT_REPORT_MODE_LABELS: Record<EventReportMode, string> = {
+  full: '報告書',
+  light: '簡易報告書',
+  none: 'なし',
+}
+
 export const RSVP_STATUSES = ['going', 'maybe', 'declined'] as const
 export type RsvpStatus = (typeof RSVP_STATUSES)[number]
 export const RSVP_STATUS_LABELS: Record<RsvpStatus, string> = {
