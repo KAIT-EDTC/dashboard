@@ -1,22 +1,12 @@
-import { todayInJst, type CategoryTone } from '@edtc/shared'
+import { todayInJst } from '@edtc/shared'
 import { Link } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { buttonStyle } from '~/components/ui/Button'
 import { ChevronLeftIcon, ChevronRightIcon } from '~/components/ui/Icons'
+import { categoryTint } from './EventBadges'
 import type { EventListItem } from './types'
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
-
-const TONE_COLORS: Record<CategoryTone, string> = {
-  accent: css({ bg: 'accent.subtle', color: 'accent.fg' }),
-  success: css({ bg: 'success.subtle', color: 'success.fg' }),
-  warning: css({ bg: 'warning.subtle', color: 'warning.fg' }),
-  danger: css({ bg: 'danger.subtle', color: 'danger.fg' }),
-  cyan: css({ bg: 'category.cyan.subtle', color: 'category.cyan.fg' }),
-  pink: css({ bg: 'category.pink.subtle', color: 'category.pink.fg' }),
-  purple: css({ bg: 'category.purple.subtle', color: 'category.purple.fg' }),
-  neutral: css({ bg: 'surface.muted', color: 'fg.muted' }),
-}
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -91,7 +81,8 @@ export function EventCalendar({ month, events, monthHref }: { month: string; eve
                   key={event.id}
                   to={`/events/${event.id}`}
                   title={event.title}
-                  className={cx(css({ display: 'block', px: '4px', fontSize: '11px', fontWeight: '600', borderRadius: 'sm', truncate: true, _hover: { opacity: 0.8 } }), TONE_COLORS[event.categoryTone])}
+                  className={css({ display: 'block', px: '4px', fontSize: '11px', fontWeight: '600', borderRadius: 'sm', truncate: true, _hover: { opacity: 0.8 } })}
+                  style={categoryTint(event.categoryTone)}
                 >
                   {event.startsAt.slice(11)} {event.title}
                 </Link>

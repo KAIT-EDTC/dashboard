@@ -1,9 +1,10 @@
-import { CATEGORY_LABEL_MAX, CATEGORY_TONES, CATEGORY_TONE_LABELS, type CategoryTone } from '@edtc/shared'
+import { CATEGORY_LABEL_MAX, CATEGORY_TONES, CATEGORY_TONE_LABELS, isPresetTone, type CategoryTone } from '@edtc/shared'
 import { useId, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { ListEditor, UnsavedAlert, useUnsavedGuard } from '~/features/admin/ListEditor'
+import { categoryColor } from '~/features/events/EventBadges'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError, type FormErrors } from '~/lib/form'
@@ -43,17 +44,8 @@ const REPORT_KINDS = [
 const reportKindOf = (rules: Pick<CategoryRules, 'hasReport' | 'hasLightReport'>) =>
   rules.hasReport ? 'full' : rules.hasLightReport ? 'light' : 'none'
 
-const TONE_DOT: Record<CategoryTone, string> = {
-  accent: css({ bg: 'accent' }),
-  cyan: css({ bg: 'category.cyan' }),
-  success: css({ bg: 'success' }),
-  warning: css({ bg: 'warning' }),
-  danger: css({ bg: 'danger' }),
-  pink: css({ bg: 'category.pink' }),
-  purple: css({ bg: 'category.purple' }),
-  neutral: css({ bg: 'fg.subtle' }),
-}
-const dotStyle = css({ display: 'block', w: '16px', h: '16px', borderRadius: 'full' })
+// 白に近い色でも丸が見えるよう、内側に薄い線を引く
+const dotStyle = css({ display: 'block', w: '16px', h: '16px', borderRadius: 'full', shadow: 'inset 0 0 0 1px rgba(0, 0, 0, 0.12)' })
 const swatchButtonStyle = css({
   display: 'inline-flex',
   alignItems: 'center',
@@ -113,16 +105,19 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
   )
 }
 
-/** 色の丸を押すと色見本が開く。popover なのでカードの外にはみ出しても切れない */
+/** 色の丸を押すと色見本が開く。見本のほか、最後のマスで自由に色を選べる。popover なのでカードの外にはみ出しても切れない */
 function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTone; onChange: (tone: CategoryTone) => void }) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
+  const custom = !isPresetTone(tone)
+  const toneLabel = isPresetTone(tone) ? CATEGORY_TONE_LABELS[tone] : tone
+  const selected = css({ '&[aria-pressed=true], &:has(input[data-selected=true])': { bg: 'surface.selected' } })
   return (
     <>
       <button
         type="button"
         popoverTarget={id}
-        aria-label={`${label}の色（${CATEGORY_TONE_LABELS[tone]}）`}
+        aria-label={`${label}の色（${toneLabel}）`}
         // 開く直前にボタンの真下へ置く
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
@@ -132,7 +127,7 @@ function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTo
         }}
         className={swatchButtonStyle}
       >
-        <span className={cx(dotStyle, TONE_DOT[tone])} />
+        <span className={dotStyle} style={{ background: categoryColor(tone) }} />
       </button>
       <div
         ref={panel}
@@ -148,7 +143,7 @@ function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTo
           borderWidth: '1px',
           borderRadius: 'md',
           shadow: 'raised',
-          '&:popover-open': { display: 'grid', gridTemplateColumns: 'repeat(4, 32px)', gap: '2px' },
+          '&:popover-open': { display: 'grid', gridTemplateColumns: 'repeat(5, 32px)', gap: '2px' },
         })}
       >
         {CATEGORY_TONES.map((option) => (
@@ -162,11 +157,26 @@ function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTo
               onChange(option)
               panel.current?.hidePopover()
             }}
-            className={cx(swatchButtonStyle, css({ '&[aria-pressed=true]': { bg: 'surface.selected' } }))}
+            className={cx(swatchButtonStyle, selected)}
           >
-            <span className={cx(dotStyle, TONE_DOT[option])} />
+            <span className={dotStyle} style={{ background: categoryColor(option) }} />
           </button>
         ))}
+        {/* ブラウザの色選択を開く。選んでいるあいだも色が変わるよう、閉じずに input のたびに反映する */}
+        <label title="自由に選ぶ" className={cx(swatchButtonStyle, selected, css({ position: 'relative', '&:has(input:focus-visible)': { shadow: 'focus' } }))}>
+          <input
+            type="color"
+            aria-label="自由に選ぶ"
+            value={custom ? tone : '#3b82f6'}
+            data-selected={custom}
+            onChange={(e) => onChange(e.currentTarget.value as CategoryTone)}
+            className={css({ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' })}
+          />
+          <span
+            className={dotStyle}
+            style={{ background: custom ? tone : 'conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)' }}
+          />
+        </label>
       </div>
     </>
   )

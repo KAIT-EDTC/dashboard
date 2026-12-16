@@ -1,10 +1,14 @@
 /** イベントの種類のID。管理者が「種類・種別の管理」で増減するので、固定の一覧は持たない */
 export type EventCategory = string
 
-/** 種類の色（バッジ・カレンダーで使う）。Badge の tone と同じ名前。並びはイベント設定の色見本の順 */
+/** 種類の色の見本（バッジ・カレンダーで使う）。並びはイベント設定の色見本の順 */
 export const CATEGORY_TONES = ['accent', 'cyan', 'success', 'warning', 'danger', 'pink', 'purple', 'neutral'] as const
-export type CategoryTone = (typeof CATEGORY_TONES)[number]
-export const CATEGORY_TONE_LABELS: Record<CategoryTone, string> = {
+export type CategoryPresetTone = (typeof CATEGORY_TONES)[number]
+/** 見本の名前か、自由に選んだ色（`#rrggbb`） */
+export type CategoryTone = CategoryPresetTone | `#${string}`
+export const CATEGORY_CUSTOM_TONE_PATTERN = /^#[0-9a-f]{6}$/
+export const isPresetTone = (tone: CategoryTone): tone is CategoryPresetTone => (CATEGORY_TONES as readonly string[]).includes(tone)
+export const CATEGORY_TONE_LABELS: Record<CategoryPresetTone, string> = {
   accent: '青',
   cyan: '水色',
   success: '緑',
