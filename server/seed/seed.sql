@@ -91,7 +91,7 @@ INSERT INTO user_divisions (user_id, division) VALUES
 
 -- 簡易報告書ありのダミーの種類（ほかの種類はマイグレーションの初期値を使う）
 INSERT INTO event_categories (id, label, tone, has_lecturer, has_report, has_light_report, sort_order) VALUES
-  ('seed-cat-study', '勉強会', 'success', 0, 0, 1, 100);
+  ('seed-cat-study', '勉強会', 'purple', 0, 0, 1, 100);
 
 WITH
   e(id, title, category, description, location, start_day, start_time, end_time, deadline_day, deadline_time, capacity, fee, created_by) AS (VALUES

@@ -87,5 +87,23 @@ export const semanticTokens = defineSemanticTokens({
       fg: { value: '#dc2626' },
       subtle: { value: 'rgba(239, 68, 68, 0.08)' },
     },
+    // イベントの種類の色を増やすための色。意味は持たない（preset-panda の cyan などと名前がぶつからないよう category の下に置く）
+    category: {
+      cyan: {
+        DEFAULT: { value: '#06b6d4' },
+        fg: { value: '#0e7490' },
+        subtle: { value: 'rgba(6, 182, 212, 0.12)' },
+      },
+      pink: {
+        DEFAULT: { value: '#ec4899' },
+        fg: { value: '#be185d' },
+        subtle: { value: 'rgba(236, 72, 153, 0.1)' },
+      },
+      purple: {
+        DEFAULT: { value: '#8b5cf6' },
+        fg: { value: '#6d28d9' },
+        subtle: { value: 'rgba(139, 92, 246, 0.12)' },
+      },
+    },
   },
 })

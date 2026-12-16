@@ -12,6 +12,9 @@ const TONE_COLORS: Record<CategoryTone, string> = {
   success: css({ bg: 'success.subtle', color: 'success.fg' }),
   warning: css({ bg: 'warning.subtle', color: 'warning.fg' }),
   danger: css({ bg: 'danger.subtle', color: 'danger.fg' }),
+  cyan: css({ bg: 'category.cyan.subtle', color: 'category.cyan.fg' }),
+  pink: css({ bg: 'category.pink.subtle', color: 'category.pink.fg' }),
+  purple: css({ bg: 'category.purple.subtle', color: 'category.purple.fg' }),
   neutral: css({ bg: 'surface.muted', color: 'fg.muted' }),
 }
 

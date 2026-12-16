@@ -1,9 +1,7 @@
 import { CATEGORY_LABEL_MAX, CATEGORY_TONES, CATEGORY_TONE_LABELS, type CategoryTone } from '@edtc/shared'
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
-import { css } from 'styled-system/css'
-import { Badge } from '~/components/ui/Badge'
-import { Checkbox, inputStyleRaw } from '~/components/ui/Field'
+import { css, cx } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { ListEditor, UnsavedAlert, useUnsavedGuard } from '~/features/admin/ListEditor'
 import { useCurrentUser } from '~/features/auth/use-current-user'
@@ -34,7 +32,39 @@ export default function EventSettingsPage({ loaderData }: Route.ComponentProps) 
 
 /** 名前以外の、種類ごとの設定 */
 type CategoryRules = { tone: CategoryTone; hasReport: boolean; hasLightReport: boolean }
-type Category = { id: string; label: string } & CategoryRules
+type Category = { id: string; label: string; eventCount: number } & CategoryRules
+
+/** 報告書と簡易報告書はどちらか一方なので、3択で選ぶ */
+const REPORT_KINDS = [
+  { value: 'none', label: 'なし', rules: { hasReport: false, hasLightReport: false } },
+  { value: 'light', label: '簡易', rules: { hasReport: false, hasLightReport: true } },
+  { value: 'full', label: '通常', rules: { hasReport: true, hasLightReport: false } },
+] as const
+const reportKindOf = (rules: Pick<CategoryRules, 'hasReport' | 'hasLightReport'>) =>
+  rules.hasReport ? 'full' : rules.hasLightReport ? 'light' : 'none'
+
+const TONE_DOT: Record<CategoryTone, string> = {
+  accent: css({ bg: 'accent' }),
+  cyan: css({ bg: 'category.cyan' }),
+  success: css({ bg: 'success' }),
+  warning: css({ bg: 'warning' }),
+  danger: css({ bg: 'danger' }),
+  pink: css({ bg: 'category.pink' }),
+  purple: css({ bg: 'category.purple' }),
+  neutral: css({ bg: 'fg.subtle' }),
+}
+const dotStyle = css({ display: 'block', w: '16px', h: '16px', borderRadius: 'full' })
+const swatchButtonStyle = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  w: '32px',
+  h: '32px',
+  borderRadius: 'md',
+  cursor: 'pointer',
+  _hover: { bg: 'surface.muted' },
+  _focusVisible: { outline: 'none', shadow: 'focus' },
+})
 
 function EventSettingsView({ categories }: { categories: Category[] }) {
   const [dirty, setDirty] = useState(false)
@@ -42,28 +72,17 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
 
   return (
     <>
-      <PageHeader
-        title="イベント設定"
-        description={
-        <>
-          イベントを作るときに選ぶ種類を管理します。
-          <br />
-          変更は「保存」を押すとまとめて反映されます。使われている種類は削除できません。色はバッジとカレンダーに使われます。
-          <br />
-          報告書と簡易報告書はどちらか一方だけ選べます。
-        </>
-      }
-      />
+      <PageHeader title="イベント設定" description="イベントを作るときに選ぶ種類を管理します。色はバッジとカレンダーに使われます。" />
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '820px' })}>
         <UnsavedAlert blocker={blocker} />
         {/* 保存して一覧が変わったら編集中の状態を作り直す */}
-        <ListEditor<CategoryRules>
+        <ListEditor<CategoryRules & { eventCount: number }>
           key={JSON.stringify(categories)}
           title="イベントの種類"
           saved={categories}
           noun="種類"
           labelMax={CATEGORY_LABEL_MAX}
-          newRowExtra={{ tone: 'accent', hasReport: true, hasLightReport: false }}
+          newRowExtra={{ tone: 'accent', hasReport: true, hasLightReport: false, eventCount: 0 }}
           minRows={1}
           toPayload={(rows) => ({
             categories: rows.map((row) => ({
@@ -74,37 +93,130 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
               hasLightReport: row.hasLightReport,
             })),
           })}
-          renderExtra={(row, patch) => (
-            <span className={css({ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 'xs' })}>
-              <Badge tone={row.tone}>{row.label || '見本'}</Badge>
-              <select
-                aria-label={`${row.label || '新しい種類'}の色`}
-                value={row.tone}
-                onChange={(e) => patch({ tone: e.currentTarget.value as CategoryTone })}
-                className={css(inputStyleRaw, { w: '72px' })}
-              >
-                {CATEGORY_TONES.map((tone) => (
-                  <option key={tone} value={tone}>
-                    {CATEGORY_TONE_LABELS[tone]}
-                  </option>
-                ))}
-              </select>
-              {/* 報告書と簡易報告書はどちらか一方。片方を付けたらもう片方を外す */}
-              <Checkbox
-                label="報告書あり"
-                checked={row.hasReport}
-                onChange={(e) => patch({ hasReport: e.currentTarget.checked, ...(e.currentTarget.checked && { hasLightReport: false }) })}
-              />
-              <Checkbox
-                label="簡易報告書あり"
-                checked={row.hasLightReport}
-                onChange={(e) => patch({ hasLightReport: e.currentTarget.checked, ...(e.currentTarget.checked && { hasReport: false }) })}
-              />
-            </span>
-          )}
+          undeletableReason={(row) =>
+            row.eventCount > 0 ? `この種類のイベントが${row.eventCount}件あるため削除できません` : undefined
+          }
+          before={{
+            header: '色',
+            render: (row, patch) => <TonePicker label={row.label || '新しい種類'} tone={row.tone} onChange={(tone) => patch({ tone })} />,
+          }}
+          after={{
+            header: '報告書',
+            render: (row, patch) => (
+              <ReportKindSelect label={row.label || '新しい種類'} value={reportKindOf(row)} onChange={(rules) => patch(rules)} />
+            ),
+          }}
           onDirtyChange={setDirty}
         />
       </div>
     </>
+  )
+}
+
+/** 色の丸を押すと色見本が開く。popover なのでカードの外にはみ出しても切れない */
+function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTone; onChange: (tone: CategoryTone) => void }) {
+  const id = useId()
+  const panel = useRef<HTMLDivElement>(null)
+  return (
+    <>
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-label={`${label}の色（${CATEGORY_TONE_LABELS[tone]}）`}
+        // 開く直前にボタンの真下へ置く
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect()
+          if (!panel.current) return
+          panel.current.style.top = `${rect.bottom + 4}px`
+          panel.current.style.left = `${rect.left}px`
+        }}
+        className={swatchButtonStyle}
+      >
+        <span className={cx(dotStyle, TONE_DOT[tone])} />
+      </button>
+      <div
+        ref={panel}
+        id={id}
+        popover="auto"
+        aria-label={`${label}の色`}
+        className={css({
+          position: 'fixed',
+          inset: 'auto',
+          m: 0,
+          p: 'xs',
+          bg: 'surface',
+          borderWidth: '1px',
+          borderRadius: 'md',
+          shadow: 'raised',
+          '&:popover-open': { display: 'grid', gridTemplateColumns: 'repeat(4, 32px)', gap: '2px' },
+        })}
+      >
+        {CATEGORY_TONES.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-label={CATEGORY_TONE_LABELS[option]}
+            aria-pressed={option === tone}
+            title={CATEGORY_TONE_LABELS[option]}
+            onClick={() => {
+              onChange(option)
+              panel.current?.hidePopover()
+            }}
+            className={cx(swatchButtonStyle, css({ '&[aria-pressed=true]': { bg: 'surface.selected' } }))}
+          >
+            <span className={cx(dotStyle, TONE_DOT[option])} />
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+/** なし・簡易・通常の切り替え。中身はラジオボタンなので矢印キーでも選べる */
+function ReportKindSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: (typeof REPORT_KINDS)[number]['value']
+  onChange: (rules: Pick<CategoryRules, 'hasReport' | 'hasLightReport'>) => void
+}) {
+  const name = useId()
+  return (
+    <div
+      role="radiogroup"
+      aria-label={`${label}の報告書`}
+      className={css({ display: 'inline-flex', p: '2px', gap: '2px', bg: 'surface.muted', borderRadius: 'md' })}
+    >
+      {REPORT_KINDS.map((kind) => (
+        <label
+          key={kind.value}
+          className={css({
+            px: '10px',
+            h: '28px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            fontSize: 'xs',
+            color: 'fg.muted',
+            borderRadius: 'sm',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            _hover: { color: 'fg' },
+            '&:has(input:checked)': { bg: 'surface', color: 'fg', fontWeight: '600', shadow: 'card' },
+            '&:has(input:focus-visible)': { shadow: 'focus' },
+          })}
+        >
+          <input
+            type="radio"
+            name={name}
+            checked={value === kind.value}
+            onChange={() => onChange(kind.rules)}
+            className={css({ srOnly: true })}
+          />
+          {kind.label}
+        </label>
+      ))}
+    </div>
   )
 }
