@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm'
+import { asc, count, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { eventCategoriesSaveSchema } from '@edtc/shared'
 import { createDb } from '../../db'
@@ -16,8 +16,12 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
         id: eventCategories.id,
         label: eventCategories.label,
         tone: eventCategories.tone,
+        // 使用中の種類は削除できないので、設定画面で先に知らせる
+        eventCount: count(events.id),
       })
       .from(eventCategories)
+      .leftJoin(events, eq(events.category, eventCategories.id))
+      .groupBy(eventCategories.id)
       .orderBy(asc(eventCategories.sortOrder), asc(eventCategories.createdAt))
     return c.json({ categories })
   })

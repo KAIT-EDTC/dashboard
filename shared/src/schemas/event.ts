@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { DIVISIONS } from '../divisions'
-import { ATTACHMENT_MAX_BYTES, CATEGORY_TONES, EVENT_REPORT_MODES, ITEM_KINDS, RSVP_STATUSES, SHIFT_DAYS_MAX, SHIFT_HOUR_MAX, SHIFT_HOUR_MIN } from '../events'
+import { ATTACHMENT_MAX_BYTES, CATEGORY_CUSTOM_TONE_PATTERN, CATEGORY_TONES, type CategoryTone, EVENT_REPORT_MODES, ITEM_KINDS, RSVP_STATUSES, SHIFT_DAYS_MAX, SHIFT_HOUR_MAX, SHIFT_HOUR_MIN } from '../events'
 
 /** 日本時間の YYYY-MM-DDTHH:mm */
 const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, '日時の形式が正しくありません')
@@ -95,7 +95,10 @@ export const eventCategoriesSaveSchema = z.object({
       z.object({
         id: z.string().optional(),
         label: z.string().trim().min(1, '種類の名前を入力してください').max(CATEGORY_LABEL_MAX, '種類の名前が長すぎます'),
-        tone: z.enum(CATEGORY_TONES),
+        tone: z.union([
+          z.enum(CATEGORY_TONES),
+          z.custom<`#${string}`>((value) => typeof value === 'string' && CATEGORY_CUSTOM_TONE_PATTERN.test(value), '色の指定が正しくありません'),
+        ]) satisfies z.ZodType<CategoryTone>,
       }),
     )
     .min(1, '種類は1つ以上必要です')

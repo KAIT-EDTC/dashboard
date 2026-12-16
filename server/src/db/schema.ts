@@ -125,7 +125,7 @@ export const blogPosts = sqliteTable(
 export const eventCategories = sqliteTable('event_categories', {
   id: text('id').primaryKey(),
   label: text('label').notNull().unique(),
-  /** バッジ・カレンダーの色（CATEGORY_TONES） */
+  /** バッジ・カレンダーの色（CATEGORY_TONES の名前か `#rrggbb`） */
   tone: text('tone').$type<CategoryTone>().notNull().default('neutral'),
   /** 使っていない（講師の役割をなくした）。次のマイグレーションで削除する */
   hasLecturer: integer('has_lecturer', { mode: 'boolean' }).notNull().default(true),

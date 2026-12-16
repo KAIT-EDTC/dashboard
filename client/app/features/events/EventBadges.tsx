@@ -1,9 +1,38 @@
-import { RSVP_STATUS_LABELS, type CategoryTone, type Division, type RsvpStatus } from '@edtc/shared'
-import { Badge, type BadgeTone } from '~/components/ui/Badge'
+import { RSVP_STATUS_LABELS, isPresetTone, type CategoryPresetTone, type CategoryTone, type Division, type RsvpStatus } from '@edtc/shared'
+import type { CSSProperties } from 'react'
+import { token } from 'styled-system/tokens'
+import { Badge, badgeStyle, type BadgeTone } from '~/components/ui/Badge'
 
-/** イベントの種類。表示名と色はAPIが返す（管理者が「種類・種別の管理」で決める） */
+const PRESET_COLORS: Record<CategoryPresetTone, string> = {
+  accent: token.var('colors.accent'),
+  cyan: token.var('colors.category.cyan'),
+  success: token.var('colors.success'),
+  warning: token.var('colors.warning'),
+  danger: token.var('colors.danger'),
+  pink: token.var('colors.category.pink'),
+  purple: token.var('colors.category.purple'),
+  neutral: token.var('colors.fg.subtle'),
+}
+
+/** 種類の色そのもの（色見本の丸に使う）。自由に選んだ色はそのまま */
+export const categoryColor = (tone: CategoryTone) => (isPresetTone(tone) ? PRESET_COLORS[tone] : tone)
+
+/**
+ * バッジ・カレンダー用の、薄い背景と濃い文字。どんな色を選ばれても文字が読めるよう、文字は明るさを抑える。
+ * 色は管理者が自由に決めるので、クラスではなく style で渡す
+ */
+export const categoryTint = (tone: CategoryTone): CSSProperties => {
+  const color = categoryColor(tone)
+  return { background: `color-mix(in srgb, ${color} 14%, transparent)`, color: `oklch(from ${color} min(l, 0.5) c h)` }
+}
+
+/** イベントの種類。表示名と色はAPIが返す（管理者がイベント設定で決める） */
 export function CategoryBadge({ label, tone }: { label: string; tone: CategoryTone }) {
-  return <Badge tone={tone satisfies BadgeTone}>{label}</Badge>
+  return (
+    <span className={badgeStyle()} style={categoryTint(tone)}>
+      {label}
+    </span>
+  )
 }
 
 const RSVP_TONES: Record<RsvpStatus, BadgeTone> = { going: 'success', maybe: 'warning', declined: 'neutral' }
