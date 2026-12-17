@@ -47,6 +47,8 @@ const listQuerySchema = z.object({
   /** カレンダー表示用: 開始日で絞り込む (YYYY-MM-DD) */
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
+  /** event_categories の id で絞り込む */
+  category: z.string().optional(),
 })
 
 // --- 対象者 -----------------------------------------------------------------
@@ -132,7 +134,7 @@ export const eventsRoute = new Hono<AppEnv>()
   .route('/categories', eventCategoriesRoute)
 
   .get('/', validate('query', listQuerySchema), async (c) => {
-    const { scope, from, to } = c.req.valid('query')
+    const { scope, from, to, category } = c.req.valid('query')
     const { userId } = c.get('session')
     const now = nowInJst()
 
@@ -141,6 +143,7 @@ export const eventsRoute = new Hono<AppEnv>()
     if (scope === 'past') where.push(sql`${effectiveEnd} < ${now}`)
     if (from) where.push(gte(events.startsAt, from))
     if (to) where.push(lte(events.startsAt, `${to}T23:59`))
+    if (category) where.push(eq(events.category, category))
 
     const p = eventParticipants
     const rows = await createDb(c.env)
