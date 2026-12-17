@@ -13,10 +13,12 @@ import {
 import { badRequest, conflict, unauthorized } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import {
+  consumeLoginNext,
   consumeOAuthState,
   endSession,
   issueOAuthState,
   readRegistration,
+  rememberLoginNext,
   startRegistration,
   startSession,
 } from './session'
@@ -25,7 +27,9 @@ import {
 export type LoginError = 'invalid_state' | 'not_a_member' | 'auth_failed'
 
 export const authRoute = new Hono<AppEnv>()
+  // ?next= はログイン後に戻る先（MCP の接続を許可する画面から来たとき）
   .get('/login', (c) => {
+    rememberLoginNext(c, c.req.query('next'))
     const state = issueOAuthState(c)
     return c.redirect(authorizeUrl(c.env, state))
   })
@@ -54,7 +58,9 @@ export const authRoute = new Hono<AppEnv>()
           .set({ discordUsername: discordUser.username, discordAvatar: discordUser.avatar })
           .where(eq(users.id, discordUser.id))
         await startSession(c, discordUser.id)
-        return c.redirect(c.env.FRONTEND_URL)
+        // 戻る先は API と同じオリジンにある（ローカル開発では画面と API のポートが違う）
+        const next = consumeLoginNext(c)
+        return c.redirect(next ? new URL(next, c.req.url).href : c.env.FRONTEND_URL)
       }
 
       await startRegistration(c, {

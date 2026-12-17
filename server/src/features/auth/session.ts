@@ -7,6 +7,7 @@ import type { AppEnv } from '../../env'
 const SESSION_COOKIE = 'session'
 const REGISTRATION_COOKIE = 'registration'
 const OAUTH_STATE_COOKIE = 'oauth_state'
+const LOGIN_NEXT_COOKIE = 'login_next'
 
 const SESSION_TTL = 60 * 60 * 24 * 7
 const REGISTRATION_TTL = 60 * 15
@@ -84,4 +85,21 @@ export function consumeOAuthState(c: Context<AppEnv>, state: string | undefined)
   const expected = getCookie(c, OAUTH_STATE_COOKIE)
   deleteCookie(c, OAUTH_STATE_COOKIE, cookieOptions(c))
   return !!state && !!expected && state === expected
+}
+
+// --- ログイン後に戻る先 -----------------------------------------------------
+
+/** 戻れるのは MCP の接続を許可する画面だけ（任意の URL を受け付けるとオープンリダイレクトになる） */
+const isLoginNext = (next: string | undefined): next is string => !!next?.startsWith('/oauth/authorize?')
+
+export function rememberLoginNext(c: Context<AppEnv>, next: string | undefined) {
+  if (isLoginNext(next)) setCookie(c, LOGIN_NEXT_COOKIE, next, cookieOptions(c, OAUTH_STATE_TTL))
+  else deleteCookie(c, LOGIN_NEXT_COOKIE, cookieOptions(c))
+}
+
+/** 戻る先のパス。無ければ null */
+export function consumeLoginNext(c: Context<AppEnv>): string | null {
+  const next = getCookie(c, LOGIN_NEXT_COOKIE)
+  deleteCookie(c, LOGIN_NEXT_COOKIE, cookieOptions(c))
+  return isLoginNext(next) ? next : null
 }
