@@ -101,6 +101,17 @@ function createServer(api: Api) {
   )
 
   server.registerTool(
+    'list_members',
+    {
+      title: 'メンバーの一覧',
+      description: 'EDTC のメンバー名簿（画面の交流ページと同じ内容）。イベントの対象者（targetUserIds）を指定するときは、この id を使う。divisions は所属部署。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.members.$get()),
+  )
+
+  server.registerTool(
     'create_event',
     {
       title: 'イベントを登録',
