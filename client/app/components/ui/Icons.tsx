@@ -136,6 +136,13 @@ export const ClockIcon = icon(
     <path d="M12 6v6l4 2" />
   </>,
 )
+/** 過去（反時計回りの矢印つきの時計） */
+export const HistoryIcon = icon(
+  <>
+    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+    <path d="M3 3v5h5M12 7v5l4 2" />
+  </>,
+)
 export const WalletIcon = icon(
   <>
     <rect x="2" y="6" width="20" height="14" rx="2" />

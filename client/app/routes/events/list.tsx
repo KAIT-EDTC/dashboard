@@ -2,7 +2,7 @@ import { todayInJst } from '@edtc/shared'
 import { css } from 'styled-system/css'
 import { ButtonLink } from '~/components/ui/Button'
 import { EmptyState } from '~/components/ui/EmptyState'
-import { CalendarIcon, PlusIcon } from '~/components/ui/Icons'
+import { CalendarIcon, ClockIcon, HistoryIcon, ListIcon, PlusIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
 import { calendarRange, EventCalendar } from '~/features/events/EventCalendar'
@@ -50,15 +50,15 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
       <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm', justifyContent: 'space-between', mb: 'lg' })}>
         <TabLinks
           items={[
-            { to: '?', label: 'リスト', active: view.kind === 'list' },
-            { to: '?view=calendar', label: 'カレンダー', active: view.kind === 'calendar' },
+            { to: '?', label: 'リスト', icon: <ListIcon size={16} />, active: view.kind === 'list' },
+            { to: '?view=calendar', label: 'カレンダー', icon: <CalendarIcon size={16} />, active: view.kind === 'calendar' },
           ]}
         />
         {view.kind === 'list' && (
           <TabLinks
             items={[
-              { to: '?', label: 'これから', active: view.scope === 'upcoming' },
-              { to: '?scope=past', label: '終了したイベント', active: view.scope === 'past' },
+              { to: '?', label: 'これから', icon: <ClockIcon size={16} />, active: view.scope === 'upcoming' },
+              { to: '?scope=past', label: '終了したイベント', icon: <HistoryIcon size={16} />, active: view.scope === 'past' },
             ]}
           />
         )}

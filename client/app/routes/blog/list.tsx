@@ -2,7 +2,7 @@ import { Form, redirect, useNavigation } from 'react-router'
 import { css } from 'styled-system/css'
 import { Button } from '~/components/ui/Button'
 import { EmptyState } from '~/components/ui/EmptyState'
-import { PenIcon, PlusIcon } from '~/components/ui/Icons'
+import { PenIcon, PlusIcon, UserIcon, UsersIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
 import { PostList } from '~/features/blog/PostList'
@@ -47,8 +47,8 @@ export default function BlogPage({ loaderData }: Route.ComponentProps) {
       <div className={css({ mb: 'lg' })}>
         <TabLinks
           items={[
-            { to: '?', label: 'みんなの記事', active: scope === 'all' },
-            { to: '?scope=mine', label: '自分の記事', active: scope === 'mine' },
+            { to: '?', label: 'みんなの記事', icon: <UsersIcon size={16} />, active: scope === 'all' },
+            { to: '?scope=mine', label: '自分の記事', icon: <UserIcon size={16} />, active: scope === 'mine' },
           ]}
         />
       </div>
