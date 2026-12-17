@@ -68,13 +68,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           </ButtonLink>
         }
       />
-      <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm', justifyContent: 'space-between', mb: 'lg' })}>
-        <TabLinks
-          items={[
-            { to: href({}), label: 'リスト', active: view.kind === 'list' },
-            { to: href({ view: 'calendar' }), label: 'カレンダー', active: view.kind === 'calendar' },
-          ]}
-        />
+      <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm', mb: 'lg' })}>
         {view.kind === 'list' && (
           <TabLinks
             items={[
@@ -100,6 +94,15 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
               </option>
             ))}
           </select>
+        </div>
+        {/* カレンダーではこれから/終了が消えるので、右端に置いて位置を変えない */}
+        <div className={css({ ml: 'auto' })}>
+          <TabLinks
+            items={[
+              { to: href({}), label: 'リスト', active: view.kind === 'list' },
+              { to: href({ view: 'calendar' }), label: 'カレンダー', active: view.kind === 'calendar' },
+            ]}
+          />
         </div>
       </div>
 
