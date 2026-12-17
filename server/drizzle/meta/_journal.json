@@ -134,6 +134,13 @@
       "when": 1797430349319,
       "tag": "0018_busy_meltdown",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797432767047,
+      "tag": "0019_brown_supernaut",
+      "breakpoints": true
     }
   ]
 }

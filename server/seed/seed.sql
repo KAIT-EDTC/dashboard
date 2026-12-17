@@ -90,8 +90,8 @@ INSERT INTO user_divisions (user_id, division) VALUES
 -- ---------------------------------------------------------------------------
 
 -- ダミーの種類（ほかの種類はマイグレーションの初期値を使う）
-INSERT INTO event_categories (id, label, tone, has_lecturer, has_report, has_light_report, sort_order) VALUES
-  ('seed-cat-study', '勉強会', 'purple', 0, 0, 1, 100);
+INSERT INTO event_categories (id, label, tone, sort_order) VALUES
+  ('seed-cat-study', '勉強会', 'purple', 100);
 
 WITH
   e(id, title, category, description, location, start_day, start_time, end_time, deadline_day, deadline_time, capacity, fee, created_by) AS (VALUES
@@ -109,8 +109,8 @@ WITH
 INSERT INTO events (id, title, category, report_mode, description, location, starts_at, ends_at, rsvp_deadline, capacity, fee, created_by)
 SELECT
   id, title, category,
-  -- 報告書は種類の設定に合わせる（ミーティングは書かない、勉強会は簡易報告書）
-  coalesce((SELECT CASE WHEN c.has_report = 1 THEN 'full' WHEN c.has_light_report = 1 THEN 'light' ELSE 'none' END FROM event_categories c WHERE c.id = e.category), 'full'),
+  -- 報告書はミーティングは書かない、勉強会は簡易報告書、ほかは報告書
+  CASE category WHEN 'meeting' THEN 'none' WHEN 'seed-cat-study' THEN 'light' ELSE 'full' END,
   description, location,
   strftime('%Y-%m-%d', 'now', '+9 hours', start_day || ' days') || 'T' || start_time,
   CASE WHEN end_time IS NULL THEN NULL ELSE strftime('%Y-%m-%d', 'now', '+9 hours', start_day || ' days') || 'T' || end_time END,
