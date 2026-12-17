@@ -32,6 +32,25 @@ async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
 
 type Api = Awaited<ReturnType<typeof apiAs>>
 
+const input = eventInputSchema.shape
+
+/**
+ * update_event の入力。全項目を省略可にする。
+ * .default のある項目（報告書・対象者・シフト）は外しておかないと、渡されなかったときに既定値が入って今の値を上書きしてしまう
+ */
+const eventEditSchema = z
+  .object({
+    ...input,
+    reportMode: input.reportMode.removeDefault(),
+    targetDivisions: input.targetDivisions.removeDefault(),
+    targetUserIds: input.targetUserIds.removeDefault(),
+    hasShifts: input.hasShifts.removeDefault(),
+    shiftStartHour: input.shiftStartHour.removeDefault(),
+    shiftEndHour: input.shiftEndHour.removeDefault(),
+    shiftSplitHour: input.shiftSplitHour.removeDefault(),
+  })
+  .partial()
+
 function createServer(api: Api) {
   const server = new McpServer({ name: 'edtc-dashboard', version: '1.0.0' })
 
@@ -82,6 +101,17 @@ function createServer(api: Api) {
   )
 
   server.registerTool(
+    'list_members',
+    {
+      title: 'メンバーの一覧',
+      description: 'EDTC のメンバー名簿（画面の交流ページと同じ内容）。イベントの対象者（targetUserIds）を指定するときは、この id を使う。divisions は所属部署。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.members.$get()),
+  )
+
+  server.registerTool(
     'create_event',
     {
       title: 'イベントを登録',
@@ -102,6 +132,48 @@ function createServer(api: Api) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     async (json) => toolResult(await api.events.$post({ json })),
+  )
+
+  server.registerTool(
+    'update_event',
+    {
+      title: 'イベントを修正',
+      description: [
+        'イベントの内容を直す。変えたい項目だけを渡せば、ほかの項目は今の値のまま残る。各項目の意味は create_event と同じ。編集できるのはイベントを作った人と管理者だけ。修正しても Discord には通知されない。',
+        '日時は日本時間の YYYY-MM-DDTHH:mm。endsAt・rsvpDeadline・capacity・fee を消すときは null。',
+        'targetDivisions・targetUserIds は渡した内容に置き換わる（1 人足すときは今の対象者に足したものを渡す）。どちらも空なら全員向け。メンバーの ID は list_members で調べる。',
+        'シフトの時間帯や日付を変えると、画面で変えたときと同じく枠が作り直される。入っていた人は同じ日の同じ枠（午前・午後）に移り、移る先のない人は外れる。hasShifts を false にすると枠と入っていた人が消える。',
+      ].join('\n'),
+      inputSchema: eventEditSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...changes }) => {
+      const param = { id: eventId }
+      const current = await api.events[':id'].$get({ param })
+      if (current.status !== 200) return toolResult(current)
+      const { event } = await current.json()
+      // PUT は全項目を置き換えるので、今の値に変えたい項目だけを重ねて送る
+      const json = {
+        title: event.title,
+        category: event.category,
+        reportMode: event.reportMode,
+        description: event.description,
+        location: event.location,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        rsvpDeadline: event.rsvpDeadline,
+        capacity: event.capacity,
+        fee: event.fee,
+        targetDivisions: event.targetDivisions,
+        targetUserIds: event.targetUsers.map((user) => user.id),
+        hasShifts: event.hasShifts,
+        shiftStartHour: event.shiftStartHour,
+        shiftEndHour: event.shiftEndHour,
+        shiftSplitHour: event.shiftSplitHour,
+        ...changes,
+      }
+      return toolResult(await api.events[':id'].$put({ param, json }))
+    },
   )
 
   return server
