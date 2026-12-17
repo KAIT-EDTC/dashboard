@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
-import { eventInputSchema, rsvpSchema } from '@edtc/shared'
+import { eventInputSchema, itemInputSchema, itemUpdateSchema, rsvpSchema } from '@edtc/shared'
 import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
@@ -208,6 +208,66 @@ function createServer(api: Api) {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ eventId }) => toolResult(await api.events[':id'].$delete({ param: { id: eventId } })),
+  )
+
+  const itemIds = {
+    eventId: z.string().min(1).describe('list_events の id'),
+    itemId: z.string().min(1).describe('get_event の items[].id'),
+  }
+
+  server.registerTool(
+    'add_item',
+    {
+      title: '持ち物を追加',
+      description: [
+        'イベントに持ち物を追加する。追加できるのはイベントを作った人と管理者だけ。今の持ち物は get_event の items で見られる。',
+        'kind は personal: 全員が各自持ってくるもの（担当者なし）/ shared: 誰か 1 人が用意するもの。',
+        'assigneeId は shared の担当者のメンバー ID（list_members の id）。未定なら null か省略。',
+      ].join('\n'),
+      inputSchema: itemInputSchema.extend({
+        eventId: itemIds.eventId,
+        note: itemInputSchema.shape.note.default('').describe('メモ（200 文字まで）'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id'].items.$post({ param: { id: eventId }, json })),
+  )
+
+  server.registerTool(
+    'update_item',
+    {
+      title: '持ち物を更新',
+      description: [
+        '持ち物を直す。変えたい項目だけを渡す。',
+        'イベントを作った人と管理者は全項目を変えられる。それ以外のメンバーは、shared の持ち物を自分が担当する（assigneeId に自分の ID）・やめる（null）と、自分の担当分の prepared（準備済み）だけ変えられる。',
+        '自分の ID は list_members で調べる。',
+      ].join('\n'),
+      inputSchema: itemUpdateSchema.extend(itemIds),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, itemId, ...json }) => toolResult(await api.events[':id'].items[':itemId'].$patch({ param: { id: eventId, itemId }, json })),
+  )
+
+  server.registerTool(
+    'delete_item',
+    {
+      title: '持ち物を削除',
+      description: '持ち物を消す。消せるのはイベントを作った人と管理者だけ。',
+      inputSchema: z.object(itemIds),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, itemId }) => toolResult(await api.events[':id'].items[':itemId'].$delete({ param: { id: eventId, itemId } })),
+  )
+
+  server.registerTool(
+    'list_my_items',
+    {
+      title: '自分の担当の持ち物',
+      description: '自分が担当している、これからのイベントの持ち物（prepared は準備済みか）。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.events['my-items'].$get()),
   )
 
   return server
