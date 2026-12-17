@@ -2,7 +2,7 @@ import { countChars } from '@edtc/shared'
 import { css, cva } from 'styled-system/css'
 
 const countStyle = cva({
-  base: { fontVariantNumeric: 'tabular-nums' },
+  base: { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
   variants: {
     state: {
       ok: { color: 'fg.subtle' },
@@ -18,7 +18,7 @@ export function CharCount({ value, min, max }: { value: string; min?: number; ma
   const state = count > max ? 'over' : min !== undefined && count < min ? 'short' : 'ok'
   const warning = count > max ? '文字が多すぎます！' : min !== undefined && count > 0 && count < min ? '文字が足りません！' : null
   return (
-    <span className={css({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 'sm' })}>
+    <span className={css({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 'sm', ml: 'auto' })}>
       {warning && <span className={css({ fontSize: 'xs', fontWeight: '600', color: 'danger.fg' })}>{warning}</span>}
       <span className={countStyle({ state })}>
         {count} / {max}字{min !== undefined && `（${min}字以上）`}

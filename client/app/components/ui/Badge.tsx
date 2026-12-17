@@ -12,6 +12,7 @@ export const badgeStyle = cva({
     fontWeight: '600',
     borderRadius: 'full',
     whiteSpace: 'nowrap',
+    flexShrink: 0,
   },
   variants: {
     tone: {

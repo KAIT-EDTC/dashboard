@@ -2,6 +2,7 @@ import { isLeader } from '@edtc/shared'
 import { useSearchParams, type ShouldRevalidateFunction } from 'react-router'
 import { css } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
+import { CheckIcon, FileTextIcon, ListIcon, PenIcon } from '~/components/ui/Icons'
 import { TabLinks } from '~/components/ui/Tabs'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { MyReportList, ReviewList, SummaryTargetList, TargetList } from '~/features/reports/ReportLists'
@@ -61,10 +62,16 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       <div className={css({ mb: 'lg' })}>
         <TabLinks
           items={[
-            { to: '?', label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント', active: tab === 'targets' },
-            { to: '?tab=mine', label: '自分の報告書', active: tab === 'mine' },
-            ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, active: tab === 'review' }] : []),
-            { to: '?tab=status', label: '提出状況', active: tab === 'status' },
+            {
+              to: '?',
+              label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント',
+              icon: <PenIcon size={16} />,
+              count: unwritten,
+              active: tab === 'targets',
+            },
+            { to: '?tab=mine', label: '自分の報告書', icon: <FileTextIcon size={16} />, active: tab === 'mine' },
+            ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, icon: <CheckIcon size={16} />, count: reviewCount, active: tab === 'review' }] : []),
+            { to: '?tab=status', label: '提出状況', icon: <ListIcon size={16} />, active: tab === 'status' },
           ]}
         />
       </div>

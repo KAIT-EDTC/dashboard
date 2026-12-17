@@ -161,10 +161,10 @@ export function AppShell({ user, onLogout, children }: { user: ShellUser; onLogo
           flexShrink: 0,
         })}
       >
-        <Link to="/">
+        <Link to="/" className={css({ display: 'flex', minW: 0 })}>
           <Logo />
         </Link>
-        <div className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
+        <div className={css({ display: 'flex', alignItems: 'center', gap: 'sm', flexShrink: 0 })}>
           <Link
             to={`/members/${user.id}`}
             className={css({ display: 'flex', alignItems: 'center', gap: 'sm', color: 'fg', _hover: { color: 'fg' } })}
@@ -173,7 +173,12 @@ export function AppShell({ user, onLogout, children }: { user: ShellUser; onLogo
             <span className={css({ display: { base: 'none', sm: 'inline' }, fontSize: 'sm', fontWeight: '600' })}>
               {user.lastName} {user.firstName}
             </span>
-            {user.role === 'admin' && <Badge tone="accent">管理者</Badge>}
+            {user.role === 'admin' && (
+              // スマホ幅ではロゴが折り返さないよう隠す（ホームやプロフィールには出る）
+              <span className={css({ display: { base: 'none', sm: 'inline-flex' } })}>
+                <Badge tone="accent">管理者</Badge>
+              </span>
+            )}
           </Link>
           <Button variant="ghost" size="sm" onClick={onLogout} aria-label="ログアウト">
             <LogOutIcon size={16} />

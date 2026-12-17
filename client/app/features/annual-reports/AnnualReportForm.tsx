@@ -108,7 +108,8 @@ export function AnnualReportForm({ context, initial, status, divisions, canDelet
                   required: true,
                   error: fieldErrors[field],
                   hint: (
-                    <span className={css({ display: 'flex', justifyContent: 'space-between', gap: 'sm' })}>
+                    // 幅が足りないときは文字数を説明の下に折り返す（文字数の表示を細切れにしない）
+                    <span className={css({ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 'sm' })}>
                       <span>{ANNUAL_REPORT_FIELD_PROMPTS[field]}</span>
                       <CharCount value={content[field]} min={ANNUAL_REPORT_LIMITS.min} max={ANNUAL_REPORT_LIMITS.max} />
                     </span>

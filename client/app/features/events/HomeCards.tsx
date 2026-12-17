@@ -38,8 +38,13 @@ export function UpcomingEventsCard({ events }: { events: EventListItem[] }) {
           {events.slice(0, 6).map((event) => (
             <li key={event.id}>
               <Link to={`/events/${event.id}`} className={rowLink}>
-                <span className={css({ fontSize: 'sm', color: 'fg.muted', minW: '112px', flexShrink: 0 })}>{formatDateTime(event.startsAt)}</span>
-                <span className={css({ flex: 1, minW: 0, fontWeight: '500', truncate: true })}>{event.title}</span>
+                {/* スマホ幅では日時をタイトルの下に回し、タイトルの幅を確保する */}
+                <span className={css({ flex: 1, minW: 0, display: 'flex', flexDirection: { base: 'column', md: 'row' }, alignItems: { md: 'center' }, gap: { md: 'sm' } })}>
+                  <span className={css({ order: { base: 1, md: 0 }, fontSize: { base: 'xs', md: 'sm' }, color: 'fg.muted', minW: { md: '112px' }, flexShrink: 0 })}>
+                    {formatDateTime(event.startsAt)}
+                  </span>
+                  <span className={css({ minW: 0, fontWeight: '500', truncate: true })}>{event.title}</span>
+                </span>
                 <RsvpBadge status={event.myStatus} isTarget={event.isTarget} />
               </Link>
             </li>
