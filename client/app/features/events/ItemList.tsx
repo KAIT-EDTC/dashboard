@@ -121,11 +121,11 @@ function MyItems({ items }: { items: EventItem[] }) {
   const shared = items.filter((item) => item.kind === 'shared')
   const done = shared.filter((item) => item.prepared).length
   return (
-    <section className={css({ mb: 'lg', p: 'md', bg: 'surface.muted', borderRadius: 'md' })}>
-      <h3 className={css({ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 'sm', fontSize: 'sm', fontWeight: '700', mb: 'xs' })}>
+    <section className={css({ mb: 'lg', p: { base: 'sm', md: 'md' }, bg: 'surface.muted', borderRadius: 'md' })}>
+      <h3 className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 'sm', fontSize: 'sm', fontWeight: '700', mb: 'xs' })}>
         あなたが持っていくもの
         {shared.length > 0 && (
-          <span className={css({ fontSize: 'xs', fontWeight: '600', color: done === shared.length ? 'success.fg' : 'fg.muted' })}>
+          <span className={css({ fontSize: 'xs', fontWeight: '600', whiteSpace: 'nowrap', color: done === shared.length ? 'success.fg' : 'fg.muted' })}>
             準備OK {done}/{shared.length}
           </span>
         )}
