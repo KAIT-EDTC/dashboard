@@ -53,6 +53,33 @@ function createServer(api: Api) {
     async (query) => toolResult(await api.events.$get({ query })),
   )
 
+  server.registerTool(
+    'get_event',
+    {
+      title: 'イベントの詳細',
+      description:
+        'イベント 1 件の詳細。' +
+        '参加者と出欠、未回答の対象者(pending)、持ち物、シフト、報告書(簡易/個人/まとめ)の状況を含む。' +
+        'canManage は自分が編集できるか。',
+      inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ eventId }) => toolResult(await api.events[':id'].$get({ param: { id: eventId }})),
+  )
+
+  server.registerTool(
+    'list_event_categories',
+    {
+      title: 'イベントの種類の一覧',
+      description:
+       'イベントの種類(学内・外イベント/レク/ミーティングなど)。' +
+       'イベントを登録するときは、この id を category に使う。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.events.categories.$get()),
+  )
+
   return server
 }
 
