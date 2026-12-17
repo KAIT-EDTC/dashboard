@@ -195,6 +195,21 @@ function createServer(api: Api) {
     async ({ eventId, ...json }) => toolResult(await api.events[':id'].rsvp.$put({ param: { id: eventId }, json })),
   )
 
+  server.registerTool(
+    'delete_event',
+    {
+      title: 'イベントを削除',
+      description: [
+        'イベントを削除する。消せるのはイベントを作った人と管理者だけ。',
+        '出欠・持ち物・シフト・添付ファイル・活動報告書・まとめ報告書・簡易報告書もまとめて消え、元に戻せない。',
+        '呼ぶ前に、消すイベントのタイトルと日時をユーザーに見せて確認を取ること。',
+      ].join('\n'),
+      inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId }) => toolResult(await api.events[':id'].$delete({ param: { id: eventId } })),
+  )
+
   return server
 }
 
