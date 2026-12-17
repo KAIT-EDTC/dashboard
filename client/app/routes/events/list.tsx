@@ -84,7 +84,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           />
         )}
         <div role="search" className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>
-          <select aria-label="種類" value={filter.category} onChange={(e) => setFilter('category', e.target.value)} className={filterStyle}>
+          <select aria-label="種類" key={`category-${filter.category}`} defaultValue={filter.category} onChange={(e) => setFilter('category', e.target.value)} className={filterStyle}>
             <option value="">すべての種類</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -92,7 +92,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
               </option>
             ))}
           </select>
-          <select aria-label="自分の出欠" value={filter.mine} onChange={(e) => setFilter('mine', e.target.value)} className={filterStyle}>
+          <select aria-label="自分の出欠" key={`mine-${filter.mine}`} defaultValue={filter.mine} onChange={(e) => setFilter('mine', e.target.value)} className={filterStyle}>
             <option value="">すべての出欠</option>
             {MY_RSVP_FILTERS.map((value) => (
               <option key={value} value={value}>
