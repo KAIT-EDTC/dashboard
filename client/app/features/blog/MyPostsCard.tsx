@@ -23,8 +23,11 @@ export function MyPostsCard({ posts }: { posts: PostListItem[] }) {
                 className={css({ display: 'flex', alignItems: 'center', gap: 'sm', px: 'lg', py: '12px', color: 'fg', borderTopWidth: '1px', _hover: { bg: 'surface.subtle', color: 'fg' } })}
               >
                 <PostStatusBadge status={post.status} />
-                <span className={css({ flex: 1, minW: 0, fontWeight: '500', truncate: true })}>{post.title || '無題の記事'}</span>
-                <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(post.updatedAt)}</span>
+                {/* スマホ幅では更新日時をタイトルの下に回し、タイトルの幅を確保する */}
+                <span className={css({ flex: 1, minW: 0, display: 'flex', flexDirection: { base: 'column', md: 'row' }, alignItems: { md: 'center' }, gap: { md: 'sm' } })}>
+                  <span className={css({ flex: { md: 1 }, minW: 0, fontWeight: '500', truncate: true })}>{post.title || '無題の記事'}</span>
+                  <span className={css({ fontSize: 'xs', color: 'fg.subtle', flexShrink: 0 })}>{formatTimestamp(post.updatedAt)}</span>
+                </span>
               </Link>
             </li>
           ))}
