@@ -39,7 +39,10 @@ function createServer(api: Api) {
     {
       title: 'イベントの一覧',
       description:
-        'EDTC のイベントの一覧。日時は日本時間の YYYY-MM-DDTHH:mm。myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）、isTarget は自分が対象か。',
+        'EDTC のイベントの一覧。' + 
+        '日時は日本時間の YYYY-MM-DDTHH:mm。' +
+        'myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）' +
+        'isTarget は自分が対象か。',
       inputSchema: z.object({
         scope: z.enum(['upcoming', 'past']).optional().describe('upcoming: これから（終了していない）/ past: 終了した直近 50 件'),
         from: z.iso.date().optional().describe('開始日がこの日以降（YYYY-MM-DD）'),
