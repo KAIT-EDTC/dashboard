@@ -37,7 +37,19 @@ type TabItem = {
  */
 export function TabLinks({ items }: { items: TabItem[] }) {
   return (
-    <nav className={css({ display: 'inline-flex', flexWrap: 'wrap', maxW: 'full', gap: '2px', p: '3px', bg: 'surface.muted', borderRadius: 'lg' })}>
+    <nav
+      className={css({
+        // スマホ幅では横いっぱいに広げ、タブを均等に並べる（横並びのタブ同士では幅を分け合う）
+        display: { base: 'flex', md: 'inline-flex' },
+        flexGrow: { base: 1, md: 0 },
+        flexWrap: 'wrap',
+        maxW: 'full',
+        gap: '2px',
+        p: '3px',
+        bg: 'surface.muted',
+        borderRadius: 'lg',
+      })}
+    >
       {items.map((item) => (
         <Link
           key={item.to}
