@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
-import { eventInputSchema } from '@edtc/shared'
+import { eventInputSchema, rsvpSchema } from '@edtc/shared'
 import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
@@ -174,6 +174,24 @@ function createServer(api: Api) {
       }
       return toolResult(await api.events[':id'].$put({ param, json }))
     },
+  )
+
+  server.registerTool(
+    'set_rsvp',
+    {
+      title: '出欠を回答',
+      description: [
+        '自分の出欠を回答する（回答し直しも同じ）。status は going: 参加 / maybe: 未定 / declined: 不参加。',
+        '回答期限（rsvpDeadline）を過ぎると、主催者・管理者以外は回答できない。定員に達していると参加にはできない。',
+        'declined にすると、そのイベントで担当していた持ち物・シフト・まとめ報告書の担当から外れる。',
+      ].join('\n'),
+      inputSchema: rsvpSchema.extend({
+        eventId: z.string().min(1).describe('list_events の id'),
+        comment: rsvpSchema.shape.comment.default('').describe('主催者へのひとこと（200 文字まで）'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id'].rsvp.$put({ param: { id: eventId }, json })),
   )
 
   return server
