@@ -1,4 +1,4 @@
-import { COMMENTABLE_FIELDS, type CommentableField, type ParticipantRole, type ReportDraftInput, type SummaryDraftInput } from '@edtc/shared'
+import { COMMENTABLE_FIELDS, type CommentableField, type ReportDraftInput, type SummaryDraftInput } from '@edtc/shared'
 import type { ReportContext, ReportDetail, ReportReview } from './types'
 
 export type ReportContent = Required<ReportDraftInput>
@@ -7,6 +7,7 @@ export type SummaryContent = Required<SummaryDraftInput>
 export function contentOf(report: ReportDetail): ReportContent {
   return {
     division: report.division,
+    role: report.role,
     content: report.content,
     reflection: report.reflection,
     rating: report.rating,
@@ -29,8 +30,8 @@ export function summaryContentOf(report: ReportDetail): SummaryContent {
   }
 }
 
-export function contextOf(report: ReportDetail, authorRole: ParticipantRole | null): ReportContext {
-  return { event: report.event, author: report.author, authorRole, submittedAt: report.submittedAt, kind: report.kind }
+export function contextOf(report: ReportDetail): ReportContext {
+  return { event: report.event, author: report.author, submittedAt: report.submittedAt, kind: report.kind }
 }
 
 /** サーバーは前後の空白を除いて保存するので、それを無視して比べる */

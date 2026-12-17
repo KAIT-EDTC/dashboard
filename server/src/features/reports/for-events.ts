@@ -34,7 +34,7 @@ export async function reportSectionOf<User>(
     /** まとめ報告書。下書きは担当者にだけ見せる */
     summary: {
       writer,
-      /** 指名された担当者（講師を置かない種類のみ使う） */
+      /** 指名された担当者 */
       assignedId: event.summaryWriterId,
       report:
         summary && (summary.status !== 'draft' || summary.authorId === userId)

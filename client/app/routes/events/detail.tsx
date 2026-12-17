@@ -1,4 +1,4 @@
-import { isEditableStatus, nowInJst, PARTICIPANT_ROLES, RSVP_STATUSES } from '@edtc/shared'
+import { isEditableStatus, nowInJst, RSVP_STATUSES } from '@edtc/shared'
 import { Form, useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
 import { Button, ButtonLink } from '~/components/ui/Button'
@@ -96,7 +96,6 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
             json: {
               attended: bool(text(form, 'attended')),
               paid: bool(text(form, 'paid')),
-              ...(form.has('role') && { role: oneOf(PARTICIPANT_ROLES, text(form, 'role'), 'assistant') }),
             },
           }),
         )

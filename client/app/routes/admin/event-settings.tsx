@@ -17,7 +17,7 @@ export async function clientLoader() {
   return unwrap(api.events.categories.$get())
 }
 
-/** 編集画面から { categories: [{ id?, label, tone, hasLecturer, hasReport, hasLightReport }] } が JSON で送られてくる。上から順に並べて一括で保存する */
+/** 編集画面から { categories: [{ id?, label, tone, hasReport, hasLightReport }] } が JSON で送られてくる。上から順に並べて一括で保存する */
 export async function clientAction({ request }: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
   const { categories } = (await request.json()) as { categories: ({ id?: string; label: string } & CategoryRules)[] }
   const result = await catchApiError(() => unwrap(api.events.categories.$put({ json: { categories } })))
@@ -33,7 +33,7 @@ export default function EventSettingsPage({ loaderData }: Route.ComponentProps) 
 }
 
 /** 名前以外の、種類ごとの設定 */
-type CategoryRules = { tone: CategoryTone; hasLecturer: boolean; hasReport: boolean; hasLightReport: boolean }
+type CategoryRules = { tone: CategoryTone; hasReport: boolean; hasLightReport: boolean }
 type Category = { id: string; label: string } & CategoryRules
 
 function EventSettingsView({ categories }: { categories: Category[] }) {
@@ -44,7 +44,7 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
     <>
       <PageHeader
         title="イベント設定"
-        description="イベントを作るときに選ぶ種類を管理します。変更は「保存」を押すとまとめて反映されます。名前を変えても、そのイベントはそのままです。使われている種類は削除できません。色はバッジとカレンダーに使われます。講師を置かない種類のイベントは、講師・講師補助の役割がなく、まとめ報告書の担当者を参加者から指名します。報告書なしの種類のイベントは、活動報告書・まとめ報告書を書きません。簡易報告書ありの種類のイベントは、参加者が事後報告だけを書きます（文字数の上限・承認なし。書くとすぐイベントページに名前付きで載ります）。報告書と簡易報告書はどちらか一方だけ選べます。"
+        description="イベントを作るときに選ぶ種類を管理します。変更は「保存」を押すとまとめて反映されます。名前を変えても、そのイベントはそのままです。使われている種類は削除できません。色はバッジとカレンダーに使われます。報告書なしの種類のイベントは、活動報告書・まとめ報告書を書きません。簡易報告書ありの種類のイベントは、参加者が事後報告だけを書きます（文字数の上限・承認なし。書くとすぐイベントページに名前付きで載ります）。報告書と簡易報告書はどちらか一方だけ選べます。"
       />
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '820px' })}>
         <UnsavedAlert blocker={blocker} />
@@ -55,14 +55,13 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
           saved={categories}
           noun="種類"
           labelMax={CATEGORY_LABEL_MAX}
-          newRowExtra={{ tone: 'accent', hasLecturer: true, hasReport: true, hasLightReport: false }}
+          newRowExtra={{ tone: 'accent', hasReport: true, hasLightReport: false }}
           minRows={1}
           toPayload={(rows) => ({
             categories: rows.map((row) => ({
               ...(row.id ? { id: row.id } : {}),
               label: row.label,
               tone: row.tone,
-              hasLecturer: row.hasLecturer,
               hasReport: row.hasReport,
               hasLightReport: row.hasLightReport,
             })),
@@ -82,7 +81,6 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
                   </option>
                 ))}
               </select>
-              <Checkbox label="講師あり" checked={row.hasLecturer} onChange={(e) => patch({ hasLecturer: e.currentTarget.checked })} />
               {/* 報告書と簡易報告書はどちらか一方。片方を付けたらもう片方を外す */}
               <Checkbox
                 label="報告書あり"

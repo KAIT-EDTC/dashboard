@@ -7,7 +7,6 @@ import {
   COMMENTABLE_FIELDS,
   ITEM_KINDS,
   OFFICERS,
-  PARTICIPANT_ROLES,
   HOSTINGS,
   REPORT_KINDS,
   REPORT_STATUSES,
@@ -127,7 +126,7 @@ export const eventCategories = sqliteTable('event_categories', {
   label: text('label').notNull().unique(),
   /** バッジ・カレンダーの色（CATEGORY_TONES） */
   tone: text('tone').$type<CategoryTone>().notNull().default('neutral'),
-  /** 講師を置くか。置かない種類（ミーティング・親睦など）のイベントは講師・講師補助の役割がなく、まとめ報告書の担当者を指名する */
+  /** 使っていない（講師の役割をなくした）。次のマイグレーションで削除する */
   hasLecturer: integer('has_lecturer', { mode: 'boolean' }).notNull().default(true),
   /** 活動報告書・まとめ報告書を書くか。書かない種類（ミーティングなど）のイベントは報告書の対象にならない */
   hasReport: integer('has_report', { mode: 'boolean' }).notNull().default(true),
@@ -216,7 +215,7 @@ export const events = sqliteTable(
     shiftEndHour: integer('shift_end_hour'),
     /** 午前と午後の区切り（時）。無ければ1日1枠 */
     shiftSplitHour: integer('shift_split_hour'),
-    /** まとめ報告書の担当者（主催者が指名する）。未指名なら講師が担当 */
+    /** まとめ報告書の担当者（主催者が指名する） */
     summaryWriterId: text('summary_writer_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
@@ -234,8 +233,8 @@ export const eventParticipants = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     status: text('status', { enum: RSVP_STATUSES }).notNull(),
     comment: text('comment').notNull().default(''),
-    /** 活動での役割（主催者が決める）。講師は1イベントにつき1人まで */
-    role: text('role', { enum: PARTICIPANT_ROLES }).notNull().default('assistant'),
+    /** 使っていない（役割は活動報告書の role に書く）。次のマイグレーションで削除する */
+    role: text('role', { enum: ['lecturer', 'assistant'] }).notNull().default('assistant'),
     /** 当日の出席（主催者が記録） */
     attended: integer('attended', { mode: 'boolean' }).notNull().default(false),
     /** 参加費の支払い（主催者が記録） */
@@ -351,7 +350,7 @@ export const eventTargetUsers = sqliteTable(
 // ---------------------------------------------------------------------------
 
 /**
- * 活動日時・活動名・実施場所はイベント、役割は event_participants が正なので持たない。
+ * 活動日時・活動名・実施場所はイベントが正なので持たない。
  * 1イベントにつき1人1枚
  */
 export const activityReports = sqliteTable(
@@ -368,6 +367,8 @@ export const activityReports = sqliteTable(
     kind: text('kind', { enum: REPORT_KINDS }).notNull().default('activity'),
     /** 報告する所属部署。この部署の部長が承認する */
     division: text('division').$type<Division>(),
+    /** 活動での役割（講師・講師補助・展示説明員など。書いた人が自由に書く。活動報告書のみ） */
+    role: text('role').notNull().default(''),
     /** 活動内容（まとめ報告書では「・」の箇条書き3行まで） */
     content: text('content').notNull().default(''),
     /** 事後報告（活動報告書のみ） */

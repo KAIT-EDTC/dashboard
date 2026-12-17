@@ -1,8 +1,7 @@
 import { and, asc, eq, isNotNull, ne, or } from 'drizzle-orm'
 import { canApproveStep, isOfficer, positionLabels, type ApprovalStep, type Division } from '@edtc/shared'
 import { memberSummaryColumns, type Db } from '../../db'
-import { activityReports, eventParticipants, events, users } from '../../db/schema'
-import { eventHasLecturer } from '../events/category-rules'
+import { activityReports, eventParticipants, users } from '../../db/schema'
 
 /** 報告書の対象: 参加と回答した人か、当日出席した人 */
 export const isTargetParticipant = or(eq(eventParticipants.status, 'going'), eq(eventParticipants.attended, true))
@@ -14,7 +13,7 @@ export const isReportTarget = (participant: Pick<typeof eventParticipants.$infer
 /** イベント詳細に載せる承認済みの報告書（伝言事項は連絡事項として表示する） */
 export function approvedReportsOf(db: Db, eventId: string) {
   return db.query.activityReports.findMany({
-    columns: { id: true, authorId: true, division: true, content: true, rating: true, notes: true, approvedAt: true },
+    columns: { id: true, authorId: true, division: true, role: true, content: true, rating: true, notes: true, approvedAt: true },
     with: { author: { columns: memberSummaryColumns } },
     where: and(eq(activityReports.eventId, eventId), eq(activityReports.kind, 'activity'), eq(activityReports.status, 'approved')),
     orderBy: asc(activityReports.submittedAt),
@@ -49,13 +48,12 @@ export function summaryReportOf(db: Db, eventId: string) {
 
 /**
  * まとめ報告書に載せる参加者と、それぞれの活動報告書（下書きは未提出として扱う）。
- * 並びは講師を先頭に、参加を回答した順
+ * 並びは参加を回答した順
  */
 export async function summaryMembersOf(db: Db, eventId: string) {
-  const [event, participants, reports] = await Promise.all([
-    db.select({ hasLecturer: eventHasLecturer }).from(events).where(eq(events.id, eventId)).get(),
+  const [participants, reports] = await Promise.all([
     db.query.eventParticipants.findMany({
-      columns: { userId: true, role: true },
+      columns: { userId: true },
       with: { user: { columns: { ...memberSummaryColumns, lastNameKana: true, firstNameKana: true, studentId: true } } },
       where: and(eq(eventParticipants.eventId, eventId), isTargetParticipant),
       orderBy: asc(eventParticipants.createdAt),
@@ -65,19 +63,14 @@ export async function summaryMembersOf(db: Db, eventId: string) {
         id: activityReports.id,
         authorId: activityReports.authorId,
         status: activityReports.status,
+        role: activityReports.role,
         rating: activityReports.rating,
         reflection: activityReports.reflection,
       })
       .from(activityReports)
       .where(and(eq(activityReports.eventId, eventId), eq(activityReports.kind, 'activity'))),
   ])
-  return participants
-    .sort((a, b) => Number(b.role === 'lecturer') - Number(a.role === 'lecturer'))
-    .map((p) => {
-      const report = reports.find((r) => r.authorId === p.userId && r.status !== 'draft')
-      // 講師を置かないイベントには役割がない
-      return { user: p.user, role: event?.hasLecturer ? p.role : null, report: report ?? null }
-    })
+  return participants.map((p) => ({ user: p.user, report: reports.find((r) => r.authorId === p.userId && r.status !== 'draft') ?? null }))
 }
 export type SummaryMember = Awaited<ReturnType<typeof summaryMembersOf>>[number]
 

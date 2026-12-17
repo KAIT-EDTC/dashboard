@@ -80,7 +80,7 @@ export function SummaryView({ report, members, photos, aside, renderText, render
                     ) : (
                       <span className={css({ fontSize: 'sm', fontWeight: '600' })}>{fullName(member.user)}</span>
                     )}
-                    {member.role && <RoleBadge role={member.role} />}
+                    {member.report?.role && <RoleBadge role={member.report.role} />}
                     {member.isWriter && !member.report ? (
                       <Badge tone="accent">担当者</Badge>
                     ) : (
@@ -114,7 +114,7 @@ export function SummaryView({ report, members, photos, aside, renderText, render
       </div>
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
         {aside}
-        <ReportInfo context={{ event: report.event, author: report.author, authorRole: null, submittedAt: report.submittedAt, kind: 'summary' }} />
+        <ReportInfo context={{ event: report.event, author: report.author, submittedAt: report.submittedAt, kind: 'summary' }} />
       </div>
     </div>
   )

@@ -120,6 +120,13 @@
       "when": 1796981252399,
       "tag": "0016_annual_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797169126556,
+      "tag": "0017_activity_report_role",
+      "breakpoints": true
     }
   ]
 }

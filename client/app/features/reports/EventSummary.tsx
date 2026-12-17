@@ -7,40 +7,11 @@ import { ButtonLink } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { SelectField } from '~/components/ui/Field'
 import { ListIcon } from '~/components/ui/Icons'
-import { RoleBadge } from '~/features/events/EventBadges'
-import type { EventDetail, EventDetailResponse, EventParticipant } from '~/features/events/types'
+import type { EventDetail, EventDetailResponse } from '~/features/events/types'
 import type { FormErrors } from '~/lib/form'
 import { fullName } from '~/lib/format'
 import { ExportButton } from './ExportButton'
 import { ReportStatusBadge } from './ReportStatusBadge'
-
-/** 講師を選ぶ（講師を置く種類で、主催者・管理者のみ）。講師がまとめ報告書を書く。講師は1人だけで、ほかの参加者は講師補助 */
-function LecturerSelect({ participants }: { participants: EventParticipant[] }) {
-  const fetcher = useFetcher()
-  const current = participants.find((p) => p.role === 'lecturer')
-  const pendingId = fetcher.formData ? String(fetcher.formData.get('role') === 'lecturer' ? fetcher.formData.get('userId') : '') : undefined
-  return (
-    <SelectField
-      label="講師"
-      value={pendingId ?? current?.userId ?? ''}
-      disabled={fetcher.state !== 'idle'}
-      onChange={(e) => {
-        const userId = e.currentTarget.value
-        // 「なし」は今の講師を講師補助に戻す。ほかの人を選ぶと、それまでの講師はサーバーで講師補助に戻る
-        if (userId) fetcher.submit({ intent: 'update-participant', userId, role: 'lecturer' }, { method: 'post' })
-        else if (current) fetcher.submit({ intent: 'update-participant', userId: current.userId, role: 'assistant' }, { method: 'post' })
-      }}
-      className={css({ maxW: '280px' })}
-    >
-      <option value="">なし</option>
-      {participants.map((p) => (
-        <option key={p.userId} value={p.userId}>
-          {fullName(p.user)}
-        </option>
-      ))}
-    </SelectField>
-  )
-}
 
 type Summary = EventDetailResponse['summary']
 
@@ -75,7 +46,6 @@ export function EventSummary({ event, summary, canManage, started }: { event: Ev
   const error = fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
   const { writer, report } = summary
   const locked = report?.status === 'submitted' || report?.status === 'approved'
-  const writerRole = event.hasLecturer ? event.participants.find((p) => p.userId === writer?.id)?.role : undefined
   // 担当者に選べるのは参加者（参加と回答した人・出席した人）
   const candidates = event.participants.filter((p) => p.status === 'going' || p.attended)
 
@@ -88,7 +58,6 @@ export function EventSummary({ event, summary, canManage, started }: { event: Ev
             <>
               <Avatar user={writer} size={28} />
               <span className={css({ fontWeight: '600' })}>{fullName(writer)}</span>
-              {writerRole && <RoleBadge role={writerRole} />}
             </>
           ) : (
             <span className={css({ color: 'fg.subtle' })}>担当者未定</span>
@@ -100,9 +69,7 @@ export function EventSummary({ event, summary, canManage, started }: { event: Ev
             </Badge>
           )}
         </div>
-        {/* 講師を置く種類は講師が書くので講師を選ぶ。置かない種類は担当者を選ぶ */}
-        {canManage && event.hasLecturer && candidates.length > 0 && <LecturerSelect participants={candidates} />}
-        {canManage && !locked && !event.hasLecturer && (
+        {canManage && !locked && (
           <SelectField
             label="担当者"
             value={summary.assignedId ?? ''}

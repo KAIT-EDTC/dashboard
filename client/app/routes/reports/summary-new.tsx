@@ -53,7 +53,7 @@ export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
     <>
       <PageHeader title={event.title} description="まとめ報告書を書く" back={{ to: `/events/${eventId}`, label: 'イベント' }} />
       <SummaryForm
-        context={{ event, author, authorRole: null, submittedAt: null, kind: 'summary' }}
+        context={{ event, author, submittedAt: null, kind: 'summary' }}
         initial={{ division, content: '', hosting: null, analyses, overview: '', impressions: '', rating: null, notes: '', approverId: null }}
         members={members}
         photos={[]}

@@ -7,7 +7,6 @@ import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { CalendarIcon, CheckIcon, EditIcon, FileTextIcon, PenIcon } from '~/components/ui/Icons'
-import { RoleBadge } from '~/features/events/EventBadges'
 import { formatDateTime, formatTimestamp, fullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
@@ -132,7 +131,6 @@ export function TargetList({ targets, annual }: { targets: ReportTarget[]; annua
               >
                 <span className={dateStyle}>{formatDateTime(row.target.startsAt)}</span>
                 <span className={titleStyle}>{row.target.eventTitle}</span>
-                {row.target.role && <RoleBadge role={row.target.role} />}
                 <ReportStatusBadge status={row.target.reportStatus} />
                 <RowAction exists={!!row.target.reportId} editable={isEditable(row.target.reportStatus)} />
               </Link>
