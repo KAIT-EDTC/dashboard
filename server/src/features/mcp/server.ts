@@ -25,7 +25,8 @@ export const mcpHandler = {
 async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
   const cookie = await internalSessionCookie(env.JWT_SECRET, userId)
   return hc<AppType>(env.FRONTEND_URL, {
-    headers: { Cookie: cookie },
+    // csrf ミドルウェアは本文のない DELETE も Origin を確かめるので、画面からの呼び出しと同じ Origin を付ける
+    headers: { Cookie: cookie, Origin: new URL(env.FRONTEND_URL).origin },
     fetch: (input: RequestInfo | URL, init?: RequestInit) => app.fetch(new Request(input, init), env, ctx),
   }).api
 }
