@@ -5,6 +5,7 @@ import {
   APPROVAL_STEPS,
   BLOG_STATUSES,
   COMMENTABLE_FIELDS,
+  EVENT_REPORT_MODES,
   ITEM_KINDS,
   OFFICERS,
   HOSTINGS,
@@ -124,13 +125,13 @@ export const blogPosts = sqliteTable(
 export const eventCategories = sqliteTable('event_categories', {
   id: text('id').primaryKey(),
   label: text('label').notNull().unique(),
-  /** バッジ・カレンダーの色（CATEGORY_TONES） */
+  /** バッジ・カレンダーの色（CATEGORY_TONES の名前か `#rrggbb`） */
   tone: text('tone').$type<CategoryTone>().notNull().default('neutral'),
   /** 使っていない（講師の役割をなくした）。次のマイグレーションで削除する */
   hasLecturer: integer('has_lecturer', { mode: 'boolean' }).notNull().default(true),
-  /** 活動報告書・まとめ報告書を書くか。書かない種類（ミーティングなど）のイベントは報告書の対象にならない */
+  /** 使っていない（報告書はイベントごとに events.report_mode で決める）。次のマイグレーションで削除する */
   hasReport: integer('has_report', { mode: 'boolean' }).notNull().default(true),
-  /** 簡易報告書（事後報告だけ・承認なし）を書くか。報告書（hasReport）とはどちらか一方 */
+  /** 使っていない（同上）。次のマイグレーションで削除する */
   hasLightReport: integer('has_light_report', { mode: 'boolean' }).notNull().default(false),
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: timestamps.createdAt,
@@ -197,6 +198,8 @@ export const events = sqliteTable(
     title: text('title').notNull(),
     /** event_categories の id（管理者が増減する。使用中の種類は削除できない） */
     category: text('category').notNull(),
+    /** 書く報告書（EVENT_REPORT_MODES）。主催者がイベントごとに決める */
+    reportMode: text('report_mode', { enum: EVENT_REPORT_MODES }).notNull().default('full'),
     description: text('description').notNull().default(''),
     location: text('location').notNull().default(''),
     /** 日本時間 YYYY-MM-DDTHH:mm */
@@ -550,7 +553,7 @@ export const annualReportComments = sqliteTable(
 
 /**
  * 簡易報告書（事後報告だけ。文字数の上限も承認もない）。1イベントにつき1人1件で、書くとすぐイベントページに載る。
- * 書けるかはイベントの種類（event_categories.has_light_report）で決まる
+ * 書けるかはイベントの report_mode で決まる
  */
 export const eventLightReports = sqliteTable(
   'event_light_reports',

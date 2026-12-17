@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { DIVISIONS } from '../divisions'
-import { ATTACHMENT_MAX_BYTES, CATEGORY_TONES, ITEM_KINDS, RSVP_STATUSES, SHIFT_DAYS_MAX, SHIFT_HOUR_MAX, SHIFT_HOUR_MIN } from '../events'
+import { ATTACHMENT_MAX_BYTES, CATEGORY_CUSTOM_TONE_PATTERN, CATEGORY_TONES, type CategoryTone, EVENT_REPORT_MODES, ITEM_KINDS, RSVP_STATUSES, SHIFT_DAYS_MAX, SHIFT_HOUR_MAX, SHIFT_HOUR_MIN } from '../events'
 
 /** 日本時間の YYYY-MM-DDTHH:mm */
 const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, '日時の形式が正しくありません')
@@ -12,6 +12,8 @@ export const eventInputSchema = z
     title: z.string().trim().min(1, 'タイトルを入力してください').max(100, 'タイトルが長すぎます'),
     /** イベントの種類のID。存在するかはサーバーが確かめる */
     category: z.string().min(1, '種類を選択してください'),
+    /** 書く報告書（報告書・簡易報告書・なし） */
+    reportMode: z.enum(EVENT_REPORT_MODES).default('full'),
     description: z.string().trim().max(5000, '説明が長すぎます'),
     location: z.string().trim().max(100, '場所が長すぎます'),
     startsAt: dateTime,
@@ -93,15 +95,10 @@ export const eventCategoriesSaveSchema = z.object({
       z.object({
         id: z.string().optional(),
         label: z.string().trim().min(1, '種類の名前を入力してください').max(CATEGORY_LABEL_MAX, '種類の名前が長すぎます'),
-        tone: z.enum(CATEGORY_TONES),
-        /** 報告書を書くか。書かない種類のイベントは活動報告書・まとめ報告書の対象にならない */
-        hasReport: z.boolean().default(true),
-        /** 簡易報告書（事後報告だけ・承認なし）を書くか。報告書とはどちらか一方 */
-        hasLightReport: z.boolean().default(false),
-      })
-      .refine((v) => !(v.hasReport && v.hasLightReport), {
-        path: ['hasLightReport'],
-        message: '報告書と簡易報告書は、どちらか一方だけにしてください',
+        tone: z.union([
+          z.enum(CATEGORY_TONES),
+          z.custom<`#${string}`>((value) => typeof value === 'string' && CATEGORY_CUSTOM_TONE_PATTERN.test(value), '色の指定が正しくありません'),
+        ]) satisfies z.ZodType<CategoryTone>,
       }),
     )
     .min(1, '種類は1つ以上必要です')

@@ -1,11 +1,10 @@
-import { CATEGORY_LABEL_MAX, CATEGORY_TONES, CATEGORY_TONE_LABELS, type CategoryTone } from '@edtc/shared'
-import { useState } from 'react'
+import { CATEGORY_LABEL_MAX, CATEGORY_TONES, CATEGORY_TONE_LABELS, isPresetTone, type CategoryTone } from '@edtc/shared'
+import { useId, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
-import { css } from 'styled-system/css'
-import { Badge } from '~/components/ui/Badge'
-import { Checkbox, inputStyleRaw } from '~/components/ui/Field'
+import { css, cx } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { ListEditor, UnsavedAlert, useUnsavedGuard } from '~/features/admin/ListEditor'
+import { categoryColor } from '~/features/events/EventBadges'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError, type FormErrors } from '~/lib/form'
@@ -17,7 +16,7 @@ export async function clientLoader() {
   return unwrap(api.events.categories.$get())
 }
 
-/** 編集画面から { categories: [{ id?, label, tone, hasReport, hasLightReport }] } が JSON で送られてくる。上から順に並べて一括で保存する */
+/** 編集画面から { categories: [{ id?, label, tone }] } が JSON で送られてくる。上から順に並べて一括で保存する */
 export async function clientAction({ request }: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
   const { categories } = (await request.json()) as { categories: ({ id?: string; label: string } & CategoryRules)[] }
   const result = await catchApiError(() => unwrap(api.events.categories.$put({ json: { categories } })))
@@ -32,9 +31,23 @@ export default function EventSettingsPage({ loaderData }: Route.ComponentProps) 
   return <EventSettingsView categories={loaderData.categories} />
 }
 
-/** 名前以外の、種類ごとの設定 */
-type CategoryRules = { tone: CategoryTone; hasReport: boolean; hasLightReport: boolean }
-type Category = { id: string; label: string } & CategoryRules
+/** 名前以外の、種類ごとの設定（報告書はイベントごとに決める） */
+type CategoryRules = { tone: CategoryTone }
+type Category = { id: string; label: string; eventCount: number } & CategoryRules
+
+// 白に近い色でも丸が見えるよう、内側に薄い線を引く
+const dotStyle = css({ display: 'block', w: '16px', h: '16px', borderRadius: 'full', shadow: 'inset 0 0 0 1px rgba(0, 0, 0, 0.12)' })
+const swatchButtonStyle = css({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  w: '32px',
+  h: '32px',
+  borderRadius: 'md',
+  cursor: 'pointer',
+  _hover: { bg: 'surface.muted' },
+  _focusVisible: { outline: 'none', shadow: 'focus' },
+})
 
 function EventSettingsView({ categories }: { categories: Category[] }) {
   const [dirty, setDirty] = useState(false)
@@ -42,68 +55,111 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
 
   return (
     <>
-      <PageHeader
-        title="イベント設定"
-        description={
-        <>
-          イベントを作るときに選ぶ種類を管理します。
-          <br />
-          変更は「保存」を押すとまとめて反映されます。使われている種類は削除できません。色はバッジとカレンダーに使われます。
-          <br />
-          報告書と簡易報告書はどちらか一方だけ選べます。
-        </>
-      }
-      />
-      <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '820px' })}>
+      <PageHeader title="イベント設定" description="イベントを作るときに選ぶ種類を管理します。色はバッジとカレンダーに使われます。" />
+      <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '560px' })}>
         <UnsavedAlert blocker={blocker} />
         {/* 保存して一覧が変わったら編集中の状態を作り直す */}
-        <ListEditor<CategoryRules>
+        <ListEditor<CategoryRules & { eventCount: number }>
           key={JSON.stringify(categories)}
           title="イベントの種類"
           saved={categories}
           noun="種類"
           labelMax={CATEGORY_LABEL_MAX}
-          newRowExtra={{ tone: 'accent', hasReport: true, hasLightReport: false }}
+          newRowExtra={{ tone: 'accent', eventCount: 0 }}
           minRows={1}
           toPayload={(rows) => ({
             categories: rows.map((row) => ({
               ...(row.id ? { id: row.id } : {}),
               label: row.label,
               tone: row.tone,
-              hasReport: row.hasReport,
-              hasLightReport: row.hasLightReport,
             })),
           })}
-          renderExtra={(row, patch) => (
-            <span className={css({ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 'xs' })}>
-              <Badge tone={row.tone}>{row.label || '見本'}</Badge>
-              <select
-                aria-label={`${row.label || '新しい種類'}の色`}
-                value={row.tone}
-                onChange={(e) => patch({ tone: e.currentTarget.value as CategoryTone })}
-                className={css(inputStyleRaw, { w: '72px' })}
-              >
-                {CATEGORY_TONES.map((tone) => (
-                  <option key={tone} value={tone}>
-                    {CATEGORY_TONE_LABELS[tone]}
-                  </option>
-                ))}
-              </select>
-              {/* 報告書と簡易報告書はどちらか一方。片方を付けたらもう片方を外す */}
-              <Checkbox
-                label="報告書あり"
-                checked={row.hasReport}
-                onChange={(e) => patch({ hasReport: e.currentTarget.checked, ...(e.currentTarget.checked && { hasLightReport: false }) })}
-              />
-              <Checkbox
-                label="簡易報告書あり"
-                checked={row.hasLightReport}
-                onChange={(e) => patch({ hasLightReport: e.currentTarget.checked, ...(e.currentTarget.checked && { hasReport: false }) })}
-              />
-            </span>
-          )}
+          undeletableReason={(row) =>
+            row.eventCount > 0 ? `この種類のイベントが${row.eventCount}件あるため削除できません` : undefined
+          }
+          before={{
+            header: '色',
+            render: (row, patch) => <TonePicker label={row.label || '新しい種類'} tone={row.tone} onChange={(tone) => patch({ tone })} />,
+          }}
           onDirtyChange={setDirty}
         />
+      </div>
+    </>
+  )
+}
+
+/** 色の丸を押すと色見本が開く。見本のほか、最後のマスで自由に色を選べる。popover なのでカードの外にはみ出しても切れない */
+function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTone; onChange: (tone: CategoryTone) => void }) {
+  const id = useId()
+  const panel = useRef<HTMLDivElement>(null)
+  const custom = !isPresetTone(tone)
+  const toneLabel = isPresetTone(tone) ? CATEGORY_TONE_LABELS[tone] : tone
+  const selected = css({ '&[aria-pressed=true], &:has(input[data-selected=true])': { bg: 'surface.selected' } })
+  return (
+    <>
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-label={`${label}の色（${toneLabel}）`}
+        // 開く直前にボタンの真下へ置く
+        onClick={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect()
+          if (!panel.current) return
+          panel.current.style.top = `${rect.bottom + 4}px`
+          panel.current.style.left = `${rect.left}px`
+        }}
+        className={swatchButtonStyle}
+      >
+        <span className={dotStyle} style={{ background: categoryColor(tone) }} />
+      </button>
+      <div
+        ref={panel}
+        id={id}
+        popover="auto"
+        aria-label={`${label}の色`}
+        className={css({
+          position: 'fixed',
+          inset: 'auto',
+          m: 0,
+          p: 'xs',
+          bg: 'surface',
+          borderWidth: '1px',
+          borderRadius: 'md',
+          shadow: 'raised',
+          '&:popover-open': { display: 'grid', gridTemplateColumns: 'repeat(5, 32px)', gap: '2px' },
+        })}
+      >
+        {CATEGORY_TONES.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-label={CATEGORY_TONE_LABELS[option]}
+            aria-pressed={option === tone}
+            title={CATEGORY_TONE_LABELS[option]}
+            onClick={() => {
+              onChange(option)
+              panel.current?.hidePopover()
+            }}
+            className={cx(swatchButtonStyle, selected)}
+          >
+            <span className={dotStyle} style={{ background: categoryColor(option) }} />
+          </button>
+        ))}
+        {/* ブラウザの色選択を開く。選んでいるあいだも色が変わるよう、閉じずに input のたびに反映する */}
+        <label title="自由に選ぶ" className={cx(swatchButtonStyle, selected, css({ position: 'relative', '&:has(input:focus-visible)': { shadow: 'focus' } }))}>
+          <input
+            type="color"
+            aria-label="自由に選ぶ"
+            value={custom ? tone : '#3b82f6'}
+            data-selected={custom}
+            onChange={(e) => onChange(e.currentTarget.value as CategoryTone)}
+            className={css({ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' })}
+          />
+          <span
+            className={dotStyle}
+            style={{ background: custom ? tone : 'conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)' }}
+          />
+        </label>
       </div>
     </>
   )

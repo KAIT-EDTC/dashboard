@@ -5,6 +5,7 @@ export function parseEventForm(form: FormData) {
   return eventInputSchema.safeParse({
     title: text(form, 'title'),
     category: text(form, 'category'),
+    reportMode: text(form, 'reportMode'),
     description: text(form, 'description'),
     location: text(form, 'location'),
     startsAt: text(form, 'startsAt'),

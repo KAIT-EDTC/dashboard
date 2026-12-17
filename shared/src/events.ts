@@ -1,15 +1,34 @@
 /** イベントの種類のID。管理者が「種類・種別の管理」で増減するので、固定の一覧は持たない */
 export type EventCategory = string
 
-/** 種類の色（バッジ・カレンダーで使う）。Badge の tone と同じ名前 */
-export const CATEGORY_TONES = ['accent', 'success', 'warning', 'danger', 'neutral'] as const
-export type CategoryTone = (typeof CATEGORY_TONES)[number]
-export const CATEGORY_TONE_LABELS: Record<CategoryTone, string> = {
+/** 種類の色の見本（バッジ・カレンダーで使う）。並びはイベント設定の色見本の順 */
+export const CATEGORY_TONES = ['accent', 'cyan', 'success', 'warning', 'danger', 'pink', 'purple', 'neutral'] as const
+export type CategoryPresetTone = (typeof CATEGORY_TONES)[number]
+/** 見本の名前か、自由に選んだ色（`#rrggbb`） */
+export type CategoryTone = CategoryPresetTone | `#${string}`
+export const CATEGORY_CUSTOM_TONE_PATTERN = /^#[0-9a-f]{6}$/
+export const isPresetTone = (tone: CategoryTone): tone is CategoryPresetTone => (CATEGORY_TONES as readonly string[]).includes(tone)
+export const CATEGORY_TONE_LABELS: Record<CategoryPresetTone, string> = {
   accent: '青',
+  cyan: '水色',
   success: '緑',
   warning: '黄',
   danger: '赤',
+  pink: '桃',
+  purple: '紫',
   neutral: '灰',
+}
+
+/**
+ * イベントで書く報告書。none: 書かない / light: 簡易報告書（参加者の事後報告だけ・承認なし）/ full: 活動報告書とまとめ報告書（承認あり）。
+ * 報告書と簡易報告書はどちらか一方
+ */
+export const EVENT_REPORT_MODES = ['full', 'light', 'none'] as const
+export type EventReportMode = (typeof EVENT_REPORT_MODES)[number]
+export const EVENT_REPORT_MODE_LABELS: Record<EventReportMode, string> = {
+  full: '報告書',
+  light: '簡易報告書',
+  none: 'なし',
 }
 
 export const RSVP_STATUSES = ['going', 'maybe', 'declined'] as const

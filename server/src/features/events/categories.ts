@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm'
+import { asc, count, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { eventCategoriesSaveSchema } from '@edtc/shared'
 import { createDb } from '../../db'
@@ -16,10 +16,12 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
         id: eventCategories.id,
         label: eventCategories.label,
         tone: eventCategories.tone,
-        hasReport: eventCategories.hasReport,
-        hasLightReport: eventCategories.hasLightReport,
+        // 使用中の種類は削除できないので、設定画面で先に知らせる
+        eventCount: count(events.id),
       })
       .from(eventCategories)
+      .leftJoin(events, eq(events.category, eventCategories.id))
+      .groupBy(eventCategories.id)
       .orderBy(asc(eventCategories.sortOrder), asc(eventCategories.createdAt))
     return c.json({ categories })
   })
@@ -57,12 +59,6 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
         return before && before.label !== category.label ? [before.id] : []
       }),
     )
-    // 名前以外の設定（色・報告書・簡易報告書）
-    const rules = (category: (typeof next)[number]) => ({
-      tone: category.tone,
-      hasReport: category.hasReport,
-      hasLightReport: category.hasLightReport,
-    })
     // 名前の入れ替えなどでも一意制約に当たらないよう、先に仮の名前へ退避してから確定させる
     const statements = [
       ...[...renamed].map((id) => db.update(eventCategories).set({ label: `__renaming__${id}` }).where(eq(eventCategories.id, id))),
@@ -71,9 +67,9 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
         category.id
           ? db
               .update(eventCategories)
-              .set({ label: category.label, ...rules(category), sortOrder: index })
+              .set({ label: category.label, tone: category.tone, sortOrder: index })
               .where(eq(eventCategories.id, category.id))
-          : db.insert(eventCategories).values({ id: crypto.randomUUID(), label: category.label, ...rules(category), sortOrder: index }),
+          : db.insert(eventCategories).values({ id: crypto.randomUUID(), label: category.label, tone: category.tone, sortOrder: index }),
       ),
     ]
     await db.batch(statements as [(typeof statements)[number], ...typeof statements])

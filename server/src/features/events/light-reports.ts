@@ -7,7 +7,6 @@ import type { AppEnv } from '../../env'
 import { badRequest, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { isReportTarget } from '../reports/queries'
-import { rulesOf } from './category-rules'
 
 /**
  * 簡易報告書（事後報告だけ。文字数の上限も承認もない）。
@@ -26,14 +25,13 @@ export function lightReportsOf(db: Db, eventId: string) {
 
 /**
  * 簡易報告書を書けない理由（書けるなら null）。
- * 書けるのは、簡易報告書を書く種類のイベントに参加した人（参加と回答した・出席した）で、イベントが始まってから
+ * 書けるのは、簡易報告書を書くイベントに参加した人（参加と回答した・出席した）で、イベントが始まってから
  */
 export function lightReportBlocker(
-  event: { startsAt: string },
-  hasLightReport: boolean,
+  event: Pick<typeof events.$inferSelect, 'startsAt' | 'reportMode'>,
   participant: Pick<typeof eventParticipants.$inferSelect, 'status' | 'attended'> | undefined,
 ): string | null {
-  if (!hasLightReport) return 'この種類のイベントは簡易報告書を書きません'
+  if (event.reportMode !== 'light') return 'このイベントは簡易報告書を書きません'
   if (!participant || !isReportTarget(participant)) return 'このイベントに参加した人だけが簡易報告書を書けます'
   if (event.startsAt > nowInJst()) return '簡易報告書はイベントが始まってから書けます'
   return null
@@ -46,18 +44,15 @@ export const eventLightReportsRoute = new Hono<AppEnv>()
     const { body } = c.req.valid('json')
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    const event = await db.select({ id: events.id, startsAt: events.startsAt, category: events.category }).from(events).where(eq(events.id, c.req.param('id')!)).get()
+    const event = await db.select({ id: events.id, startsAt: events.startsAt, reportMode: events.reportMode }).from(events).where(eq(events.id, c.req.param('id')!)).get()
     if (!event) throw notFound('イベントが見つかりません')
 
-    const [rules, participant] = await Promise.all([
-      rulesOf(db, event.category),
-      db
-        .select({ status: eventParticipants.status, attended: eventParticipants.attended })
-        .from(eventParticipants)
-        .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, userId)))
-        .get(),
-    ])
-    const blocker = lightReportBlocker(event, rules.hasLightReport, participant)
+    const participant = await db
+      .select({ status: eventParticipants.status, attended: eventParticipants.attended })
+      .from(eventParticipants)
+      .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, userId)))
+      .get()
+    const blocker = lightReportBlocker(event, participant)
     if (blocker) throw badRequest(blocker)
 
     await db

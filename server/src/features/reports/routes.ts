@@ -27,7 +27,6 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { photoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
-import { eventHasReport } from '../events/category-rules'
 import { canReviewNow, canView, isApprover } from './access'
 import {
   activityReportStore,
@@ -52,16 +51,19 @@ const eventColumns = {
   endsAt: events.endsAt,
 }
 
+/** 報告書（活動報告書・まとめ報告書）を書くイベント。events を from/join しているクエリで使う */
+const eventHasReport = eq(events.reportMode, 'full')
+
 /** 報告書を書けるのは、参加したイベントが始まってから */
 async function assertCanWrite(db: Db, eventId: string, userId: string) {
   const participation = await db
-    .select({ startsAt: events.startsAt, hasReport: eventHasReport })
+    .select({ startsAt: events.startsAt, reportMode: events.reportMode })
     .from(eventParticipants)
     .innerJoin(events, eq(events.id, eventParticipants.eventId))
     .where(and(eq(eventParticipants.eventId, eventId), eq(eventParticipants.userId, userId), isTargetParticipant))
     .get()
   if (!participation) throw forbidden('このイベントに参加した人だけが報告書を書けます')
-  if (!participation.hasReport) throw badRequest('この種類のイベントは報告書を書きません')
+  if (participation.reportMode !== 'full') throw badRequest('このイベントは報告書を書きません')
   if (participation.startsAt > nowInJst()) throw badRequest('報告書はイベントが始まってから書けます')
 }
 
