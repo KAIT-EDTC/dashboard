@@ -42,7 +42,7 @@
       "assets": {
         "directory": "../client/build/client",
         "not_found_handling": "single-page-application",
-        "run_worker_first": ["/api/*"]
+        "run_worker_first": ["/api/*", "/mcp", "/oauth/*", "/.well-known/*"]
       },
       "vars": {
         // OAuthのリダイレクトURI(DISCORD_REDIRECT_URI)など、公開URLに依存する設定もこのURLに合わせる
@@ -78,7 +78,7 @@
       "assets": {
         "directory": "../client/build/client",
         "not_found_handling": "single-page-application",
-        "run_worker_first": ["/api/*"]
+        "run_worker_first": ["/api/*", "/mcp", "/oauth/*", "/.well-known/*"]
       },
       // database_id の仮値は CI がPRごとに作ったD1のIDに置き換える。こちらはマイグレーション・シード（wrangler d1 ... --env preview）用
       "d1_databases": [

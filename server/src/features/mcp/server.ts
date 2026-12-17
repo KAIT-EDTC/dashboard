@@ -1,0 +1,64 @@
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
+import { hc } from 'hono/client'
+import { z } from 'zod'
+import app, { type AppType } from '../../app'
+import type { Bindings } from '../../env'
+import { internalSessionCookie } from '../auth/session'
+import type { McpProps } from './authorize'
+
+/**
+ * /mcp。OAuthProvider がトークンを確かめてから呼ぶ（ctx.props にトークンのユーザー ID が入っている）。
+ * ツールは今の API を Worker の中から、そのユーザーとして呼ぶだけにする。
+ * 入力の検証・権限・通知は API がそのまま行うので、ここに業務ロジックを書かない
+ */
+export const mcpHandler = {
+  async fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
+    // props は許可したときに入れたもの（authorize.ts の completeAuthorization）
+    const { userId } = ctx.props as McpProps
+    const api = await apiAs(env, ctx, userId)
+    return createMcpHandler(() => createServer(api)).fetch(request)
+  },
+}
+
+/** client の lib/api.ts と同じ型付きクライアント。ネットワークには出ず、同じ Worker の app.fetch を直接呼ぶ */
+async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
+  const cookie = await internalSessionCookie(env.JWT_SECRET, userId)
+  return hc<AppType>(env.FRONTEND_URL, {
+    headers: { Cookie: cookie },
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => app.fetch(new Request(input, init), env, ctx),
+  }).api
+}
+
+type Api = Awaited<ReturnType<typeof apiAs>>
+
+function createServer(api: Api) {
+  const server = new McpServer({ name: 'edtc-dashboard', version: '1.0.0' })
+
+  server.registerTool(
+    'list_events',
+    {
+      title: 'イベントの一覧',
+      description:
+        'EDTC のイベントの一覧。日時は日本時間の YYYY-MM-DDTHH:mm。myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）、isTarget は自分が対象か。',
+      inputSchema: z.object({
+        scope: z.enum(['upcoming', 'past']).optional().describe('upcoming: これから（終了していない）/ past: 終了した直近 50 件'),
+        from: z.iso.date().optional().describe('開始日がこの日以降（YYYY-MM-DD）'),
+        to: z.iso.date().optional().describe('開始日がこの日以前（YYYY-MM-DD）'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (query) => toolResult(await api.events.$get({ query })),
+  )
+
+  return server
+}
+
+/** API のレスポンスをツールの結果にする。失敗したら API のエラーメッセージ（日本語）をそのまま AI に見せる */
+async function toolResult(res: { ok: boolean; status: number; json(): Promise<unknown> }) {
+  const body: unknown = await res.json()
+  if (!res.ok) {
+    const error = (body as { error?: string }).error ?? `API がエラーを返しました（${res.status}）`
+    return { isError: true, content: [{ type: 'text' as const, text: error }] }
+  }
+  return { content: [{ type: 'text' as const, text: JSON.stringify(body) }] }
+}

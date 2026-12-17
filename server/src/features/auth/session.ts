@@ -50,6 +50,12 @@ export async function readSessionUserId(c: Context<AppEnv>): Promise<string | nu
   return payload?.typ === 'session' ? payload.sub : null
 }
 
+/** MCP のツールが Worker の中から API を呼ぶときの Cookie ヘッダー（features/mcp/server.ts）。Worker の外には出さないので 60 秒で切る */
+export async function internalSessionCookie(secret: string, userId: string): Promise<string> {
+  const token = await sign({ sub: userId, typ: 'session', exp: Math.floor(Date.now() / 1000) + 60 }, secret, 'HS256')
+  return `${SESSION_COOKIE}=${token}`
+}
+
 export function endSession(c: Context<AppEnv>) {
   deleteCookie(c, SESSION_COOKIE, cookieOptions(c))
   deleteCookie(c, REGISTRATION_COOKIE, cookieOptions(c))
