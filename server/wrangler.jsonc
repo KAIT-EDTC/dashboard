@@ -3,7 +3,8 @@
   "name": "edtc-dashboard",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: MCP の OAuth でクライアントの情報（Client ID Metadata Document）を取りに行くときに、内部のアドレスへ fetch させない
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 
   // ---- ローカル開発（wrangler dev）用 ------------------------------------
   // FRONTEND_URL などの値は server/.dev.vars で上書きできる
@@ -24,6 +25,8 @@
   ],
   // アップロードされたファイル（イベントの添付ファイル・まとめ報告書の写真）。ローカルでは wrangler がバケットを擬似的に用意するので作成不要
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-files" }],
+  // MCP の OAuth（features/mcp）が発行したトークンや登録したクライアント。ローカルでは wrangler が擬似的に用意するので作成不要
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "local-oauth-kv" }],
 
   // ---- 本番（wrangler deploy --env production） ---------------------------
   // 1つのWorkerで静的ファイル(client)と /api/* を同じオリジンから配信する
@@ -58,6 +61,8 @@
       ],
       // 本番のバケットは先に作っておく（README の「本番デプロイ」）
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-files" }],
+      // 本番の KV は先に作っておく（npx wrangler kv namespace create edtc-dashboard-oauth）
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PRODUCTION_OAUTH_KV_ID" }],
       // 毎日 3:00（日本時間）に、アップロードから2年経ったファイルを消す（src/index.ts の scheduled）
       "triggers": { "crons": ["0 18 * * *"] }
     },
@@ -81,6 +86,8 @@
       ],
       // 全PRのプレビューで1つのバケットを使う（本番のファイルには触らない）
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-preview-files" }],
+      // 全PRのプレビューで1つの KV を使う（npx wrangler kv namespace create edtc-dashboard-preview-oauth）
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PREVIEW_OAUTH_KV_ID" }],
       "previews": {
         "vars": {
           "BLOG_REPO": "KAIT-EDTC/EDTCHP_v2",
@@ -89,7 +96,8 @@
           "DEV_LOGIN": "preview"
         },
         "d1_databases": [{ "binding": "DB", "database_id": "PREVIEW_DB_ID" }],
-        "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-preview-files" }]
+        "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-preview-files" }],
+        "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PREVIEW_OAUTH_KV_ID" }]
       }
     }
   }
