@@ -1,4 +1,5 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
+import { eventInputSchema } from '@edtc/shared'
 import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
@@ -80,6 +81,29 @@ function createServer(api: Api) {
     async () => toolResult(await api.events.categories.$get()),
   )
 
+  server.registerTool(
+    'create_event',
+    {
+      title: 'イベントを登録',
+      description: [
+        'イベントを新規登録する。' +
+        '登録すると Discord に通知が送られ、作成した人は参加扱いになる。登録の前に内容をユーザーに見せて確認を取ること。',
+        '入力は画面のイベント作成フォームと同じ:',
+        '- category: list_event_categories の id',
+        '- startsAt / endsAt / rsvpDeadline: 日本時間の YYYY-MM-DDTHH:mm。endsAt・rsvpDeadline（出欠の回答期限）は無ければ null',
+        '- description・location: 無ければ空文字',
+        '- capacity（定員）・fee（参加費、円）: 無ければ null',
+        '- reportMode: full（活動報告書とまとめ報告書）/ light（簡易報告書）/ none（書かない）',
+        '- targetDivisions・targetUserIds: 対象の部署・メンバー ID。どちらも空なら全員向け',
+        '- hasShifts と shift*Hour: 文化祭の店番などのシフト。普段は false のまま',
+        '登録できたら id が返る。get_event で中身を確かめられる。',
+      ].join('\n'),
+      inputSchema: eventInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async (json) => toolResult(await api.events.$post({ json })),
+  )
+
   return server
 }
 
@@ -87,8 +111,13 @@ function createServer(api: Api) {
 async function toolResult(res: { ok: boolean; status: number; json(): Promise<unknown> }) {
   const body: unknown = await res.json()
   if (!res.ok) {
-    const error = (body as { error?: string }).error ?? `API がエラーを返しました（${res.status}）`
-    return { isError: true, content: [{ type: 'text' as const, text: error }] }
+    // 入力の誤りは項目ごと(fieldErrors)見せて、AI がわかりやすいようにする。
+    const { error, fieldErrors } = (body as { error?: string; fieldErrors?: Record<string, string> })
+    const text = [
+      error ?? `API がエラーを返しました (${res.status})`,
+      ...Object.entries(fieldErrors ?? {}).map(([field, message]) => `- ${field}: ${message}`)
+    ].join('\n')
+    return { isError: true, content: [{ type: 'text' as const, text: text }] }
   }
   return { content: [{ type: 'text' as const, text: JSON.stringify(body) }] }
 }
