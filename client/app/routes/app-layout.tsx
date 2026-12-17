@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router'
+import { Outlet, type ShouldRevalidateFunction } from 'react-router'
 import { AppShell } from '~/components/layout/AppShell'
 import { useLogout } from '~/features/auth/use-logout'
 import { api, unwrap } from '~/lib/api'
@@ -8,6 +8,10 @@ import type { Route } from './+types/app-layout'
 export async function clientLoader() {
   return { me: await unwrap(api.members.me.$get()) }
 }
+
+/** ログイン中のユーザーは URL に依存しないので、タブ（クエリ）を切り替えただけでは読み直さない */
+export const shouldRevalidate: ShouldRevalidateFunction = ({ currentUrl, nextUrl, formMethod, defaultShouldRevalidate }) =>
+  !formMethod && currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search ? false : defaultShouldRevalidate
 
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const logout = useLogout()
