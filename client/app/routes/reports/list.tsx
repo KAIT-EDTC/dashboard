@@ -66,10 +66,11 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
               to: '?',
               label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント',
               icon: <PenIcon size={16} />,
+              count: unwritten,
               active: tab === 'targets',
             },
             { to: '?tab=mine', label: '自分の報告書', icon: <FileTextIcon size={16} />, active: tab === 'mine' },
-            ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, icon: <CheckIcon size={16} />, active: tab === 'review' }] : []),
+            ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, icon: <CheckIcon size={16} />, count: reviewCount, active: tab === 'review' }] : []),
             { to: '?tab=status', label: '提出状況', icon: <ListIcon size={16} />, active: tab === 'status' },
           ]}
         />
