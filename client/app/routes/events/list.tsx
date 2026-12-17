@@ -84,7 +84,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           />
         )}
         <div role="search" className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>
-          <select aria-label="種別" value={filter.category} onChange={(e) => setFilter('category', e.target.value)} className={filterStyle}>
+          <select aria-label="種類" value={filter.category} onChange={(e) => setFilter('category', e.target.value)} className={filterStyle}>
             <option value="">すべての種類</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
