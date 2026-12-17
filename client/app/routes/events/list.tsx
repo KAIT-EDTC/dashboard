@@ -1,4 +1,4 @@
-import { todayInJst } from '@edtc/shared'
+import { MY_RSVP_FILTER_LABELS, MY_RSVP_FILTERS, todayInJst } from '@edtc/shared'
 import { useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
 import { ButtonLink } from '~/components/ui/Button'
@@ -29,19 +29,33 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const url = new URL(request.url)
   const view = viewOf(url)
   const category = url.searchParams.get('category') || undefined
+  const mineParam = url.searchParams.get('mine')
+  const mine = MY_RSVP_FILTERS.find((value) => value === mineParam)
   const { from, to } = view.kind === 'calendar' ? calendarRange(view.month) : { from: undefined, to: undefined }
-  const query = view.kind === 'calendar' ? { from, to, category } : { scope: view.scope, category }
+  const query = view.kind === 'calendar' ? { from, to, category, mine } : { scope: view.scope, category, mine }
   const [{ events }, { categories }] = await Promise.all([unwrap(api.events.$get({ query })), unwrap(api.events.categories.$get())])
-  return { view, category: category ?? '', events, categories }
+  return { view, filter: { category: category ?? '', mine: mine ?? '' }, events, categories }
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function EventsPage({ loaderData }: Route.ComponentProps) {
-  const { view, category, events, categories } = loaderData
-  const [params, setParams] = useSearchParams()
-  // 表示を切り替えても種別の絞り込みは残す
-  const href = (query: Record<string, string>) => `?${new URLSearchParams({ ...query, ...(category && { category }) })}`
+  const { view, filter, events, categories } = loaderData
+  const [, setParams] = useSearchParams()
+  // 表示を切り替えても絞り込みは残す
+  const filterQuery = Object.fromEntries(Object.entries(filter).filter(([, value]) => value))
+  const href = (query: Record<string, string>) => `?${new URLSearchParams({ ...query, ...filterQuery })}`
+  const setFilter = (key: keyof typeof filter, value: string) => {
+    setParams(
+      (prev) => {
+        if (value) prev.set(key, value)
+        else prev.delete(key)
+        return prev
+      },
+      { replace: true, preventScrollReset: true },
+    )
+  }
+  const filterStyle = css(inputStyleRaw, { w: 'auto' })
   return (
     <>
       <PageHeader
@@ -69,30 +83,30 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
             ]}
           />
         )}
-        <select
-          aria-label="種別"
-          value={category}
-          onChange={(e) => {
-            const next = new URLSearchParams(params)
-            if (e.target.value) next.set('category', e.target.value)
-            else next.delete('category')
-            setParams(next, { replace: true, preventScrollReset: true })
-          }}
-          className={css(inputStyleRaw, { w: 'auto' })}
-        >
-          <option value="">すべての種別</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+        <div role="search" className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>
+          <select aria-label="種別" value={filter.category} onChange={(e) => setFilter('category', e.target.value)} className={filterStyle}>
+            <option value="">すべての種別</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <select aria-label="自分の出欠" value={filter.mine} onChange={(e) => setFilter('mine', e.target.value)} className={filterStyle}>
+            <option value="">すべての出欠</option>
+            {MY_RSVP_FILTERS.map((value) => (
+              <option key={value} value={value}>
+                {MY_RSVP_FILTER_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {view.kind === 'calendar' ? (
         <EventCalendar month={view.month} events={events} monthHref={(month) => href({ view: 'calendar', month })} />
       ) : events.length === 0 ? (
-        <EmptyState icon={<CalendarIcon size={32} />} title={category ? '該当するイベントはありません' : view.scope === 'upcoming' ? '予定されているイベントはありません' : '終了したイベントはありません'} />
+        <EmptyState icon={<CalendarIcon size={32} />} title={Object.keys(filterQuery).length > 0 ? '該当するイベントはありません' : view.scope === 'upcoming' ? '予定されているイベントはありません' : '終了したイベントはありません'} />
       ) : (
         <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', xl: '1fr 1fr' }, gap: 'md' })}>
           {events.map((event) => (

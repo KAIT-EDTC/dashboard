@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   DIVISIONS,
   eventInputSchema,
+  MY_RSVP_FILTERS,
   nowInJst,
   type CategoryTone,
   type Division,
@@ -49,6 +50,7 @@ const listQuerySchema = z.object({
   to: z.iso.date().optional(),
   /** event_categories の id で絞り込む */
   category: z.string().optional(),
+  mine: z.enum(MY_RSVP_FILTERS).optional(),
 })
 
 // --- 対象者 -----------------------------------------------------------------
@@ -134,7 +136,7 @@ export const eventsRoute = new Hono<AppEnv>()
   .route('/categories', eventCategoriesRoute)
 
   .get('/', validate('query', listQuerySchema), async (c) => {
-    const { scope, from, to, category } = c.req.valid('query')
+    const { scope, from, to, category, mine } = c.req.valid('query')
     const { userId } = c.get('session')
     const now = nowInJst()
 
@@ -144,6 +146,11 @@ export const eventsRoute = new Hono<AppEnv>()
     if (from) where.push(gte(events.startsAt, from))
     if (to) where.push(lte(events.startsAt, `${to}T23:59`))
     if (category) where.push(eq(events.category, category))
+    const myRsvp = (status?: RsvpStatus) =>
+      sql`exists (select 1 from ${eventParticipants} where ${eventParticipants.eventId} = ${events.id} and ${eventParticipants.userId} = ${userId}${status ? sql` and ${eventParticipants.status} = ${status}` : sql``})`
+    if (mine === 'target') where.push(isTargetOf(userId))
+    if (mine === 'unanswered') where.push(sql`${isTargetOf(userId)} and not ${myRsvp()}`)
+    if (mine === 'going') where.push(myRsvp('going'))
 
     const p = eventParticipants
     const rows = await createDb(c.env)
