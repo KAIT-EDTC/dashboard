@@ -13,6 +13,7 @@ export function BrandIcon({ size }: { size: number }) {
       height={size}
       className={css({
         display: 'block',
+        flexShrink: 0,
         objectFit: 'contain',
         borderRadius: isSmile ? 'md' : undefined,
       })}
