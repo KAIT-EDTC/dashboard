@@ -1,16 +1,10 @@
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, gte, inArray, lte, or, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
-  ATTACHMENT_MAX_COUNT,
-  attachmentUploadSchema,
   DIVISIONS,
   eventInputSchema,
-  itemInputSchema,
-  itemUpdateSchema,
   nowInJst,
-  participantUpdateSchema,
-  rsvpSchema,
   type CategoryTone,
   type Division,
   type RsvpStatus,
@@ -31,16 +25,19 @@ import {
 } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { runInBackground } from '../../lib/background'
-import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
-import { assertStorageAvailable } from '../../lib/storage'
+import { badRequest, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
 import { reportSectionOf, summaryPhotoKeysOf } from '../reports/for-events'
-import { eventSummaryWriterRoute, releaseSummaryWriter } from '../reports/summary-writer'
+import { eventSummaryWriterRoute } from '../reports/summary-writer'
 import { eventCategoriesRoute } from './categories'
 import { eventLightReportsRoute, lightReportBlocker, lightReportsOf } from './light-reports'
 import { notifyEventCreated } from './notifications'
-import { eventShiftsRoute, leaveAllShifts, myUpcomingShifts, syncShifts } from './shifts'
+import { eventAttachmentsRoute } from './attachments'
+import { eventItemsRoute } from './items'
+import { eventParticipantsRoute, eventRsvpRoute } from './participants'
+import { findEvent } from './queries'
+import { eventShiftsRoute, myUpcomingShifts, syncShifts } from './shifts'
 
 /** 終了日時が無いイベントは開始日の終わりまでを開催中とみなす */
 const effectiveEnd = sql`coalesce(${events.endsAt}, substr(${events.startsAt}, 1, 10) || 'T23:59')`
@@ -51,12 +48,6 @@ const listQuerySchema = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
 })
-
-async function findEvent(db: Db, id: string) {
-  const event = await db.select().from(events).where(eq(events.id, id)).get()
-  if (!event) throw notFound('イベントが見つかりません')
-  return event
-}
 
 // --- 対象者 -----------------------------------------------------------------
 
@@ -338,154 +329,12 @@ export const eventsRoute = new Hono<AppEnv>()
     return c.json({ ok: true })
   })
 
-  // --- 添付ファイル -----------------------------------------------------------
-  // 追加はメンバーなら誰でもできる。削除は追加した本人か、イベントの作成者・管理者
+  // --- 添付ファイル・出欠・持ち物・シフト ---------------------------------------
 
-  .post('/:id/attachments', validate('form', attachmentUploadSchema), async (c) => {
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-    const session = c.get('session')
-    // zod の File 型は Workers の型と合わないため、実行時の実体（Workers の File）として扱う
-    const file = c.req.valid('form').file as unknown as File
-
-    const existing = await db.select({ n: count() }).from(eventAttachments).where(eq(eventAttachments.eventId, event.id)).get()
-    if ((existing?.n ?? 0) >= ATTACHMENT_MAX_COUNT) throw badRequest(`添付ファイルは1イベントにつき${ATTACHMENT_MAX_COUNT}個までです`)
-
-    await assertStorageAvailable(db, file.size)
-
-    const id = crypto.randomUUID()
-    const r2Key = `events/${event.id}/${id}`
-    const contentType = file.type || 'application/octet-stream'
-    await c.env.FILES.put(r2Key, await file.arrayBuffer(), { httpMetadata: { contentType } })
-    try {
-      await db.insert(eventAttachments).values({
-        id,
-        eventId: event.id,
-        name: file.name.trim().slice(0, 200) || 'ファイル',
-        size: file.size,
-        contentType,
-        r2Key,
-        uploadedBy: session.userId,
-      })
-    } catch (error) {
-      await c.env.FILES.delete(r2Key)
-      throw error
-    }
-    return c.json({ id }, 201)
-  })
-
-  .get('/:id/attachments/:attachmentId', async (c) => {
-    const db = createDb(c.env)
-    const attachment = await db
-      .select()
-      .from(eventAttachments)
-      .where(and(eq(eventAttachments.id, c.req.param('attachmentId')), eq(eventAttachments.eventId, c.req.param('id'))))
-      .get()
-    const object = attachment && (await c.env.FILES.get(attachment.r2Key))
-    if (!attachment || !object) throw notFound('ファイルが見つかりません')
-
-    // アプリと同じオリジンで配信するため、HTMLなどがその場で開かれないよう常にダウンロードとして返す
-    return new Response(object.body as unknown as ReadableStream, {
-      headers: {
-        'Content-Type': attachment.contentType,
-        'Content-Length': String(attachment.size),
-        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(attachment.name)}`,
-        'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; sandbox",
-        'Cache-Control': 'private, max-age=0, must-revalidate',
-      },
-    })
-  })
-
-  .delete('/:id/attachments/:attachmentId', async (c) => {
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-    const session = c.get('session')
-    const attachment = await db
-      .select()
-      .from(eventAttachments)
-      .where(and(eq(eventAttachments.id, c.req.param('attachmentId')), eq(eventAttachments.eventId, event.id)))
-      .get()
-    if (!attachment) throw notFound('ファイルが見つかりません')
-    if (attachment.uploadedBy !== session.userId) assertCanManage(session, event.createdBy)
-    await db.delete(eventAttachments).where(eq(eventAttachments.id, attachment.id))
-    await c.env.FILES.delete(attachment.r2Key)
-    return c.json({ ok: true })
-  })
-
-  // --- 出欠 -----------------------------------------------------------------
-
-  .put('/:id/rsvp', validate('json', rsvpSchema), async (c) => {
-    const { status, comment } = c.req.valid('json')
-    const session = c.get('session')
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-
-    const nowJst = nowInJst()
-    if (event.rsvpDeadline && nowJst > event.rsvpDeadline && !canManage(session, event.createdBy)) {
-      // 回答し忘れたまま始まったイベントは、後から報告書を書けるように期限後でも回答できる
-      const answered = await db
-        .select({ userId: eventParticipants.userId })
-        .from(eventParticipants)
-        .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, session.userId)))
-        .get()
-      const lateAnswer = !answered && event.startsAt <= nowJst
-      if (!lateAnswer) throw badRequest('出欠の回答期限を過ぎています。主催者に回答期限を延長するように依頼してください。')
-    }
-    if (status === 'going' && event.capacity) {
-      const others = await db
-        .select({ n: count() })
-        .from(eventParticipants)
-        .where(
-          and(
-            eq(eventParticipants.eventId, event.id),
-            eq(eventParticipants.status, 'going'),
-            ne(eventParticipants.userId, session.userId),
-          ),
-        )
-        .get()
-      if ((others?.n ?? 0) >= event.capacity) throw conflict('定員に達しています')
-    }
-
-    const now = new Date().toISOString()
-    await db
-      .insert(eventParticipants)
-      .values({ eventId: event.id, userId: session.userId, status, comment })
-      .onConflictDoUpdate({
-        target: [eventParticipants.eventId, eventParticipants.userId],
-        set: { status, comment, updatedAt: now },
-      })
-
-    // 不参加にしたら担当していた持ち物・シフトとまとめ報告書の担当を手放す
-    if (status === 'declined') {
-      await db.batch([
-        db
-          .update(eventItems)
-          .set({ assigneeId: null, prepared: false })
-          .where(and(eq(eventItems.eventId, event.id), eq(eventItems.assigneeId, session.userId))),
-        leaveAllShifts(db, event.id, session.userId),
-        releaseSummaryWriter(db, event.id, session.userId),
-      ])
-    }
-    return c.json({ ok: true })
-  })
-
-  // 出席・支払いの記録（主催者・管理者）
-  .patch('/:id/participants/:userId', validate('json', participantUpdateSchema), async (c) => {
-    const input = c.req.valid('json')
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-    assertCanManage(c.get('session'), event.createdBy)
-
-    const target = and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, c.req.param('userId')))
-    const participant = await db.select({ userId: eventParticipants.userId }).from(eventParticipants).where(target).get()
-    if (!participant) throw notFound('参加者が見つかりません')
-
-    await db.update(eventParticipants).set(input).where(target)
-    return c.json({ ok: true })
-  })
-
-  // --- シフト ---------------------------------------------------------------
+  .route('/:id/attachments', eventAttachmentsRoute)
+  .route('/:id/rsvp', eventRsvpRoute)
+  .route('/:id/participants', eventParticipantsRoute)
+  .route('/:id/items', eventItemsRoute)
 
   .route('/:id/shifts', eventShiftsRoute)
 
@@ -497,75 +346,3 @@ export const eventsRoute = new Hono<AppEnv>()
 
   .route('/:id/light-report', eventLightReportsRoute)
 
-  // --- 持ち物 ---------------------------------------------------------------
-
-  .post('/:id/items', validate('json', itemInputSchema), async (c) => {
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-    assertCanManage(c.get('session'), event.createdBy)
-    const input = c.req.valid('json')
-    if (input.kind === 'personal') input.assigneeId = null
-    else if (input.assigneeId) {
-      const assignee = await db.select({ id: users.id }).from(users).where(eq(users.id, input.assigneeId)).get()
-      if (!assignee) throw badRequest('担当者が見つかりません')
-    }
-    const id = crypto.randomUUID()
-    await db.insert(eventItems).values({ ...input, id, eventId: event.id })
-    return c.json({ id }, 201)
-  })
-
-  /**
-   * 主催者・管理者は全項目を編集できる。
-   * それ以外のメンバーは共有の持ち物を「自分が担当する／やめる」と、自分の担当分の準備完了だけ変更できる
-   */
-  .patch('/:id/items/:itemId', validate('json', itemUpdateSchema), async (c) => {
-    const input = c.req.valid('json')
-    const session = c.get('session')
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-    const item = await db
-      .select()
-      .from(eventItems)
-      .where(and(eq(eventItems.id, c.req.param('itemId')), eq(eventItems.eventId, event.id)))
-      .get()
-    if (!item) throw notFound('持ち物が見つかりません')
-
-    const assigneeChanged = input.assigneeId !== undefined && input.assigneeId !== item.assigneeId
-    if (!canManage(session, event.createdBy)) {
-      const onlyAssignment = Object.keys(input).every((key) => key === 'assigneeId' || key === 'prepared')
-      const nextAssignee = input.assigneeId === undefined ? item.assigneeId : input.assigneeId
-      const validAssignment =
-        !assigneeChanged ||
-        (input.assigneeId === session.userId && item.assigneeId === null) ||
-        (input.assigneeId === null && item.assigneeId === session.userId)
-      const validPrepared = input.prepared === undefined || nextAssignee === session.userId
-      if (!onlyAssignment || !validAssignment || !validPrepared) {
-        throw item.assigneeId && item.assigneeId !== session.userId ? conflict('すでに他の人が担当しています') : forbidden()
-      }
-    } else if (input.assigneeId) {
-      const assignee = await db.select({ id: users.id }).from(users).where(eq(users.id, input.assigneeId)).get()
-      if (!assignee) throw badRequest('担当者が見つかりません')
-    }
-
-    // 全員が持ってくるものには担当者も準備済みもない（非主催者は kind を変えられない）
-    const toPersonal = canManage(session, event.createdBy) && (input.kind ?? item.kind) === 'personal'
-    await db
-      .update(eventItems)
-      .set({
-        ...input,
-        ...(assigneeChanged && input.prepared === undefined && { prepared: false }),
-        ...(toPersonal && { assigneeId: null, prepared: false }),
-      })
-      .where(eq(eventItems.id, item.id))
-    return c.json({ ok: true })
-  })
-
-  .delete('/:id/items/:itemId', async (c) => {
-    const db = createDb(c.env)
-    const event = await findEvent(db, c.req.param('id'))
-    assertCanManage(c.get('session'), event.createdBy)
-    await db
-      .delete(eventItems)
-      .where(and(eq(eventItems.id, c.req.param('itemId')), eq(eventItems.eventId, event.id)))
-    return c.json({ ok: true })
-  })

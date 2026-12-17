@@ -38,7 +38,7 @@ export async function reportSectionOf<User>(
       assignedId: event.summaryWriterId,
       report:
         summary && (summary.status !== 'draft' || summary.authorId === userId)
-          ? { id: summary.id, status: summary.status, approvalSteps: summary.approvalSteps, currentStep: summary.currentStep }
+          ? { id: summary.id, status: summary.status }
           : null,
       /** 書き始めたか（提出前に担当を替えられるかの目安） */
       started: !!summary,

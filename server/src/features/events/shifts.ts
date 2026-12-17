@@ -14,6 +14,7 @@ import { eventParticipants, events, eventShiftMembers, eventShifts } from '../..
 import type { AppEnv } from '../../env'
 import { badRequest, conflict, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
+import { findEvent } from './queries'
 
 type ShiftSettings = Pick<typeof events.$inferSelect, 'startsAt' | 'endsAt' | 'hasShifts' | 'shiftStartHour' | 'shiftEndHour' | 'shiftSplitHour'>
 
@@ -63,12 +64,6 @@ export async function syncShifts(db: Db, eventId: string, next: ShiftSettings, p
     ...(slots.length > 0 ? [db.insert(eventShifts).values(slots)] : []),
     ...(moved.size > 0 ? [db.insert(eventShiftMembers).values([...moved.values()])] : []),
   ]
-}
-
-async function findEvent(db: Db, id: string) {
-  const event = await db.select().from(events).where(eq(events.id, id)).get()
-  if (!event) throw notFound('イベントが見つかりません')
-  return event
 }
 
 async function findShift(db: Db, eventId: string, shiftId: string) {

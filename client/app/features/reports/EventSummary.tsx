@@ -11,7 +11,6 @@ import type { EventDetail, EventDetailResponse } from '~/features/events/types'
 import type { FormErrors } from '~/lib/form'
 import { fullName } from '~/lib/format'
 import { ExportButton } from './ExportButton'
-import { ReportStatusBadge } from './ReportStatusBadge'
 
 type Summary = EventDetailResponse['summary']
 
@@ -62,7 +61,6 @@ export function EventSummary({ event, summary, canManage, started }: { event: Ev
           ) : (
             <span className={css({ color: 'fg.subtle' })}>担当者未定</span>
           )}
-          <ReportStatusBadge status={report?.status ?? null} step={report?.approvalSteps[report.currentStep]} emptyLabel="未提出" />
           {started && (
             <Badge tone={summary.submitted === summary.total && summary.total > 0 ? 'success' : 'neutral'}>
               活動報告書 {summary.submitted} / {summary.total}
