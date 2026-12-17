@@ -32,13 +32,23 @@ async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
 
 type Api = Awaited<ReturnType<typeof apiAs>>
 
+const input = eventInputSchema.shape
+
 /**
- * update_event で直せる項目。既定値（.default）のある対象者・シフト・報告書の項目は入れない。
- * partial にすると、渡されなかった項目にも既定値が入り、今の値を上書きしてしまうため
+ * update_event の入力。全項目を省略可にする。
+ * .default のある項目（報告書・対象者・シフト）は外しておかないと、渡されなかったときに既定値が入って今の値を上書きしてしまう
  */
 const eventEditSchema = z
-  .object(eventInputSchema.shape)
-  .pick({ title: true, category: true, description: true, location: true, startsAt: true, endsAt: true, rsvpDeadline: true, capacity: true, fee: true })
+  .object({
+    ...input,
+    reportMode: input.reportMode.removeDefault(),
+    targetDivisions: input.targetDivisions.removeDefault(),
+    targetUserIds: input.targetUserIds.removeDefault(),
+    hasShifts: input.hasShifts.removeDefault(),
+    shiftStartHour: input.shiftStartHour.removeDefault(),
+    shiftEndHour: input.shiftEndHour.removeDefault(),
+    shiftSplitHour: input.shiftSplitHour.removeDefault(),
+  })
   .partial()
 
 function createServer(api: Api) {
@@ -118,10 +128,10 @@ function createServer(api: Api) {
     {
       title: 'イベントを修正',
       description: [
-        'イベントの内容を直す。変えたい項目だけを渡せば、ほかの項目は今の値のまま残る。編集できるのはイベントを作った人と管理者だけ。修正しても Discord には通知されない。',
+        'イベントの内容を直す。変えたい項目だけを渡せば、ほかの項目は今の値のまま残る。各項目の意味は create_event と同じ。編集できるのはイベントを作った人と管理者だけ。修正しても Discord には通知されない。',
         '日時は日本時間の YYYY-MM-DDTHH:mm。endsAt・rsvpDeadline・capacity・fee を消すときは null。',
-        '対象者・シフト・報告書の設定はここでは変えられないので、ダッシュボードの画面で直すようユーザーに伝える。',
-        'シフトのあるイベントで日付を変えると、画面で変えたときと同じくシフトの枠が作り直され、なくなった枠に入っていた人は外れる。',
+        'targetDivisions・targetUserIds は渡した内容に置き換わる（1 人足すときは今の対象者に足したものを渡す）。どちらも空なら全員向け。メンバーの ID は list_members で調べる。',
+        'シフトの時間帯や日付を変えると、画面で変えたときと同じく枠が作り直される。入っていた人は同じ日の同じ枠（午前・午後）に移り、移る先のない人は外れる。hasShifts を false にすると枠と入っていた人が消える。',
       ].join('\n'),
       inputSchema: eventEditSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
