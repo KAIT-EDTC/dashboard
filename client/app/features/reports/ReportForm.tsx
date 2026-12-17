@@ -101,7 +101,7 @@ export function ReportForm({ context, initial, status, divisions, canDelete, rej
               onChange={(e) => set('role', e.currentTarget.value)}
               maxLength={REPORT_ROLE_MAX}
               list="report-role-options"
-              placeholder="講師・講師補助・展示説明員など（任意）"
+              placeholder="講師・講師補助・展示説明員など"
               error={fieldErrors.role}
             />
             <datalist id="report-role-options">

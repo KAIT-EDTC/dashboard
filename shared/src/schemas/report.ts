@@ -41,6 +41,7 @@ export type ReportDraftInput = z.input<typeof reportDraftSchema>
 /** 提出。必須項目と事後報告の最低文字数も確認する */
 export const reportSubmitSchema = reportDraftSchema.extend({
   division: z.enum(DIVISIONS, `${REPORT_FIELD_LABELS.division}を選んでください`),
+  role: reportDraftSchema.shape.role.refine((v) => v.length > 0, `${REPORT_FIELD_LABELS.role}を入力してください`),
   content: reportDraftSchema.shape.content.refine((v) => v.length > 0, `${REPORT_FIELD_LABELS.content}を入力してください`),
   reflection: reportDraftSchema.shape.reflection
     .refine((v) => v.length > 0, `${REPORT_FIELD_LABELS.reflection}を入力してください`)

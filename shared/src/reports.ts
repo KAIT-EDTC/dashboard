@@ -32,10 +32,11 @@ export const isEditableStatus = (status: ReportStatus) => EDITABLE_REPORT_STATUS
 export const REPORT_ROLE_MAX = 30
 
 /** 本人が書く項目 */
-export const REPORT_FIELDS = ['division', 'content', 'reflection', 'rating', 'notes'] as const
+export const REPORT_FIELDS = ['division', 'role', 'content', 'reflection', 'rating', 'notes'] as const
 export type ReportField = (typeof REPORT_FIELDS)[number]
 export const REPORT_FIELD_LABELS: Record<ReportField, string> = {
   division: '所属部署',
+  role: '役割',
   content: '活動内容',
   reflection: '事後報告',
   rating: '活動評価',
