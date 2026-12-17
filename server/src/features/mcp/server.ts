@@ -32,6 +32,15 @@ async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
 
 type Api = Awaited<ReturnType<typeof apiAs>>
 
+/**
+ * update_event で直せる項目。既定値（.default）のある対象者・シフト・報告書の項目は入れない。
+ * partial にすると、渡されなかった項目にも既定値が入り、今の値を上書きしてしまうため
+ */
+const eventEditSchema = z
+  .object(eventInputSchema.shape)
+  .pick({ title: true, category: true, description: true, location: true, startsAt: true, endsAt: true, rsvpDeadline: true, capacity: true, fee: true })
+  .partial()
+
 function createServer(api: Api) {
   const server = new McpServer({ name: 'edtc-dashboard', version: '1.0.0' })
 
@@ -102,6 +111,48 @@ function createServer(api: Api) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     async (json) => toolResult(await api.events.$post({ json })),
+  )
+
+  server.registerTool(
+    'update_event',
+    {
+      title: 'イベントを修正',
+      description: [
+        'イベントの内容を直す。変えたい項目だけを渡せば、ほかの項目は今の値のまま残る。編集できるのはイベントを作った人と管理者だけ。修正しても Discord には通知されない。',
+        '日時は日本時間の YYYY-MM-DDTHH:mm。endsAt・rsvpDeadline・capacity・fee を消すときは null。',
+        '対象者・シフト・報告書の設定はここでは変えられないので、ダッシュボードの画面で直すようユーザーに伝える。',
+        'シフトのあるイベントで日付を変えると、画面で変えたときと同じくシフトの枠が作り直され、なくなった枠に入っていた人は外れる。',
+      ].join('\n'),
+      inputSchema: eventEditSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...changes }) => {
+      const param = { id: eventId }
+      const current = await api.events[':id'].$get({ param })
+      if (current.status !== 200) return toolResult(current)
+      const { event } = await current.json()
+      // PUT は全項目を置き換えるので、今の値に変えたい項目だけを重ねて送る
+      const json = {
+        title: event.title,
+        category: event.category,
+        reportMode: event.reportMode,
+        description: event.description,
+        location: event.location,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        rsvpDeadline: event.rsvpDeadline,
+        capacity: event.capacity,
+        fee: event.fee,
+        targetDivisions: event.targetDivisions,
+        targetUserIds: event.targetUsers.map((user) => user.id),
+        hasShifts: event.hasShifts,
+        shiftStartHour: event.shiftStartHour,
+        shiftEndHour: event.shiftEndHour,
+        shiftSplitHour: event.shiftSplitHour,
+        ...changes,
+      }
+      return toolResult(await api.events[':id'].$put({ param, json }))
+    },
   )
 
   return server
