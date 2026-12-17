@@ -101,6 +101,7 @@ export function ReportForm({ context, initial, status, divisions, canDelete, rej
               onChange={(e) => set('role', e.currentTarget.value)}
               maxLength={REPORT_ROLE_MAX}
               placeholder="講師・講師補助・展示説明員など"
+              required
               error={fieldErrors.role}
             />
             {field('content', { rows: 5, required: true, placeholder: '計画していた活動内容（担当する作業・進行など）', max: REPORT_LIMITS.content.max })}
