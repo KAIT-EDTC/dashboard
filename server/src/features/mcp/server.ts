@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
-import { eventInputSchema, itemInputSchema, itemUpdateSchema, rsvpSchema } from '@edtc/shared'
+import { availabilitySchema, eventInputSchema, itemInputSchema, itemUpdateSchema, rsvpSchema, shiftJoinSchema } from '@edtc/shared'
 import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
@@ -268,6 +268,49 @@ function createServer(api: Api) {
       annotations: { readOnlyHint: true },
     },
     async () => toolResult(await api.events['my-items'].$get()),
+  )
+
+  server.registerTool(
+    'join_shift',
+    {
+      title: 'シフトに入る・外れる',
+      description: [
+        '自分がシフトの枠に入る（joined: true）か外れる（false）。枠は get_event の shifts で見られる（members は入っている人）。',
+        '入れるのは出欠を going か maybe で回答した人だけ。同じ時間帯の別の枠には同時に入れない。',
+      ].join('\n'),
+      inputSchema: shiftJoinSchema.extend({
+        eventId: z.string().min(1).describe('list_events の id'),
+        shiftId: z.string().min(1).describe('get_event の shifts[].id'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, shiftId, ...json }) => toolResult(await api.events[':id'].shifts[':shiftId'].me.$put({ param: { id: eventId, shiftId }, json })),
+  )
+
+  server.registerTool(
+    'set_shift_unavailable',
+    {
+      title: 'シフト中の出られない時間を設定',
+      description: [
+        '自分が入っているシフトの中で、出られない時間を 1 時間ごとに指定する。今の指定は丸ごと置き換わる（全部出られるなら空配列）。',
+        'unavailable の各要素はその 1 時間の開始で、日本時間の YYYY-MM-DDTHH:00。入っていないシフトの時間は無視される。',
+        '今の指定は get_event の participants の自分の行の unavailable で見られる。',
+      ].join('\n'),
+      inputSchema: availabilitySchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id'].shifts.availability.$put({ param: { id: eventId }, json })),
+  )
+
+  server.registerTool(
+    'list_my_shifts',
+    {
+      title: '自分のシフト',
+      description: '自分が入っている、これからのシフト。日時は日本時間の YYYY-MM-DDTHH:mm。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.events['my-shifts'].$get()),
   )
 
   return server
