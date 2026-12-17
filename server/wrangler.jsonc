@@ -61,8 +61,8 @@
       ],
       // 本番のバケットは先に作っておく（README の「本番デプロイ」）
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-files" }],
-      // 本番の KV は先に作っておく（npx wrangler kv namespace create edtc-dashboard-oauth）
-      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PRODUCTION_OAUTH_KV_ID" }],
+      // 本番の KV（Cloudflare のダッシュボードで作成済み）
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "40d236c615a744cab0ced2671a6cf479" }],
       // 毎日 3:00（日本時間）に、アップロードから2年経ったファイルを消す（src/index.ts の scheduled）
       "triggers": { "crons": ["0 18 * * *"] }
     },
@@ -86,8 +86,8 @@
       ],
       // 全PRのプレビューで1つのバケットを使う（本番のファイルには触らない）
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-preview-files" }],
-      // 全PRのプレビューで1つの KV を使う（npx wrangler kv namespace create edtc-dashboard-preview-oauth）
-      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PREVIEW_OAUTH_KV_ID" }],
+      // 全PRのプレビューで1つの KV（edtc-dashboard-preview-oauth）を使う
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "2419a7ffbb5a4bb1bea372a01ec9debd" }],
       "previews": {
         "vars": {
           "BLOG_REPO": "KAIT-EDTC/EDTCHP_v2",
@@ -97,7 +97,7 @@
         },
         "d1_databases": [{ "binding": "DB", "database_id": "PREVIEW_DB_ID" }],
         "r2_buckets": [{ "binding": "FILES", "bucket_name": "edtc-dashboard-preview-files" }],
-        "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PREVIEW_OAUTH_KV_ID" }]
+        "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "2419a7ffbb5a4bb1bea372a01ec9debd" }]
       }
     }
   }
