@@ -10,6 +10,7 @@ import { authRoute } from './features/auth/routes'
 import { blogRoute } from './features/blog/routes'
 import { githubWebhookRoute } from './features/blog/webhook'
 import { eventsRoute } from './features/events/routes'
+import { authorizeRoute } from './features/mcp/authorize'
 import { membersRoute } from './features/members/routes'
 import { reportsRoute } from './features/reports/routes'
 
@@ -28,6 +29,9 @@ app.onError((error, c) => {
 })
 
 app.notFound((c) => c.json({ error: 'Not Found' }, 404))
+
+// MCP の接続を許可する画面（画面はサーバーが返す HTML なので client の型には含めない）
+app.route('/oauth/authorize', authorizeRoute)
 
 const routes = app
   .route('/api/auth', authRoute)

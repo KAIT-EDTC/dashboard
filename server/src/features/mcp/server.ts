@@ -1,0 +1,123 @@
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
+import { eventInputSchema } from '@edtc/shared'
+import { hc } from 'hono/client'
+import { z } from 'zod'
+import app, { type AppType } from '../../app'
+import type { Bindings } from '../../env'
+import { internalSessionCookie } from '../auth/session'
+import type { McpProps } from './authorize'
+
+/**
+ * /mcp。OAuthProvider がトークンを確かめてから呼ぶ（ctx.props にトークンのユーザー ID が入っている）。
+ * ツールは今の API を Worker の中から、そのユーザーとして呼ぶだけにする。
+ * 入力の検証・権限・通知は API がそのまま行うので、ここに業務ロジックを書かない
+ */
+export const mcpHandler = {
+  async fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
+    // props は許可したときに入れたもの（authorize.ts の completeAuthorization）
+    const { userId } = ctx.props as McpProps
+    const api = await apiAs(env, ctx, userId)
+    return createMcpHandler(() => createServer(api)).fetch(request)
+  },
+}
+
+/** client の lib/api.ts と同じ型付きクライアント。ネットワークには出ず、同じ Worker の app.fetch を直接呼ぶ */
+async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
+  const cookie = await internalSessionCookie(env.JWT_SECRET, userId)
+  return hc<AppType>(env.FRONTEND_URL, {
+    headers: { Cookie: cookie },
+    fetch: (input: RequestInfo | URL, init?: RequestInit) => app.fetch(new Request(input, init), env, ctx),
+  }).api
+}
+
+type Api = Awaited<ReturnType<typeof apiAs>>
+
+function createServer(api: Api) {
+  const server = new McpServer({ name: 'edtc-dashboard', version: '1.0.0' })
+
+  server.registerTool(
+    'list_events',
+    {
+      title: 'イベントの一覧',
+      description:
+        'EDTC のイベントの一覧。' + 
+        '日時は日本時間の YYYY-MM-DDTHH:mm。' +
+        'myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）' +
+        'isTarget は自分が対象か。',
+      inputSchema: z.object({
+        scope: z.enum(['upcoming', 'past']).optional().describe('upcoming: これから（終了していない）/ past: 終了した直近 50 件'),
+        from: z.iso.date().optional().describe('開始日がこの日以降（YYYY-MM-DD）'),
+        to: z.iso.date().optional().describe('開始日がこの日以前（YYYY-MM-DD）'),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (query) => toolResult(await api.events.$get({ query })),
+  )
+
+  server.registerTool(
+    'get_event',
+    {
+      title: 'イベントの詳細',
+      description:
+        'イベント 1 件の詳細。' +
+        '参加者と出欠、未回答の対象者(pending)、持ち物、シフト、報告書(簡易/個人/まとめ)の状況を含む。' +
+        'canManage は自分が編集できるか。',
+      inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ eventId }) => toolResult(await api.events[':id'].$get({ param: { id: eventId }})),
+  )
+
+  server.registerTool(
+    'list_event_categories',
+    {
+      title: 'イベントの種類の一覧',
+      description:
+       'イベントの種類(学内・外イベント/レク/ミーティングなど)。' +
+       'イベントを登録するときは、この id を category に使う。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.events.categories.$get()),
+  )
+
+  server.registerTool(
+    'create_event',
+    {
+      title: 'イベントを登録',
+      description: [
+        'イベントを新規登録する。' +
+        '登録すると Discord に通知が送られ、作成した人は参加扱いになる。登録の前に内容をユーザーに見せて確認を取ること。',
+        '入力は画面のイベント作成フォームと同じ:',
+        '- category: list_event_categories の id',
+        '- startsAt / endsAt / rsvpDeadline: 日本時間の YYYY-MM-DDTHH:mm。endsAt・rsvpDeadline（出欠の回答期限）は無ければ null',
+        '- description・location: 無ければ空文字',
+        '- capacity（定員）・fee（参加費、円）: 無ければ null',
+        '- reportMode: full（活動報告書とまとめ報告書）/ light（簡易報告書）/ none（書かない）',
+        '- targetDivisions・targetUserIds: 対象の部署・メンバー ID。どちらも空なら全員向け',
+        '- hasShifts と shift*Hour: 文化祭の店番などのシフト。普段は false のまま',
+        '登録できたら id が返る。get_event で中身を確かめられる。',
+      ].join('\n'),
+      inputSchema: eventInputSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    },
+    async (json) => toolResult(await api.events.$post({ json })),
+  )
+
+  return server
+}
+
+/** API のレスポンスをツールの結果にする。失敗したら API のエラーメッセージ（日本語）をそのまま AI に見せる */
+async function toolResult(res: { ok: boolean; status: number; json(): Promise<unknown> }) {
+  const body: unknown = await res.json()
+  if (!res.ok) {
+    // 入力の誤りは項目ごと(fieldErrors)見せて、AI がわかりやすいようにする。
+    const { error, fieldErrors } = (body as { error?: string; fieldErrors?: Record<string, string> })
+    const text = [
+      error ?? `API がエラーを返しました (${res.status})`,
+      ...Object.entries(fieldErrors ?? {}).map(([field, message]) => `- ${field}: ${message}`)
+    ].join('\n')
+    return { isError: true, content: [{ type: 'text' as const, text: text }] }
+  }
+  return { content: [{ type: 'text' as const, text: JSON.stringify(body) }] }
+}
