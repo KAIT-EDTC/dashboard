@@ -14,7 +14,7 @@
     "@react-router/node": "^8.5.4",
     "dompurify": "^3.5.1",
     "fflate": "^0.8.4",
-    "hono": "^4.13.23",
+    "hono": "^5.0.2",
     "isbot": "^5.2.5",
     "marked": "^18.4.1",
     "react": "^19.3.1",
