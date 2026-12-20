@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
-import { availabilitySchema, eventInputSchema, itemInputSchema, itemUpdateSchema, rsvpSchema, shiftJoinSchema } from '@edtc/shared'
+import { availabilitySchema, eventInputSchema, itemInputSchema, itemUpdateSchema, rsvpSchema, shiftJoinSchema, summaryWriterSchema } from '@edtc/shared'
 import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
@@ -311,6 +311,22 @@ function createServer(api: Api) {
       annotations: { readOnlyHint: true },
     },
     async () => toolResult(await api.events['my-shifts'].$get()),
+  )
+
+  server.registerTool(
+    'set_summary_writer',
+    {
+      title: 'まとめ報告書の担当者を指名',
+      description: [
+        'イベントのまとめ報告書を書く人を指名する（userId に null で未定に戻す）。指名できるのはイベントを作った人と管理者だけ。',
+        '選べるのは出欠が参加（going）か、出席の記録がある参加者だけ（get_event の participants の userId）。',
+        '書きかけのまとめ報告書は新しい担当者に引き継がれる（所属部署と承認者は選び直しになる）。提出済みなら変更できない。',
+        '今の担当者は get_event の summary.writer（指名は summary.assignedId）で見られる。',
+      ].join('\n'),
+      inputSchema: summaryWriterSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id']['summary-writer'].$put({ param: { id: eventId }, json })),
   )
 
   server.registerTool(
