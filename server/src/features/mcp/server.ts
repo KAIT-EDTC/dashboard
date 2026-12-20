@@ -313,6 +313,32 @@ function createServer(api: Api) {
     async () => toolResult(await api.events['my-shifts'].$get()),
   )
 
+  server.registerTool(
+    'get_report',
+    {
+      title: '報告書を読む',
+      description: [
+        '活動報告書・まとめ報告書の中身（kind が activity か summary）と、承認の流れ・確認者のコメント。',
+        'id は get_event の reports[].id（承認済みの活動報告書）・summary.report.id（まとめ報告書）・myReport、または list_my_reports の id。',
+        '承認済みはメンバー全員、それ以外は書いた本人と承認する役職者だけが読める。写真は読めない。',
+      ].join('\n'),
+      inputSchema: z.object({ reportId: z.string().min(1).describe('報告書の id') }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ reportId }) => toolResult(await api.reports[':id'].$get({ param: { id: reportId } })),
+  )
+
+  server.registerTool(
+    'list_my_reports',
+    {
+      title: '自分の報告書の一覧',
+      description: '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。中身は get_report で読む。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.reports.mine.$get()),
+  )
+
   return server
 }
 
