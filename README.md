@@ -43,10 +43,6 @@ EDTCメンバー専用サイト。イベント管理、報告書(個人/まと�
 デプロイは、main に push すると自動で実行されます。
 1 つの Worker が静的ファイル（client）と `/api/*` を同じオリジンから配信します。
 
-### MCP（Claude などからの操作）
-
-`https://dashboard.kaitedtc.com/mcp` を MCP クライアント（Claude のカスタムコネクタなど）に追加すると、ダッシュボードの許可画面が開きます。許可すると、そのメンバーとしてイベントの確認などができます（権限は画面から使うときと同じ）。
-
 ### PRプレビュー
 
 - Discordログイン・ブログ提出・通知はプレビューでは動きません。
@@ -76,6 +72,35 @@ claude plugin marketplace add DietrichGebert/ponytail
 # ponytail をインストールする。
 claude plugin install ponytail@ponytail --scope project
 ```
+
+### MCP
+
+Claude などの AI エージェントからの操作を可能にします。  
+イベントの CRUD・報告書の CRUD などが出来ます(将来的に実装されるもの含む)。  
+AI エージェントからの操作でも使用するメンバーの権限に依存します(メンバー/管理者/役職)。  
+ツールの登録は `server/src/features/mcp/server.ts` で行えます(ツールの権限は対応する API で見るので設定不要)。
+
+<details><summary>MCPクライアントの登録方法</summary>
+
+  本番環境の場合は以下の URL を登録したいクライアントに設定します。  
+
+  ```
+  https://dashboard.kaitedtc.com/mcp
+  ```
+
+  クライアントが Claude(Desktop/Mobile) の場合、プラグイン > 追加 > カスタムコネクトを追加 から登録できます(続くモーダル画面では既定のオプションで OK)。  
+  URL を登録したあとは、許可画面に飛ばされるので許可すればクライアントの登録完了です。
+  (リフレッシュトークンの期限は 30 日です。)
+
+  プレビュー環境の場合は対応するプレビュー URL をクライアントに設定します。  
+  プレビュー環境では、ダミーユーザーとして先にログインする必要があります(Discord のシークレットがないため)。  
+  その後は本番と同じです。
+
+  ```
+  https://pr-<PR番号>-edtc-dashboard-preview.kait-edtc.workers.dev/mcp
+  ```
+
+</details>
 
 ### 環境変数の設定
 
@@ -219,6 +244,7 @@ db/schema.ts           # テーブル定義
 middleware/auth.ts     # ミドルウェア
 lib/                   # discord、github など外部サービス
 features/              # 画面に対応する機能
+features/mcp           # MCP　サーバー (ツールの登録など)
 ```
 
 ### client/app
