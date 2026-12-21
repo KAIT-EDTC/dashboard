@@ -39,6 +39,15 @@ export const RSVP_STATUS_LABELS: Record<RsvpStatus, string> = {
   declined: '不参加',
 }
 
+/** イベント一覧の「自分の出欠」での絞り込み。未回答は自分が対象で出欠をまだ出していないもの */
+export const MY_RSVP_FILTERS = ['target', 'unanswered', 'going'] as const
+export type MyRsvpFilter = (typeof MY_RSVP_FILTERS)[number]
+export const MY_RSVP_FILTER_LABELS: Record<MyRsvpFilter, string> = {
+  target: '自分が対象',
+  unanswered: '未回答',
+  going: '参加する',
+}
+
 /** personal: 参加者全員がそれぞれ持ってくるもの / shared: 誰か1人が持ってくるもの（担当者を決める。未定なら募集） */
 export const ITEM_KINDS = ['personal', 'shared'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
