@@ -119,5 +119,17 @@ async function toolResult(res: { ok: boolean; status: number; json(): Promise<un
     ].join('\n')
     return { isError: true, content: [{ type: 'text' as const, text: text }] }
   }
-  return { content: [{ type: 'text' as const, text: JSON.stringify(body) }] }
+  return { content: [{ type: 'text' as const, text: JSON.stringify(body, onlyMemberBasics) }] }
+}
+
+/** MCP で AI に渡してよいメンバーの項目。Discord のユーザー ID・姓名・部署だけにする */
+const MEMBER_KEYS = ['id', 'lastName', 'firstName', 'divisions']
+
+/**
+ * JSON.stringify の replacer。メンバーの情報（姓名を持つオブジェクト）は MEMBER_KEYS だけ残す。
+ * レスポンスは AI のプロバイダーに送られるので、他のメンバーのニックネーム・Discord の名前・学籍番号・プロフィールなどは出さない
+ */
+function onlyMemberBasics(_key: string, value: unknown) {
+  if (typeof value !== 'object' || value === null || !('lastName' in value) || !('firstName' in value)) return value
+  return Object.fromEntries(Object.entries(value).filter(([key]) => MEMBER_KEYS.includes(key)))
 }
