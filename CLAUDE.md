@@ -37,7 +37,7 @@ npm workspaces のモノレポ。
 
 - `shared/` — client と server で共有する定数・ラベル・zod スキーマ・業務ロジック（承認の流れ `approvalStepsFor` / `canApproveStep`、学籍番号の解析、ブログ Markdown の生成など）。ビルドせず `src/index.ts` を直接 import する。入力の検証は client と server の両方で同じ shared のスキーマを使う。
 - `server/` — Cloudflare Workers + Hono + Drizzle（D1）+ R2（`FILES`: イベント添付・まとめ報告書の写真）。
-- `client/` — React Router v7 の SPA モード（`ssr: false`）+ Panda CSS。`styled-system/` は生成物。
+- `client/` — React Router v8 の SPA モード（`ssr: false`）+ Panda CSS。`styled-system/` は生成物。
 
 ### server
 
