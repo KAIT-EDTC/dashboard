@@ -105,7 +105,7 @@ function createServer(api: Api) {
     'list_members',
     {
       title: 'メンバーの一覧',
-      description: 'EDTC のメンバー名簿（画面の交流ページと同じ内容）。イベントの対象者（targetUserIds）を指定するときは、この id を使う。divisions は所属部署。',
+      description: 'EDTC のメンバーの一覧（id・姓名・所属部署 divisions だけ）。イベントの対象者（targetUserIds）や担当者を指定するときは、この id を使う。',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
