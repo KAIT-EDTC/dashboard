@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
-import { eventInputSchema } from '@edtc/shared'
+import { availabilitySchema, eventInputSchema, itemInputSchema, itemUpdateSchema, rsvpSchema, shiftJoinSchema, summaryWriterSchema } from '@edtc/shared'
 import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
@@ -25,12 +25,32 @@ export const mcpHandler = {
 async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
   const cookie = await internalSessionCookie(env.JWT_SECRET, userId)
   return hc<AppType>(env.FRONTEND_URL, {
-    headers: { Cookie: cookie },
+    // csrf ミドルウェアは本文のない DELETE も Origin を確かめるので、画面からの呼び出しと同じ Origin を付ける
+    headers: { Cookie: cookie, Origin: new URL(env.FRONTEND_URL).origin },
     fetch: (input: RequestInfo | URL, init?: RequestInit) => app.fetch(new Request(input, init), env, ctx),
   }).api
 }
 
 type Api = Awaited<ReturnType<typeof apiAs>>
+
+const input = eventInputSchema.shape
+
+/**
+ * update_event の入力。全項目を省略可にする。
+ * .default のある項目（報告書・対象者・シフト）は外しておかないと、渡されなかったときに既定値が入って今の値を上書きしてしまう
+ */
+const eventEditSchema = z
+  .object({
+    ...input,
+    reportMode: input.reportMode.removeDefault(),
+    targetDivisions: input.targetDivisions.removeDefault(),
+    targetUserIds: input.targetUserIds.removeDefault(),
+    hasShifts: input.hasShifts.removeDefault(),
+    shiftStartHour: input.shiftStartHour.removeDefault(),
+    shiftEndHour: input.shiftEndHour.removeDefault(),
+    shiftSplitHour: input.shiftSplitHour.removeDefault(),
+  })
+  .partial()
 
 function createServer(api: Api) {
   const server = new McpServer({ name: 'edtc-dashboard', version: '1.0.0' })
@@ -82,6 +102,17 @@ function createServer(api: Api) {
   )
 
   server.registerTool(
+    'list_members',
+    {
+      title: 'メンバーの一覧',
+      description: 'EDTC のメンバーの一覧（id・姓名・所属部署 divisions だけ）。イベントの対象者（targetUserIds）や担当者を指定するときは、この id を使う。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.members.$get()),
+  )
+
+  server.registerTool(
     'create_event',
     {
       title: 'イベントを登録',
@@ -102,6 +133,241 @@ function createServer(api: Api) {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
     async (json) => toolResult(await api.events.$post({ json })),
+  )
+
+  server.registerTool(
+    'update_event',
+    {
+      title: 'イベントを修正',
+      description: [
+        'イベントの内容を直す。変えたい項目だけを渡せば、ほかの項目は今の値のまま残る。各項目の意味は create_event と同じ。編集できるのはイベントを作った人と管理者だけ。修正しても Discord には通知されない。',
+        '日時は日本時間の YYYY-MM-DDTHH:mm。endsAt・rsvpDeadline・capacity・fee を消すときは null。',
+        'targetDivisions・targetUserIds は渡した内容に置き換わる（1 人足すときは今の対象者に足したものを渡す）。どちらも空なら全員向け。メンバーの ID は list_members で調べる。',
+        'シフトの時間帯や日付を変えると、画面で変えたときと同じく枠が作り直される。入っていた人は同じ日の同じ枠（午前・午後）に移り、移る先のない人は外れる。hasShifts を false にすると枠と入っていた人が消える。',
+      ].join('\n'),
+      inputSchema: eventEditSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...changes }) => {
+      const param = { id: eventId }
+      const current = await api.events[':id'].$get({ param })
+      if (current.status !== 200) return toolResult(current)
+      const { event } = await current.json()
+      // PUT は全項目を置き換えるので、今の値に変えたい項目だけを重ねて送る
+      const json = {
+        title: event.title,
+        category: event.category,
+        reportMode: event.reportMode,
+        description: event.description,
+        location: event.location,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        rsvpDeadline: event.rsvpDeadline,
+        capacity: event.capacity,
+        fee: event.fee,
+        targetDivisions: event.targetDivisions,
+        targetUserIds: event.targetUsers.map((user) => user.id),
+        hasShifts: event.hasShifts,
+        shiftStartHour: event.shiftStartHour,
+        shiftEndHour: event.shiftEndHour,
+        shiftSplitHour: event.shiftSplitHour,
+        ...changes,
+      }
+      return toolResult(await api.events[':id'].$put({ param, json }))
+    },
+  )
+
+  server.registerTool(
+    'set_rsvp',
+    {
+      title: '出欠を回答',
+      description: [
+        '自分の出欠を回答する（回答し直しも同じ）。status は going: 参加 / maybe: 未定 / declined: 不参加。',
+        '回答期限（rsvpDeadline）を過ぎると、主催者・管理者以外は回答できない。定員に達していると参加にはできない。',
+        'declined にすると、そのイベントで担当していた持ち物・シフト・まとめ報告書の担当から外れる。',
+      ].join('\n'),
+      inputSchema: rsvpSchema.extend({
+        eventId: z.string().min(1).describe('list_events の id'),
+        comment: rsvpSchema.shape.comment.default('').describe('主催者へのひとこと（200 文字まで）'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id'].rsvp.$put({ param: { id: eventId }, json })),
+  )
+
+  server.registerTool(
+    'delete_event',
+    {
+      title: 'イベントを削除',
+      description: [
+        'イベントを削除する。消せるのはイベントを作った人と管理者だけ。',
+        '出欠・持ち物・シフト・添付ファイル・活動報告書・まとめ報告書・簡易報告書もまとめて消え、元に戻せない。',
+        '呼ぶ前に、消すイベントのタイトルと日時をユーザーに見せて確認を取ること。',
+      ].join('\n'),
+      inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId }) => toolResult(await api.events[':id'].$delete({ param: { id: eventId } })),
+  )
+
+  const itemIds = {
+    eventId: z.string().min(1).describe('list_events の id'),
+    itemId: z.string().min(1).describe('get_event の items[].id'),
+  }
+
+  server.registerTool(
+    'add_item',
+    {
+      title: '持ち物を追加',
+      description: [
+        'イベントに持ち物を追加する。追加できるのはイベントを作った人と管理者だけ。今の持ち物は get_event の items で見られる。',
+        'kind は personal: 全員が各自持ってくるもの（担当者なし）/ shared: 誰か 1 人が用意するもの。',
+        'assigneeId は shared の担当者のメンバー ID（list_members の id）。未定なら null か省略。',
+      ].join('\n'),
+      inputSchema: itemInputSchema.extend({
+        eventId: itemIds.eventId,
+        note: itemInputSchema.shape.note.default('').describe('メモ（200 文字まで）'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id'].items.$post({ param: { id: eventId }, json })),
+  )
+
+  server.registerTool(
+    'update_item',
+    {
+      title: '持ち物を更新',
+      description: [
+        '持ち物を直す。変えたい項目だけを渡す。',
+        'イベントを作った人と管理者は全項目を変えられる。それ以外のメンバーは、shared の持ち物を自分が担当する（assigneeId に自分の ID）・やめる（null）と、自分の担当分の prepared（準備済み）だけ変えられる。',
+        '自分の ID は list_members で調べる。',
+      ].join('\n'),
+      inputSchema: itemUpdateSchema.extend(itemIds),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, itemId, ...json }) => toolResult(await api.events[':id'].items[':itemId'].$patch({ param: { id: eventId, itemId }, json })),
+  )
+
+  server.registerTool(
+    'delete_item',
+    {
+      title: '持ち物を削除',
+      description: '持ち物を消す。消せるのはイベントを作った人と管理者だけ。',
+      inputSchema: z.object(itemIds),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, itemId }) => toolResult(await api.events[':id'].items[':itemId'].$delete({ param: { id: eventId, itemId } })),
+  )
+
+  server.registerTool(
+    'list_my_items',
+    {
+      title: '自分の担当の持ち物',
+      description: '自分が担当している、これからのイベントの持ち物（prepared は準備済みか）。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.events['my-items'].$get()),
+  )
+
+  server.registerTool(
+    'join_shift',
+    {
+      title: 'シフトに入る・外れる',
+      description: [
+        '自分がシフトの枠に入る（joined: true）か外れる（false）。枠は get_event の shifts で見られる（members は入っている人）。',
+        '入れるのは出欠を going か maybe で回答した人だけ。同じ時間帯の別の枠には同時に入れない。',
+      ].join('\n'),
+      inputSchema: shiftJoinSchema.extend({
+        eventId: z.string().min(1).describe('list_events の id'),
+        shiftId: z.string().min(1).describe('get_event の shifts[].id'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, shiftId, ...json }) => toolResult(await api.events[':id'].shifts[':shiftId'].me.$put({ param: { id: eventId, shiftId }, json })),
+  )
+
+  server.registerTool(
+    'set_shift_unavailable',
+    {
+      title: 'シフト中の出られない時間を設定',
+      description: [
+        '自分が入っているシフトの中で、出られない時間を 1 時間ごとに指定する。今の指定は丸ごと置き換わる（全部出られるなら空配列）。',
+        'unavailable の各要素はその 1 時間の開始で、日本時間の YYYY-MM-DDTHH:00。入っていないシフトの時間は無視される。',
+        '今の指定は get_event の participants の自分の行の unavailable で見られる。',
+      ].join('\n'),
+      inputSchema: availabilitySchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id'].shifts.availability.$put({ param: { id: eventId }, json })),
+  )
+
+  server.registerTool(
+    'list_my_shifts',
+    {
+      title: '自分のシフト',
+      description: '自分が入っている、これからのシフト。日時は日本時間の YYYY-MM-DDTHH:mm。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.events['my-shifts'].$get()),
+  )
+
+  server.registerTool(
+    'set_summary_writer',
+    {
+      title: 'まとめ報告書の担当者を指名',
+      description: [
+        'イベントのまとめ報告書を書く人を指名する（userId に null で未定に戻す）。指名できるのはイベントを作った人と管理者だけ。',
+        '選べるのは出欠が参加（going）か、出席の記録がある参加者だけ（get_event の participants の userId）。',
+        '書きかけのまとめ報告書は新しい担当者に引き継がれる（所属部署と承認者は選び直しになる）。提出済みなら変更できない。',
+        '今の担当者は get_event の summary.writer（指名は summary.assignedId）で見られる。',
+      ].join('\n'),
+      inputSchema: summaryWriterSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ eventId, ...json }) => toolResult(await api.events[':id']['summary-writer'].$put({ param: { id: eventId }, json })),
+  )
+
+  server.registerTool(
+    'get_report',
+    {
+      title: '報告書を読む',
+      description: [
+        '活動報告書・まとめ報告書の中身（kind が activity か summary）と、承認の流れ・確認者のコメント。',
+        'id は get_event の reports[].id（承認済みの活動報告書）・summary.report.id（まとめ報告書）・myReport、または list_my_reports の id。',
+        '承認済みはメンバー全員、それ以外は書いた本人と承認する役職者だけが読める。写真は読めない。',
+      ].join('\n'),
+      inputSchema: z.object({ reportId: z.string().min(1).describe('報告書の id') }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ reportId }) => toolResult(await api.reports[':id'].$get({ param: { id: reportId } })),
+  )
+
+  server.registerTool(
+    'list_my_reports',
+    {
+      title: '自分の報告書の一覧',
+      description: '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。中身は get_report で読む。',
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.reports.mine.$get()),
+  )
+
+  server.registerTool(
+    'list_report_status',
+    {
+      title: '報告書の提出状況',
+      description: [
+        '始まったイベント（報告書を書く種類のもの、新しい順に 20 件）ごとの、報告書の提出状況。画面の「提出状況」と同じ内容。',
+        'members は対象の参加者 1 人ずつの活動報告書の status（submitted: 確認待ち / rejected: 差し戻し / approved: 承認済み / null: 未提出。下書きも null）。isSummaryWriter の人はまとめ報告書の担当者なので、活動報告書は書かなくてよい。',
+        'summary はまとめ報告書の担当者と status。中身は reportId があれば get_report で読める（承認済みと自分のものだけ）。',
+      ].join('\n'),
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.reports.status.$get()),
   )
 
   return server
