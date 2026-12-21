@@ -27,7 +27,7 @@ npm run db:migrate    # ローカル D1 に適用
 npm run db:seed       # ダミーデータを入れ直す（clear → seed、冪等）
 ```
 
-スキーマを変えたら `schema.ts` を編集して `db:generate` で SQL を作る。マイグレーションは手書きしない。本番への適用は main への push で deploy ワークフローが行う。
+スキーマを変えたら `schema.ts` を編集して `db:generate` で SQL を作る。テーブルや列の変更は手書きしない。データを移す SQL だけは、生成されたファイルに書き足してよい。本番への適用は main への push で deploy ワークフローが行う。
 
 ローカル開発は `server/.dev.vars` に `DEV_LOGIN=true` を入れると、Discord を通さずシードのダミーユーザー（ID が `seed-` で始まる）でログインできる。
 
