@@ -1,7 +1,9 @@
-import { todayInJst } from '@edtc/shared'
+import { MY_RSVP_FILTER_LABELS, MY_RSVP_FILTERS, todayInJst } from '@edtc/shared'
+import { useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
 import { ButtonLink } from '~/components/ui/Button'
 import { EmptyState } from '~/components/ui/EmptyState'
+import { inputStyleRaw } from '~/components/ui/Field'
 import { CalendarIcon, PlusIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
@@ -24,17 +26,36 @@ function viewOf(url: URL): View {
 }
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
-  const view = viewOf(new URL(request.url))
+  const url = new URL(request.url)
+  const view = viewOf(url)
+  const category = url.searchParams.get('category') || undefined
+  const mineParam = url.searchParams.get('mine')
+  const mine = MY_RSVP_FILTERS.find((value) => value === mineParam)
   const { from, to } = view.kind === 'calendar' ? calendarRange(view.month) : { from: undefined, to: undefined }
-  const query = view.kind === 'calendar' ? { from, to } : { scope: view.scope }
-  const { events } = await unwrap(api.events.$get({ query }))
-  return { view, events }
+  const query = view.kind === 'calendar' ? { from, to, category, mine } : { scope: view.scope, category, mine }
+  const [{ events }, { categories }] = await Promise.all([unwrap(api.events.$get({ query })), unwrap(api.events.categories.$get())])
+  return { view, filter: { category: category ?? '', mine: mine ?? '' }, events, categories }
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function EventsPage({ loaderData }: Route.ComponentProps) {
-  const { view, events } = loaderData
+  const { view, filter, events, categories } = loaderData
+  const [, setParams] = useSearchParams()
+  // 表示を切り替えても絞り込みは残す
+  const filterQuery = Object.fromEntries(Object.entries(filter).filter(([, value]) => value))
+  const href = (query: Record<string, string>) => `?${new URLSearchParams({ ...query, ...filterQuery })}`
+  const setFilter = (key: keyof typeof filter, value: string) => {
+    setParams(
+      (prev) => {
+        if (value) prev.set(key, value)
+        else prev.delete(key)
+        return prev
+      },
+      { replace: true, preventScrollReset: true },
+    )
+  }
+  const filterStyle = css(inputStyleRaw, { w: 'auto' })
   return (
     <>
       <PageHeader
@@ -47,27 +68,48 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           </ButtonLink>
         }
       />
-      <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm', justifyContent: 'space-between', mb: 'lg' })}>
-        <TabLinks
-          items={[
-            { to: '?', label: 'リスト', active: view.kind === 'list' },
-            { to: '?view=calendar', label: 'カレンダー', active: view.kind === 'calendar' },
-          ]}
-        />
+      <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm', mb: 'lg' })}>
         {view.kind === 'list' && (
           <TabLinks
             items={[
-              { to: '?', label: 'これから', active: view.scope === 'upcoming' },
-              { to: '?scope=past', label: '終了したイベント', active: view.scope === 'past' },
+              { to: href({}), label: 'これから', active: view.scope === 'upcoming' },
+              { to: href({ scope: 'past' }), label: '終了したイベント', active: view.scope === 'past' },
             ]}
           />
         )}
+        <div role="search" className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>
+          <select aria-label="種類" key={`category-${filter.category}`} defaultValue={filter.category} onChange={(e) => setFilter('category', e.target.value)} className={filterStyle}>
+            <option value="">すべての種類</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <select aria-label="自分の出欠" key={`mine-${filter.mine}`} defaultValue={filter.mine} onChange={(e) => setFilter('mine', e.target.value)} className={filterStyle}>
+            <option value="">すべての出欠</option>
+            {MY_RSVP_FILTERS.map((value) => (
+              <option key={value} value={value}>
+                {MY_RSVP_FILTER_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {/* カレンダーではこれから/終了が消えるので、右端に置いて位置を変えない */}
+        <div className={css({ ml: 'auto' })}>
+          <TabLinks
+            items={[
+              { to: href({}), label: 'リスト', active: view.kind === 'list' },
+              { to: href({ view: 'calendar' }), label: 'カレンダー', active: view.kind === 'calendar' },
+            ]}
+          />
+        </div>
       </div>
 
       {view.kind === 'calendar' ? (
-        <EventCalendar month={view.month} events={events} monthHref={(month) => `?view=calendar&month=${month}`} />
+        <EventCalendar month={view.month} events={events} monthHref={(month) => href({ view: 'calendar', month })} />
       ) : events.length === 0 ? (
-        <EmptyState icon={<CalendarIcon size={32} />} title={view.scope === 'upcoming' ? '予定されているイベントはありません' : '終了したイベントはありません'} />
+        <EmptyState icon={<CalendarIcon size={32} />} title={Object.keys(filterQuery).length > 0 ? '該当するイベントはありません' : view.scope === 'upcoming' ? '予定されているイベントはありません' : '終了したイベントはありません'} />
       ) : (
         <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', xl: '1fr 1fr' }, gap: 'md' })}>
           {events.map((event) => (
