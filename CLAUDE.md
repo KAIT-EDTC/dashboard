@@ -48,7 +48,7 @@ npm workspaces のモノレポ。
 - `src/index.ts` の `scheduled`（cron）がアップロードから 2 年経った R2 のファイルを消す。
 - ブログは `features/blog/publisher.ts` が GitHub App 経由で EDTCHP_v2 に PR を作る。提出のたびにブランチを「最新のデフォルトブランチ + 記事 1 コミット」で作り直すので、記事の正はダッシュボード側。PR の状態は `features/blog/webhook.ts` が GitHub Webhook で受け取る。
 - まとめ報告書の担当者（書き始めた人 → 指名された人）の判定と引き継ぎは `features/reports/summary-writer.ts` にまとめてある。イベント側から報告書を扱うときは `features/reports/for-events.ts` や `summary-writer.ts` の関数を呼び、`events/routes.ts` に報告書の判定を書かない。
-- 報告書の閲覧・承認の権限は `features/reports/access.ts`。承認者は役職（部署長・本部長・代表、Discord ロールからログインごとに再計算される `headOf` / `officer`）で決まり、管理者ロールは承認に関わらない。
+- 報告書の閲覧・承認の権限は `features/reports/access.ts`。承認者は役職（部署長・本部長・代表。管理者が「ユーザー管理」で決める `headOf` / `officer`）で決まり、管理者ロールは承認に関わらない。
 - `features/mcp/` が MCP サーバー（`/mcp`）。`src/index.ts` が Worker 全体を `@cloudflare/workers-oauth-provider` の `OAuthProvider` で包み、接続の許可画面は `authorize.ts`、ツールは `server.ts`。ツールは今の API を Worker の中からそのユーザーとして呼ぶだけにし、業務ロジックや権限の判定を書かない。
 
 ### client
