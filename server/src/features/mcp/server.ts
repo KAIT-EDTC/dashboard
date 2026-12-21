@@ -62,8 +62,9 @@ function createServer(api: Api) {
       description:
         'EDTC のイベントの一覧。' + 
         '日時は日本時間の YYYY-MM-DDTHH:mm。' +
-        'myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）' +
-        'isTarget は自分が対象か。',
+        'myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）。' +
+        'isTarget は自分が対象か。' +
+        '最大 200 件（past は 50 件）。scope も from・to も渡さないと古い順に 200 件までなので、最近のものは scope か from で絞る。',
       inputSchema: z.object({
         scope: z.enum(['upcoming', 'past']).optional().describe('upcoming: これから（終了していない）/ past: 終了した直近 50 件'),
         from: z.iso.date().optional().describe('開始日がこの日以降（YYYY-MM-DD）'),
@@ -81,6 +82,7 @@ function createServer(api: Api) {
       description:
         'イベント 1 件の詳細。' +
         '参加者と出欠、未回答の対象者(pending)、持ち物、シフト、報告書(簡易/個人/まとめ)の状況を含む。' +
+        'pending が入るのは対象者を絞ったイベントだけで、全員向けのイベントでは常に空（未回答の人は分からない）。' +
         'canManage は自分が編集できるか。',
       inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
       annotations: { readOnlyHint: true },
@@ -126,7 +128,7 @@ function createServer(api: Api) {
         '- capacity（定員）・fee（参加費、円）: 無ければ null',
         '- reportMode: full（活動報告書とまとめ報告書）/ light（簡易報告書）/ none（書かない）',
         '- targetDivisions・targetUserIds: 対象の部署・メンバー ID。どちらも空なら全員向け',
-        '- hasShifts と shift*Hour: 文化祭の店番などのシフト。普段は false のまま',
+        '- hasShifts と shift*Hour: 文化祭の店番などのシフト。普段は false のまま。true なら shiftStartHour・shiftEndHour（0〜24 の時）が必須で、shiftSplitHour を入れると午前・午後の枠に分かれる（null なら 1 日 1 枠）。組めるのは 7 日まで',
         '登録できたら id が返る。get_event で中身を確かめられる。',
       ].join('\n'),
       inputSchema: eventInputSchema,
@@ -335,8 +337,8 @@ function createServer(api: Api) {
       title: '報告書を読む',
       description: [
         '活動報告書・まとめ報告書の中身（kind が activity か summary）と、承認の流れ・確認者のコメント。',
-        'id は get_event の reports[].id（承認済みの活動報告書）・summary.report.id（まとめ報告書）・myReport、または list_my_reports の id。',
-        '承認済みはメンバー全員、それ以外は書いた本人と承認する役職者だけが読める。写真は読めない。',
+        'id は get_event の reports[].id（承認済みの活動報告書）・summary.report.id（まとめ報告書）・myReport.id、list_my_reports の id、list_report_status の reportId。',
+        '承認済みはメンバー全員、それ以外は書いた本人と承認する役職者だけが読める（下書きは本人だけ）。読めない報告書は「見つかりません」のエラーになる。写真と年間報告書は読めない。簡易報告書は get_event の lightReports にある。',
       ].join('\n'),
       inputSchema: z.object({ reportId: z.string().min(1).describe('報告書の id') }),
       annotations: { readOnlyHint: true },
@@ -348,7 +350,7 @@ function createServer(api: Api) {
     'list_my_reports',
     {
       title: '自分の報告書の一覧',
-      description: '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。中身は get_report で読む。',
+      description: '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。年間報告書と簡易報告書は含まない。中身は get_report で読む。',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
