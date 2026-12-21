@@ -355,6 +355,21 @@ function createServer(api: Api) {
     async () => toolResult(await api.reports.mine.$get()),
   )
 
+  server.registerTool(
+    'list_report_status',
+    {
+      title: '報告書の提出状況',
+      description: [
+        '始まったイベント（報告書を書く種類のもの、新しい順に 20 件）ごとの、報告書の提出状況。画面の「提出状況」と同じ内容。',
+        'members は対象の参加者 1 人ずつの活動報告書の status（submitted: 確認待ち / rejected: 差し戻し / approved: 承認済み / null: 未提出。下書きも null）。isSummaryWriter の人はまとめ報告書の担当者なので、活動報告書は書かなくてよい。',
+        'summary はまとめ報告書の担当者と status。中身は reportId があれば get_report で読める（承認済みと自分のものだけ）。',
+      ].join('\n'),
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+    },
+    async () => toolResult(await api.reports.status.$get()),
+  )
+
   return server
 }
 
