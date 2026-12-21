@@ -183,12 +183,12 @@ function createServer(api: Api) {
       title: '出欠を回答',
       description: [
         '自分の出欠を回答する（回答し直しも同じ）。status は going: 参加 / maybe: 未定 / declined: 不参加。',
-        '回答期限（rsvpDeadline）を過ぎると、主催者・管理者以外は回答できない。定員に達していると参加にはできない。',
-        'declined にすると、そのイベントで担当していた持ち物・シフト・まとめ報告書の担当から外れる。',
+        '回答期限（rsvpDeadline）を過ぎると、主催者・管理者以外は回答できない。ただし、まだ一度も回答していない人は、イベントが始まった後なら回答できる（後から報告書を書けるようにするため）。定員に達していると参加にはできない。',
+        'declined にすると、そのイベントで担当していた持ち物・シフトと、まとめ報告書の指名から外れる（まとめ報告書を書き始めていれば担当のまま）。',
       ].join('\n'),
       inputSchema: rsvpSchema.extend({
         eventId: z.string().min(1).describe('list_events の id'),
-        comment: rsvpSchema.shape.comment.default('').describe('主催者へのひとこと（200 文字まで）'),
+        comment: rsvpSchema.shape.comment.default('').describe('主催者へのひとこと（200 文字まで）。省略すると空になり、前に書いたコメントも消える'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -240,7 +240,7 @@ function createServer(api: Api) {
       description: [
         '持ち物を直す。変えたい項目だけを渡す。',
         'イベントを作った人と管理者は全項目を変えられる。それ以外のメンバーは、shared の持ち物を自分が担当する（assigneeId に自分の ID）・やめる（null）と、自分の担当分の prepared（準備済み）だけ変えられる。',
-        '自分の ID は list_members で調べる。',
+        '自分の ID は list_members から本人の姓名で探す（どれが自分かは返らないので、姓名が分からなければユーザーに聞く）。',
       ].join('\n'),
       inputSchema: itemUpdateSchema.extend(itemIds),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -294,7 +294,7 @@ function createServer(api: Api) {
       description: [
         '自分が入っているシフトの中で、出られない時間を 1 時間ごとに指定する。今の指定は丸ごと置き換わる（全部出られるなら空配列）。',
         'unavailable の各要素はその 1 時間の開始で、日本時間の YYYY-MM-DDTHH:00。入っていないシフトの時間は無視される。',
-        '今の指定は get_event の participants の自分の行の unavailable で見られる。',
+        '今の指定は get_event の participants のうち、userId が自分の行の unavailable で見られる（自分の ID は list_members から本人の姓名で探す）。',
       ].join('\n'),
       inputSchema: availabilitySchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -318,7 +318,7 @@ function createServer(api: Api) {
     {
       title: 'まとめ報告書の担当者を指名',
       description: [
-        'イベントのまとめ報告書を書く人を指名する（userId に null で未定に戻す）。指名できるのはイベントを作った人と管理者だけ。',
+        'イベントのまとめ報告書を書く人を指名する（userId に null で未定に戻す。すでに書き始めた人がいれば、その人が担当のまま）。指名できるのはイベントを作った人と管理者だけ。',
         '選べるのは出欠が参加（going）か、出席の記録がある参加者だけ（get_event の participants の userId）。',
         '書きかけのまとめ報告書は新しい担当者に引き継がれる（所属部署と承認者は選び直しになる）。提出済みなら変更できない。',
         '今の担当者は get_event の summary.writer（指名は summary.assignedId）で見られる。',
@@ -360,7 +360,7 @@ function createServer(api: Api) {
     {
       title: '報告書の提出状況',
       description: [
-        '始まったイベント（報告書を書く種類のもの、新しい順に 20 件）ごとの、報告書の提出状況。画面の「提出状況」と同じ内容。',
+        '始まったイベント（reportMode が full のもの、新しい順に 20 件）ごとの、報告書の提出状況。画面の「提出状況」と同じ内容。',
         'members は対象の参加者 1 人ずつの活動報告書の status（submitted: 確認待ち / rejected: 差し戻し / approved: 承認済み / null: 未提出。下書きも null）。isSummaryWriter の人はまとめ報告書の担当者なので、活動報告書は書かなくてよい。',
         'summary はまとめ報告書の担当者と status。中身は reportId があれば get_report で読める（承認済みと自分のものだけ）。',
       ].join('\n'),
