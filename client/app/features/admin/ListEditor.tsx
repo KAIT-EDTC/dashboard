@@ -6,84 +6,59 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { useBlocker, useFetcher, type Blocker, type SubmitTarget } from 'react-router'
+import { useFetcher, type SubmitTarget } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { Alert } from '~/components/ui/Alert'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { inputStyleRaw } from '~/components/ui/Field'
 import { GripIcon, PlusIcon, SaveIcon, TrashIcon } from '~/components/ui/Icons'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 
-/** 編集中の1行。id がなければ新規。key は並べ替え・編集のあいだ行を識別する。E は行ごとの追加項目 */
-export type EditorRow<E extends object = object> = { key: string; id?: string; label: string } & E
+/** 編集中の1行。id がなければ新規。key は並べ替え・編集のあいだ行を識別する。Extra は行ごとの追加項目 */
+export type EditorRow<Extra extends object = object> = {
+  key: string
+  id?: string
+  label: string
+} & Extra
 
-type SavedItem<E extends object> = { id: string; label: string } & E
+type SavedItem<Extra extends object> = { id: string; label: string } & Extra
 
 /** 名前の前に置く列（色の選択など）。patch で行を更新する */
-type Column<E extends object> = {
+type Column<Extra extends object> = {
   header: string
-  render: (row: EditorRow<E>, patch: (changes: Partial<E>) => void) => ReactNode
+  render: (row: EditorRow<Extra>, update: (changes: Partial<Extra>) => void) => ReactNode
 }
 
-type Props<E extends object> = {
+type Props<Extra extends object> = {
   title: string
   /** 保存済みの一覧（上から順） */
-  saved: SavedItem<E>[]
+  saved: SavedItem<Extra>[]
   /** 「○○を追加」「同じ名前の○○があります」などの○○ */
   noun: string
   labelMax: number
   /** 追加した行の、追加項目の初期値 */
-  newRowExtra: E
+  newRowExtra: Extra
   /** 保存するときに action へ送る JSON。action 側で種類を見分けられる形にする */
-  toPayload: (rows: EditorRow<E>[]) => Extract<SubmitTarget, Record<string, unknown>>
-  before?: Column<E>
+  toPayload: (rows: EditorRow<Extra>[]) => Extract<SubmitTarget, Record<string, unknown>>
+  columnBeforeName?: Column<Extra>
   /** 削除できない理由（使用中など）。あれば削除ボタンを押しても消さずに理由を出す */
-  undeletableReason?: (row: EditorRow<E>) => string | undefined
+  undeletableReason?: (row: EditorRow<Extra>) => string | undefined
   /** 残す必要がある最低件数（これ以下になる削除はできない） */
   minRows?: number
   /** 編集中の変更があるかが変わるたびに呼ばれる（未保存のまま離れる警告に使う） */
   onDirtyChange?: (dirty: boolean) => void
 }
 
-const toRows = <E extends object>(saved: SavedItem<E>[]): EditorRow<E>[] =>
-  saved.map((item) => ({ ...item, key: item.id }))
-/** 並べ替え用の key を除いた内容。編集前後の比較に使う */
-const signature = (rows: { key?: string }[]) =>
-  JSON.stringify(
-    rows.map((row) => Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'key'))),
-  )
-
-/** 未保存のまま別のページへ移ろうとしたら止める（ブラウザのタブを閉じる場合も警告する） */
-export function useUnsavedGuard(dirty: boolean): Blocker {
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
-  )
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
-  return blocker
+/** 保存済みの一覧を、編集用の行にする（key には保存済みの id をそのまま使う） */
+function toRows<Extra extends object>(saved: SavedItem<Extra>[]): EditorRow<Extra>[] {
+  return saved.map((item) => ({ ...item, key: item.id }))
 }
 
-export function UnsavedAlert({ blocker }: { blocker: Blocker }) {
-  if (blocker.state !== 'blocked') return null
-  return (
-    <Alert tone="warning">
-      保存していない変更があります。
-      <span className={css({ display: 'inline-flex', gap: 'sm', ml: 'md' })}>
-        <Button size="sm" onClick={() => blocker.reset()}>
-          編集に戻る
-        </Button>
-        <Button size="sm" variant="danger" onClick={() => blocker.proceed()}>
-          破棄して移動
-        </Button>
-      </span>
-    </Alert>
-  )
+/** 並べ替え用の key を除いた内容を 1 つの文字列にする。編集前後で同じかどうかの比較に使う */
+function serializeRows(rows: { key?: string }[]): string {
+  const contents = rows.map((row) => ({ ...row, key: undefined })) // undefined の項目は JSON に出ない
+  return JSON.stringify(contents)
 }
 
 /**
@@ -91,61 +66,62 @@ export function UnsavedAlert({ blocker }: { blocker: Blocker }) {
  * 保存すると action に toPayload() の JSON が送られる。保存後は loader で saved が変わるので、
  * 呼び出し側で key={JSON.stringify(saved)} を付けて作り直す
  */
-export function ListEditor<E extends object = object>({
+export function ListEditor<Extra extends object = object>({
   title,
   saved,
   noun,
   labelMax,
   newRowExtra,
   toPayload,
-  before,
+  columnBeforeName,
   undeletableReason,
   minRows = 0,
   onDirtyChange,
-}: Props<E>) {
+}: Props<Extra>) {
   const fetcher = useFetcher<FormErrors | { ok: true }>()
-  const [rows, setRows] = useState<EditorRow<E>[]>(() => toRows(saved))
+  const [rows, setRows] = useState<EditorRow<Extra>[]>(() => toRows(saved))
   const [addedKey, setAddedKey] = useState<string | null>(null)
   const [blocked, setBlocked] = useState<{ key: string; reason: string } | null>(null)
   const [dragKey, setDragKey] = useState<string | null>(null)
 
   const saving = fetcher.state !== 'idle'
-  const dirty = signature(rows) !== signature(toRows(saved))
+  const dirty = serializeRows(rows) !== serializeRows(toRows(saved))
   const labels = rows.map((row) => row.label.trim())
-  const duplicated = labels.find((label, index) => label && labels.indexOf(label) !== index)
-  const invalid = labels.some((label) => !label) || !!duplicated
-  const error =
-    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-      ? fetcher.data.error
-      : undefined
+  const duplicatedLabel = labels.find((label, index) => label && labels.indexOf(label) !== index)
+  const hasInvalidLabel = labels.some((label) => !label) || !!duplicatedLabel
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
 
   // 呼び出し側が毎回新しい関数を渡しても、dirty が変わったときだけ知らせる（依存に入れると無限ループになる）
   const notifyDirty = useEffectEvent((value: boolean) => onDirtyChange?.(value))
   useEffect(() => notifyDirty(dirty), [dirty])
 
-  const move = (key: string, to: number) =>
+  /** 行を to 番目（0 から数える）に移す */
+  const moveRow = (key: string, to: number) =>
     setRows((prev) => {
       const from = prev.findIndex((row) => row.key === key)
-      if (from < 0 || to < 0 || to >= prev.length || from === to) return prev
+      const isOutside = from < 0 || to < 0 || to >= prev.length
+      if (isOutside || from === to) return prev
       const next = [...prev]
-      next.splice(to, 0, next.splice(from, 1)[0])
+      const [moved] = next.splice(from, 1) // 元の位置から抜いて
+      next.splice(to, 0, moved) // 移す先に入れる
       return next
     })
 
-  const patchRow = (key: string, changes: Partial<EditorRow<E>>) =>
+  const updateRow = (key: string, changes: Partial<EditorRow<Extra>>) =>
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, ...changes } : row)))
 
   /** 空の行を足して名前の入力に移る。名前を入れるまで保存できない */
-  const add = () => {
+  const addRow = () => {
     const key = crypto.randomUUID()
-    setRows((prev) => [...prev, { key, label: '', ...newRowExtra } as EditorRow<E>])
+    setRows((prev) => [...prev, { key, label: '', ...newRowExtra } as EditorRow<Extra>])
     setAddedKey(key)
   }
 
-  const remove = (row: EditorRow<E>) => {
+  /** 行を消す。消せない行なら、消さずに理由を出す */
+  const removeRow = (row: EditorRow<Extra>) => {
     const reason = undeletableReason?.(row)
     if (reason) return setBlocked({ key: row.key, reason })
-    setRows((prev) => prev.filter((r) => r.key !== row.key))
+    setRows((prev) => prev.filter((current) => current.key !== row.key))
   }
 
   const save = () => {
@@ -160,14 +136,15 @@ export function ListEditor<E extends object = object>({
     if (row) e.dataTransfer.setDragImage(row, 16, 16)
     setDragKey(key)
   }
-  const onHandleKey = (e: KeyboardEvent<HTMLButtonElement>, key: string, index: number) => {
+  /** 行の左端のつまみは、上下キーでも並べ替えられる */
+  const onHandleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, key: string, index: number) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
-    move(key, index + (e.key === 'ArrowUp' ? -1 : 1))
+    moveRow(key, index + (e.key === 'ArrowUp' ? -1 : 1))
   }
 
   // 列の幅を全行でそろえるため、一覧を1つのグリッドにして各行は subgrid で並べる
-  const gridTemplateColumns = ['auto', before && 'auto', 'minmax(0, 1fr)', 'auto']
+  const gridTemplateColumns = ['auto', columnBeforeName && 'auto', 'minmax(0, 1fr)', 'auto']
     .filter(Boolean)
     .join(' ')
   const rowStyle = css({
@@ -182,9 +159,9 @@ export function ListEditor<E extends object = object>({
   return (
     <>
       {error && <Alert>{error}</Alert>}
-      {duplicated && (
+      {duplicatedLabel && (
         <Alert tone="warning">
-          同じ名前の{noun}があります: {duplicated}
+          同じ名前の{noun}があります: {duplicatedLabel}
         </Alert>
       )}
 
@@ -211,7 +188,7 @@ export function ListEditor<E extends object = object>({
                 size="sm"
                 onClick={save}
                 loading={saving}
-                disabled={invalid}
+                disabled={hasInvalidLabel}
               >
                 <SaveIcon size={14} />
                 保存
@@ -231,7 +208,9 @@ export function ListEditor<E extends object = object>({
             )}
           >
             <span />
-            {before && <span className={css({ textAlign: 'center' })}>{before.header}</span>}
+            {columnBeforeName && (
+              <span className={css({ textAlign: 'center' })}>{columnBeforeName.header}</span>
+            )}
             <span className={css({ px: '12px' })}>名前</span>
             <span />
           </li>
@@ -239,7 +218,7 @@ export function ListEditor<E extends object = object>({
             <li
               key={row.key}
               onDragOver={(e) => dragKey && e.preventDefault()}
-              onDragEnter={() => dragKey && dragKey !== row.key && move(dragKey, index)}
+              onDragEnter={() => dragKey && dragKey !== row.key && moveRow(dragKey, index)}
               className={cx(rowStyle, css({ py: 'xs', borderBottomWidth: '1px', bg: 'surface' }))}
               style={{ opacity: dragKey === row.key ? 0.5 : 1 }}
             >
@@ -248,7 +227,7 @@ export function ListEditor<E extends object = object>({
                 draggable
                 onDragStart={(e) => onDragStart(e, row.key)}
                 onDragEnd={() => setDragKey(null)}
-                onKeyDown={(e) => onHandleKey(e, row.key, index)}
+                onKeyDown={(e) => onHandleKeyDown(e, row.key, index)}
                 aria-label={`${row.label || `新しい${noun}`}を並べ替え（ドラッグ、または上下キー）`}
                 className={css({
                   display: 'inline-flex',
@@ -263,15 +242,15 @@ export function ListEditor<E extends object = object>({
               >
                 <GripIcon size={18} />
               </button>
-              {before?.render(row, (changes) =>
-                patchRow(row.key, changes as Partial<EditorRow<E>>),
+              {columnBeforeName?.render(row, (changes) =>
+                updateRow(row.key, changes as Partial<EditorRow<Extra>>),
               )}
               <input
                 aria-label={`${noun}の名前`}
                 placeholder={`${noun}の名前`}
                 value={row.label}
                 onChange={(e) =>
-                  patchRow(row.key, { label: e.currentTarget.value } as Partial<EditorRow<E>>)
+                  updateRow(row.key, { label: e.currentTarget.value } as Partial<EditorRow<Extra>>)
                 }
                 maxLength={labelMax}
                 autoFocus={row.key === addedKey}
@@ -288,7 +267,7 @@ export function ListEditor<E extends object = object>({
                 variant="ghost"
                 size="sm"
                 disabled={rows.length <= minRows}
-                onClick={() => remove(row)}
+                onClick={() => removeRow(row)}
                 aria-label={`${row.label || `新しい${noun}`}を削除`}
               >
                 <TrashIcon size={16} />
@@ -313,7 +292,7 @@ export function ListEditor<E extends object = object>({
         <div className={css({ px: 'md', py: 'sm' })}>
           <button
             type="button"
-            onClick={add}
+            onClick={addRow}
             className={css({
               display: 'inline-flex',
               alignItems: 'center',

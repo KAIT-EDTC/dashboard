@@ -19,7 +19,7 @@ export function ProfileForm({
   submitting: boolean
 }) {
   const fieldErrors = errors?.fieldErrors ?? {}
-  const stack = css({ display: 'flex', flexDirection: 'column', gap: 'md' })
+  const stackStyle = css({ display: 'flex', flexDirection: 'column', gap: 'md' })
   return (
     <Form
       method="post"
@@ -28,7 +28,7 @@ export function ProfileForm({
       {errors?.error && <Alert>{errors.error}</Alert>}
 
       <Card title="自己紹介（メンバーに公開されます）">
-        <div className={stack}>
+        <div className={stackStyle}>
           <TextField
             label="呼び名"
             name="nickname"
@@ -103,7 +103,7 @@ export function ProfileForm({
       </Card>
 
       <Card title="基本情報">
-        <div className={stack}>
+        <div className={stackStyle}>
           <NameFields defaultValue={user} errors={fieldErrors} />
           <DivisionPicker defaultValue={user.divisions} error={fieldErrors.divisions} />
           <p className={css({ fontSize: 'xs', color: 'fg.subtle' })}>

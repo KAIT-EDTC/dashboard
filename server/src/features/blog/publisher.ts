@@ -5,9 +5,10 @@ import {
   getCategoryLabel,
   type BlogPostContent,
 } from '@edtc/shared'
-import type { Db } from '../../db'
+import { createDb, type Db } from '../../db'
 import { blogImages } from '../../db/schema'
 import type { Bindings } from '../../env'
+import { badRequest } from '../../lib/errors'
 import { createRepoClient, GitHubError, type GitHubRepoClient } from '../../lib/github'
 
 /** 記事のコミットを作る土台にする、いちばん新しいデフォルトブランチ（main）の状態 */
@@ -57,26 +58,18 @@ function isGitHubError(error: unknown, ...statuses: number[]) {
  * - commit: tree と、1 つ前のコミットの組
  */
 export class BlogPublisher {
-  private base?: Promise<Base>
-
   private constructor(
     private readonly github: GitHubRepoClient,
     private readonly db: Db,
     private readonly env: Bindings,
   ) {}
 
-  static async create(env: Bindings, db: Db) {
-    return new BlogPublisher(await createRepoClient(env), db, env)
+  static async create(env: Bindings) {
+    return new BlogPublisher(await createRepoClient(env), createDb(env), env)
   }
 
   getArticleDir(articleId: string) {
     return `${this.env.BLOG_CONTENT_DIR.replace(/\/+$/, '')}/${articleId}`
-  }
-
-  /** 土台にするブランチの状態。1 回の提出の間は同じ状態を使うように、最初に調べた結果を覚えておく */
-  private loadBase(): Promise<Base> {
-    this.base ??= this.fetchBase()
-    return this.base
   }
 
   /** デフォルトブランチの名前 → そのブランチの最新のコミット → そのコミットの tree の順に調べる */
@@ -97,14 +90,10 @@ export class BlogPublisher {
     }
   }
 
-  /** EDTCHP に、その記事IDの記事がすでにあるか */
+  /** EDTCHP のデフォルトブランチに、その記事IDの記事がすでにあるか */
   async hasArticle(articleId: string): Promise<boolean> {
-    const { commitSha } = await this.loadBase()
     try {
-      await this.github.request(
-        'GET',
-        `/contents/${this.getArticleDir(articleId)}/index.md?ref=${commitSha}`,
-      )
+      await this.github.request('GET', `/contents/${this.getArticleDir(articleId)}/index.md`)
       return true
     } catch (error) {
       if (isGitHubError(error, 404)) return false
@@ -122,14 +111,17 @@ export class BlogPublisher {
    * 5. PR を作るか、更新する
    */
   async sync(target: PublishTarget): Promise<SyncResult> {
-    const base = await this.loadBase()
-    const branch = `blog/${target.id}`
-
+    const base = await this.fetchBase()
     const images = await this.findImages(target)
     const treeSha = await this.createTree(target, images, base)
-    const commitSha = await this.createCommit(target, treeSha, base)
-    await this.moveBranch(branch, commitSha)
-    return this.openPullRequest(target, branch, base)
+    const commit = await this.github.request<{ sha: string }>('POST', '/git/commits', {
+      message: `blog: ${target.submittedContent.title}\n\n記事ID: ${target.articleId}\n執筆: ${target.authorLabel}\n\nEDTCダッシュボードから作成`,
+      tree: treeSha,
+      parents: [base.commitSha],
+    })
+    const branch = `blog/${target.id}`
+    await this.moveBranch(branch, commit.sha)
+    return this.openPullRequest(target, branch, base.defaultBranch)
   }
 
   /** 記事が使っている画像を DB から読む。1 枚でも無ければエラーにする */
@@ -144,7 +136,9 @@ export class BlogPublisher {
     const foundNames = images.map((image) => image.fileName)
     const missingNames = fileNames.filter((fileName) => !foundNames.includes(fileName))
     if (missingNames.length > 0) {
-      throw new Error(`画像が見つかりません: ${missingNames.join(', ')}`)
+      throw badRequest(
+        `画像が見つかりません。アップロードし直してください: ${missingNames.join(', ')}`,
+      )
     }
     return images
   }
@@ -206,16 +200,6 @@ export class BlogPublisher {
     return blob.sha
   }
 
-  /** デフォルトブランチの最新のコミットに続く、記事のコミットを作る */
-  private async createCommit(target: PublishTarget, treeSha: string, base: Base): Promise<string> {
-    const commit = await this.github.request<{ sha: string }>('POST', '/git/commits', {
-      message: `blog: ${target.submittedContent.title}\n\n記事ID: ${target.articleId}\n執筆: ${target.authorLabel}\n\nEDTCダッシュボードから作成`,
-      tree: treeSha,
-      parents: [base.commitSha],
-    })
-    return commit.sha
-  }
-
   /** 記事用のブランチが指すコミットを変える。ブランチがまだ無ければ（422 になる）作る */
   private async moveBranch(branch: string, commitSha: string) {
     try {
@@ -236,7 +220,7 @@ export class BlogPublisher {
   private async openPullRequest(
     target: PublishTarget,
     branch: string,
-    base: Base,
+    defaultBranch: string,
   ): Promise<SyncResult> {
     const title = `[Blog] ${target.submittedContent.title}`
     const body = this.buildPullRequestBody(target)
@@ -256,7 +240,7 @@ export class BlogPublisher {
     const created = await this.github.request<{ number: number; html_url: string }>(
       'POST',
       '/pulls',
-      { title, body, head: branch, base: base.defaultBranch },
+      { title, body, head: branch, base: defaultBranch },
     )
     return { branch, prNumber: created.number, prUrl: created.html_url, created: true }
   }

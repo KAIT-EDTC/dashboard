@@ -1,27 +1,27 @@
 import { eventInputSchema } from '@edtc/shared'
-import { optionalInt, optionalText, text, texts } from '~/lib/form'
+import { readOptionalInt, readOptionalText, readText, readTexts } from '~/lib/form'
 
 export function parseEventForm(form: FormData) {
   return eventInputSchema.safeParse({
-    title: text(form, 'title'),
-    category: text(form, 'category'),
-    reportMode: text(form, 'reportMode'),
-    description: text(form, 'description'),
-    location: text(form, 'location'),
-    startsAt: text(form, 'startsAt'),
-    endsAt: optionalText(form, 'endsAt'),
-    rsvpDeadline: optionalText(form, 'rsvpDeadline'),
-    capacity: optionalInt(form, 'capacity'),
-    fee: optionalInt(form, 'fee'),
-    targetDivisions: texts(form, 'targetDivisions'),
-    targetUserIds: texts(form, 'targetUserIds'),
+    title: readText(form, 'title'),
+    category: readText(form, 'category'),
+    reportMode: readText(form, 'reportMode'),
+    description: readText(form, 'description'),
+    location: readText(form, 'location'),
+    startsAt: readText(form, 'startsAt'),
+    endsAt: readOptionalText(form, 'endsAt'),
+    rsvpDeadline: readOptionalText(form, 'rsvpDeadline'),
+    capacity: readOptionalInt(form, 'capacity'),
+    fee: readOptionalInt(form, 'fee'),
+    targetDivisions: readTexts(form, 'targetDivisions'),
+    targetUserIds: readTexts(form, 'targetUserIds'),
     // シフトなしのときは時間帯を保存しない
-    ...(text(form, 'hasShifts') === 'true'
+    ...(readText(form, 'hasShifts') === 'true'
       ? {
           hasShifts: true,
-          shiftStartHour: optionalInt(form, 'shiftStartHour'),
-          shiftEndHour: optionalInt(form, 'shiftEndHour'),
-          shiftSplitHour: optionalInt(form, 'shiftSplitHour'),
+          shiftStartHour: readOptionalInt(form, 'shiftStartHour'),
+          shiftEndHour: readOptionalInt(form, 'shiftEndHour'),
+          shiftSplitHour: readOptionalInt(form, 'shiftSplitHour'),
         }
       : { hasShifts: false, shiftStartHour: null, shiftEndHour: null, shiftSplitHour: null }),
   })

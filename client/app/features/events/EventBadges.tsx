@@ -22,15 +22,16 @@ const PRESET_COLORS: Record<CategoryPresetTone, string> = {
 }
 
 /** 種類の色そのもの（色見本の丸に使う）。自由に選んだ色はそのまま */
-export const categoryColor = (tone: CategoryTone) =>
-  isPresetTone(tone) ? PRESET_COLORS[tone] : tone
+export function getCategoryColor(tone: CategoryTone): string {
+  return isPresetTone(tone) ? PRESET_COLORS[tone] : tone
+}
 
 /**
  * バッジ・カレンダー用の、薄い背景と濃い文字。どんな色を選ばれても文字が読めるよう、文字は明るさを抑える。
  * 色は管理者が自由に決めるので、クラスではなく style で渡す
  */
-export const categoryTint = (tone: CategoryTone): CSSProperties => {
-  const color = categoryColor(tone)
+export function buildCategoryStyle(tone: CategoryTone): CSSProperties {
+  const color = getCategoryColor(tone)
   return {
     background: `color-mix(in srgb, ${color} 14%, transparent)`,
     color: `oklch(from ${color} min(l, 0.5) c h)`,
@@ -40,7 +41,7 @@ export const categoryTint = (tone: CategoryTone): CSSProperties => {
 /** イベントの種類。表示名と色はAPIが返す（管理者がイベント設定で決める） */
 export function CategoryBadge({ label, tone }: { label: string; tone: CategoryTone }) {
   return (
-    <span className={badgeStyle()} style={categoryTint(tone)}>
+    <span className={badgeStyle()} style={buildCategoryStyle(tone)}>
       {label}
     </span>
   )

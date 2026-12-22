@@ -3,7 +3,6 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import {
   countChars,
-  EDITABLE_REPORT_STATUSES,
   SUMMARY_LIMITS,
   getNowInJst,
   summaryCreateSchema,
@@ -15,7 +14,7 @@ import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { activityReports, events, reportPhotos, users } from '../../db/schema'
 import type { AppEnv, Session } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
-import { assertStorageAvailable, buildPhotoKey } from '../../lib/storage'
+import { assertStorageAvailable, buildPhotoKey, createFileName } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { canSeeAllStudentIds, canView, isApprover } from './access'
 import {
@@ -98,16 +97,6 @@ function isJpeg(bytes: Uint8Array): boolean {
   return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 }
 
-const PHOTO_FILE_PATTERN = /^photo-[a-z0-9]{8}\.jpg$/
-
-/** photo-xxxxxxxx.jpg */
-function createPhotoFileName(): string {
-  const randomBytes = [...crypto.getRandomValues(new Uint8Array(8))]
-  // 0〜35 の数を 36 進数にすると、0〜9 と a〜z の 1 文字になる
-  const randomName = randomBytes.map((byte) => (byte % 36).toString(36)).join('')
-  return `photo-${randomName}.jpg`
-}
-
 /** まとめ報告書の写真のファイル名（追加した順） */
 export async function listPhotoNames(db: Db, reportId: string): Promise<string[]> {
   const rows = await db
@@ -153,7 +142,14 @@ function findApprovedSummaries(db: Db, eventId: string | undefined, reportId: st
           studentId: true,
         },
       },
-      event: { columns: { title: true, startsAt: true, endsAt: true, location: true } },
+      event: {
+        columns: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          location: true,
+        },
+      },
     },
     where: and(
       eq(activityReports.kind, 'summary'),
@@ -231,7 +227,10 @@ export const summariesRoute = new Hono<AppEnv>()
     const [event, author, division, members] = await Promise.all([
       findEventInfo(db, eventId),
       db.query.users.findFirst({
-        columns: { ...memberSummaryColumns, studentId: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+        },
         where: eq(users.id, session.userId),
       }),
       findDefaultDivision(db, session.userId),
@@ -321,7 +320,7 @@ export const summariesRoute = new Hono<AppEnv>()
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
     const members = await listSummaryMembers(db, report.eventId)
-    await updateIfUnchanged(db, activityReports, report, EDITABLE_REPORT_STATUSES, {
+    await updateIfUnchanged(db, activityReports, report, {
       ...input,
       analyses: pickAnalyses(members, analyses),
     })
@@ -341,7 +340,7 @@ export const summariesRoute = new Hono<AppEnv>()
     const memberAnalyses = pickAnalyses(members, analyses)
     assertReadyToSubmit(members, report.authorId, memberAnalyses)
 
-    await submitReport(c, db, activityReportDefinition, report, {
+    await submitReport(c, activityReportDefinition, report, {
       ...input,
       analyses: memberAnalyses,
     })
@@ -363,7 +362,7 @@ export const summariesRoute = new Hono<AppEnv>()
       throw badRequest(`写真は${SUMMARY_LIMITS.photos.max}枚までです`)
     }
     await assertStorageAvailable(db, bytes.length)
-    const fileName = createPhotoFileName()
+    const fileName = createFileName('photo', 'jpg')
     await c.env.FILES.put(buildPhotoKey(report.id, fileName), bytes, {
       httpMetadata: { contentType: 'image/jpeg' },
     })
@@ -386,7 +385,6 @@ export const summariesRoute = new Hono<AppEnv>()
   // まとめ報告書を見られる人だけが写真も見られる
   .get('/:id/photos/:fileName', async (c) => {
     const { id, fileName } = c.req.param()
-    if (!PHOTO_FILE_PATTERN.test(fileName)) throw notFound('写真が見つかりません')
     const db = createDb(c.env)
     const report = await findReport(db, id, 'summary')
     if (!canView(c.get('session'), report)) throw notFound('写真が見つかりません')

@@ -3,7 +3,7 @@ import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
 import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
-import { formatTimestamp, fullName } from '~/lib/format'
+import { formatTimestamp, formatFullName } from '~/lib/format'
 import { ApprovalProgress } from './ApprovalProgress'
 import { RequestCard } from './InlineComment'
 import type { ReportReview, ReviewedReport } from './types'
@@ -48,7 +48,7 @@ export function ReviewHistory({ reviews }: { reviews: ReportReview[] }) {
             >
               {review.reviewer && <Avatar user={review.reviewer} size={22} />}
               <span className={css({ fontWeight: '600' })}>
-                {review.reviewer ? fullName(review.reviewer) : '退会したメンバー'}
+                {review.reviewer ? formatFullName(review.reviewer) : '退会したメンバー'}
               </span>
               <Badge>{APPROVAL_STEP_LABELS[review.step]}</Badge>
               {review.decision === 'approve' ? (
@@ -71,10 +71,10 @@ export function ReviewHistory({ reviews }: { reviews: ReportReview[] }) {
                 {review.comment}
               </p>
             )}
-            {review.comments.map((comment, i) => (
+            {review.comments.map((comment, index) => (
               <RequestCard
                 key={comment.id}
-                number={i + 1}
+                number={index + 1}
                 quote={comment.quote}
                 suggestion={comment.suggestion}
                 body={comment.body}

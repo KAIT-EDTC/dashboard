@@ -27,7 +27,7 @@ export async function loadEventDetail(db: Db, eventId: string, session: Session)
 
   const [category, reportSection, lightReports] = await Promise.all([
     findCategoryDisplay(db, event.category),
-    buildReportSection(db, event, event.reportMode === 'full', userId),
+    buildReportSection(db, event, userId),
     listLightReports(db, event.id),
   ])
 

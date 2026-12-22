@@ -11,13 +11,15 @@ type Props = {
   onChange: (value: string) => void
 }
 
+/** 書き換えた後の本文と、そのとき選択しておく範囲 */
 type Edit = { text: string; selectionStart: number; selectionEnd: number }
 
+/** 本文と、いま選択している範囲（start 文字目から end 文字目の手前まで） */
+type Selection = { value: string; start: number; end: number }
+
 /** 選択範囲を before/after で囲む。未選択なら placeholder を挿入して選択状態にする */
-function wrap(
-  value: string,
-  start: number,
-  end: number,
+function wrapSelection(
+  { value, start, end }: Selection,
   before: string,
   after: string,
   placeholder: string,
@@ -30,16 +32,14 @@ function wrap(
   }
 }
 
-/** 選択範囲を含む各行の先頭に prefix を付ける */
-function prefixLines(
-  value: string,
-  start: number,
-  end: number,
-  prefix: (i: number) => string,
+/** 選択範囲を含む行を、1 行ずつ convertLine で書き換える（行の途中から選んでいても、行の先頭から扱う） */
+function replaceLines(
+  { value, start, end }: Selection,
+  convertLine: (line: string, lineIndex: number) => string,
 ): Edit {
   const lineStart = value.lastIndexOf('\n', start - 1) + 1
   const lines = value.slice(lineStart, end).split('\n')
-  const replaced = lines.map((line, i) => prefix(i) + line).join('\n')
+  const replaced = lines.map(convertLine).join('\n')
   return {
     text: value.slice(0, lineStart) + replaced + value.slice(end),
     selectionStart: lineStart,
@@ -47,12 +47,27 @@ function prefixLines(
   }
 }
 
+/** 前の文章との間に空行ができるように、足す改行 */
+function buildBreakAfter(before: string): string {
+  if (before === '' || before.endsWith('\n\n')) return ''
+  if (before.endsWith('\n')) return '\n'
+  return '\n\n'
+}
+
+/** 後ろの文章との間に空行ができるように、足す改行 */
+function buildBreakBefore(after: string): string {
+  if (after.startsWith('\n\n')) return ''
+  if (after.startsWith('\n')) return '\n'
+  return '\n\n'
+}
+
 /** 画像をカーソル位置に独立した段落として挿入し、alt（説明）の入力位置にカーソルを置く */
-function insertImage(value: string, at: number, fileName: string): Edit {
-  const before = value.slice(0, at)
-  const after = value.slice(at)
-  const lead = before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'
-  const trail = after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n'
+function insertImage(value: string, insertPosition: number, fileName: string): Edit {
+  const before = value.slice(0, insertPosition)
+  const after = value.slice(insertPosition)
+  const lead = buildBreakAfter(before)
+  const trail = buildBreakBefore(after)
+  // alt は「![」の 2 文字のすぐ後ろ
   const cursor = before.length + lead.length + 2
   return {
     text: `${before}${lead}![](./${fileName})${trail}${after}`,
@@ -61,28 +76,44 @@ function insertImage(value: string, at: number, fileName: string): Edit {
   }
 }
 
-const TOOLS: {
-  title: string
-  content: ReactNode
-  build: (value: string, start: number, end: number) => Edit
-}[] = [
-  { title: '見出し', content: 'H', build: (v, s, e) => prefixLines(v, s, e, () => '## ') },
-  { title: '太字', content: 'B', build: (v, s, e) => wrap(v, s, e, '**', '**', '太字') },
-  { title: '箇条書き', content: '・', build: (v, s, e) => prefixLines(v, s, e, () => '- ') },
+/** 書式のボタン。押すと buildEdit で本文を書き換える */
+type Tool = { title: string; content: ReactNode; buildEdit: (selection: Selection) => Edit }
+
+const TOOLS: Tool[] = [
+  {
+    title: '見出し',
+    content: 'H',
+    buildEdit: (selection) => replaceLines(selection, (line) => `## ${line}`),
+  },
+  {
+    title: '太字',
+    content: 'B',
+    buildEdit: (selection) => wrapSelection(selection, '**', '**', '太字'),
+  },
+  {
+    title: '箇条書き',
+    content: '・',
+    buildEdit: (selection) => replaceLines(selection, (line) => `- ${line}`),
+  },
   {
     title: '番号付きリスト',
     content: '1.',
-    build: (v, s, e) => prefixLines(v, s, e, (i) => `${i + 1}. `),
+    buildEdit: (selection) =>
+      replaceLines(selection, (line, lineIndex) => `${lineIndex + 1}. ${line}`),
   },
-  { title: '引用', content: '“', build: (v, s, e) => prefixLines(v, s, e, () => '> ') },
+  {
+    title: '引用',
+    content: '“',
+    buildEdit: (selection) => replaceLines(selection, (line) => `> ${line}`),
+  },
   {
     title: 'リンク',
     content: <LinkIcon size={15} />,
-    build: (v, s, e) => wrap(v, s, e, '[', '](https://)', 'リンクの文字'),
+    buildEdit: (selection) => wrapSelection(selection, '[', '](https://)', 'リンクの文字'),
   },
 ]
 
-const toolButton = css.raw({
+const toolButtonStyle = css.raw({
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -100,17 +131,19 @@ const toolButton = css.raw({
 
 export function MarkdownEditor({ postId, value, onChange }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   // アップロード完了時点の最新の本文に挿入するため、最新値を参照できるようにしておく
   const valueRef = useRef(value)
   useLayoutEffect(() => {
     valueRef.current = value
   })
+  /** アップロード中の画像の枚数 */
   const [uploading, setUploading] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
-  const apply = (edit: Edit) => {
+  const applyEdit = (edit: Edit) => {
     onChange(edit.text)
+    // 新しい本文が textarea に反映されてから、選択範囲を直す
     requestAnimationFrame(() => {
       const textarea = textareaRef.current
       if (!textarea) return
@@ -119,10 +152,11 @@ export function MarkdownEditor({ postId, value, onChange }: Props) {
     })
   }
 
-  const run = (build: (value: string, start: number, end: number) => Edit) => {
+  const applyTool = (tool: Tool) => {
     const textarea = textareaRef.current
     if (!textarea) return
-    apply(build(value, textarea.selectionStart, textarea.selectionEnd))
+    const { selectionStart: start, selectionEnd: end } = textarea
+    applyEdit(tool.buildEdit({ value, start, end }))
   }
 
   const uploadFiles = async (files: File[]) => {
@@ -130,15 +164,20 @@ export function MarkdownEditor({ postId, value, onChange }: Props) {
     if (images.length === 0) return
     setError(null)
     for (const file of images) {
-      const at = textareaRef.current?.selectionStart ?? valueRef.current.length
-      setUploading((n) => n + 1)
+      const insertPosition = textareaRef.current?.selectionStart ?? valueRef.current.length
+      setUploading((count) => count + 1)
       try {
         const fileName = await uploadImageFile(postId, file)
-        apply(insertImage(valueRef.current, Math.min(at, valueRef.current.length), fileName))
-      } catch (e) {
-        setError(e instanceof Error ? e.message : '画像のアップロードに失敗しました')
+        // 待っている間に本文が短くなっていたら、末尾に入れる
+        const latestValue = valueRef.current
+        const safePosition = Math.min(insertPosition, latestValue.length)
+        applyEdit(insertImage(latestValue, safePosition, fileName))
+      } catch (uploadError) {
+        setError(
+          uploadError instanceof Error ? uploadError.message : '画像のアップロードに失敗しました',
+        )
       } finally {
-        setUploading((n) => n - 1)
+        setUploading((count) => count - 1)
       }
     }
   }
@@ -164,8 +203,8 @@ export function MarkdownEditor({ postId, value, onChange }: Props) {
             type="button"
             title={tool.title}
             aria-label={tool.title}
-            className={css(toolButton)}
-            onClick={() => run(tool.build)}
+            className={css(toolButtonStyle)}
+            onClick={() => applyTool(tool)}
           >
             {tool.content}
           </button>
@@ -173,14 +212,14 @@ export function MarkdownEditor({ postId, value, onChange }: Props) {
         <span className={css({ w: '1px', h: '18px', bg: 'border.strong', mx: '4px' })} />
         <button
           type="button"
-          className={css(toolButton, { gap: '4px', fontWeight: '600' })}
-          onClick={() => fileRef.current?.click()}
+          className={css(toolButtonStyle, { gap: '4px', fontWeight: '600' })}
+          onClick={() => fileInputRef.current?.click()}
         >
           {uploading > 0 ? <Spinner size="sm" /> : <ImageIcon size={15} />}
           画像
         </button>
         <input
-          ref={fileRef}
+          ref={fileInputRef}
           type="file"
           accept="image/*"
           multiple

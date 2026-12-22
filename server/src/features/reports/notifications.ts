@@ -7,7 +7,7 @@ import {
   type NotificationKind,
   type ReportKind,
 } from '@edtc/shared'
-import type { Db } from '../../db'
+import { createDb } from '../../db'
 import type { Bindings } from '../../env'
 import { EMBED_COLORS, sendDirectMessage, sendDirectMessages } from '../../lib/discord'
 import { getNotificationSettings } from '../admin/notification-settings'
@@ -30,10 +30,10 @@ function getReportLabel(kind: ReportSummary['kind']): string {
 }
 
 /** 「通知設定」でオフにされていないか（DMもチャンネル通知と同じく種類ごとに止められる） */
-async function isEnabled(env: Bindings, db: Db, kind: NotificationKind): Promise<boolean> {
+async function isEnabled(env: Bindings, kind: NotificationKind): Promise<boolean> {
   if (!env.DISCORD_BOT_TOKEN) return false
   try {
-    const settings = await getNotificationSettings(db)
+    const settings = await getNotificationSettings(createDb(env))
     return settings.enabled[kind]
   } catch (error) {
     console.error('通知設定を読めませんでした', error)
@@ -54,19 +54,18 @@ export type ReportSummary = {
   approverId: string | null
 }
 
-/** 次に確認する人へ。提出・再提出・前の段階の承認のとき */
+/** 確認する人へ。提出・再提出のとき */
 export async function notifyAwaitingReview(
   env: Bindings,
-  db: Db,
   report: ReportSummary,
   step: ApprovalStep,
-  reason: 'submitted' | 'resubmitted' | 'advanced',
+  reason: 'submitted' | 'resubmitted',
 ) {
-  if (!(await isEnabled(env, db, 'reportReviewRequested'))) return
+  if (!(await isEnabled(env, 'reportReviewRequested'))) return
 
   const label = getReportLabel(report.kind)
   const stepLabel = APPROVAL_STEP_LABELS[step]
-  const approverIds = await listApproverIds(db, step, report)
+  const approverIds = await listApproverIds(createDb(env), step, report)
   if (approverIds.length === 0) {
     console.warn(
       `${label} ${report.id} を確認できる${stepLabel}が見つからないため、DMを送れませんでした`,
@@ -77,7 +76,6 @@ export async function notifyAwaitingReview(
   const messages = {
     submitted: `📝 ${label}が提出されました。確認をお願いします。`,
     resubmitted: `🔄 修正依頼した${label}が再提出されました。確認をお願いします。`,
-    advanced: `📝 ${label}の確認をお願いします。`,
   }
   const fields = [{ name: '提出者', value: report.authorName, inline: true }]
   if (report.division) fields.push({ name: '所属部署', value: report.division, inline: true })
@@ -96,9 +94,9 @@ export async function notifyAwaitingReview(
   })
 }
 
-/** 最後の承認者まで承認したとき。書いた本人に送る */
-export async function notifyApproved(env: Bindings, db: Db, report: ReportSummary) {
-  if (!(await isEnabled(env, db, 'reportReviewed'))) return
+/** 承認されたとき。書いた本人に送る */
+export async function notifyApproved(env: Bindings, report: ReportSummary) {
+  if (!(await isEnabled(env, 'reportReviewed'))) return
   await sendDirectMessage(env, report.authorId, {
     content: `✅ ${getReportLabel(report.kind)}が承認されました。`,
     embeds: [
@@ -114,11 +112,10 @@ export async function notifyApproved(env: Bindings, db: Db, report: ReportSummar
 /** 修正を依頼されたとき。書いた本人に送る */
 export async function notifyRejected(
   env: Bindings,
-  db: Db,
   report: ReportSummary,
   review: { reviewerName: string; step: ApprovalStep; comment: string; inlineCount: number },
 ) {
-  if (!(await isEnabled(env, db, 'reportReviewed'))) return
+  if (!(await isEnabled(env, 'reportReviewed'))) return
 
   const reviewer = `${review.reviewerName}（${APPROVAL_STEP_LABELS[review.step]}）`
   const fields = [{ name: '確認者', value: reviewer, inline: true }]

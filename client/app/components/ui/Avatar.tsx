@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { css } from 'styled-system/css'
-import { avatarUrl } from '~/lib/discord'
+import { buildAvatarUrl } from '~/lib/discord'
 
 type AvatarUser = {
   id: string
@@ -11,7 +11,7 @@ type AvatarUser = {
 
 export function Avatar({ user, size = 32 }: { user: AvatarUser; size?: number }) {
   const [failed, setFailed] = useState(false)
-  const src = avatarUrl(user, size <= 64 ? 64 : 256)
+  const src = buildAvatarUrl(user, size <= 64 ? 64 : 256)
   const initial = (user.lastName || user.discordUsername).charAt(0).toUpperCase()
 
   return src && !failed ? (

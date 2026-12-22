@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { css } from 'styled-system/css'
 import { Badge } from '~/components/ui/Badge'
 import { ImageIcon } from '~/components/ui/Icons'
-import { blogImageUrl } from './image'
+import { buildBlogImageUrl } from './image'
 import { renderMarkdown } from './markdown'
 
 /** Markdownを描画した本文の見た目 */
@@ -74,7 +74,7 @@ export function ListCardPreview({ postId, content }: { postId: string; content: 
       >
         {content.thumbnail ? (
           <img
-            src={blogImageUrl(postId, content.thumbnail)}
+            src={buildBlogImageUrl(postId, content.thumbnail)}
             alt=""
             className={css({ w: 'full', h: 'full', objectFit: 'cover' })}
           />
@@ -127,7 +127,7 @@ export function ArticlePreview({
       </header>
       {content.thumbnail && (
         <img
-          src={blogImageUrl(postId, content.thumbnail)}
+          src={buildBlogImageUrl(postId, content.thumbnail)}
           alt=""
           className={css({
             w: 'full',

@@ -1,4 +1,3 @@
-import type { Db } from '../../db'
 import type { Bindings } from '../../env'
 import { EMBED_COLORS, formatMention, notify } from '../../lib/discord'
 
@@ -16,7 +15,6 @@ const buildDashboardUrl = (env: Bindings, postId: string) => `${env.FRONTEND_URL
 /** 記事が提出・再提出されたとき。レビュー担当にメンションする */
 export function notifySubmitted(
   env: Bindings,
-  db: Db,
   post: PostSummary,
   isResubmission: boolean,
   reviewerIds: string[],
@@ -25,7 +23,7 @@ export function notifySubmitted(
   const text = isResubmission
     ? '🔄 ブログ記事の修正版が提出されました。'
     : '📝 ブログ記事が提出されました。レビューをお願いします！'
-  return notify(env, db, 'blogSubmitted', {
+  return notify(env, 'blogSubmitted', {
     content: [...mentions, text].join(' '),
     mentionUserIds: reviewerIds,
     embeds: [
@@ -43,13 +41,8 @@ export function notifySubmitted(
 }
 
 /** 記事のPRがマージされたとき。執筆者にメンションする */
-export function notifyPublished(
-  env: Bindings,
-  db: Db,
-  post: PostSummary,
-  articleId: string | null,
-) {
-  return notify(env, db, 'blogPublished', {
+export function notifyPublished(env: Bindings, post: PostSummary, articleId: string | null) {
+  return notify(env, 'blogPublished', {
     content: `🎉 ${formatMention(post.authorId)} さんのブログ記事のレビューが完了しました！まもなくホームページ（kaitedtc.com）に公開されます。`,
     mentionUserIds: [post.authorId],
     embeds: [
@@ -70,8 +63,8 @@ function buildSiteUrl(env: Bindings, articleId: string | null): string | undefin
 }
 
 /** 記事のPRがマージされずに閉じられたとき。執筆者にメンションする */
-export function notifyClosed(env: Bindings, db: Db, post: PostSummary) {
-  return notify(env, db, 'blogClosed', {
+export function notifyClosed(env: Bindings, post: PostSummary) {
+  return notify(env, 'blogClosed', {
     content: `↩️ ${formatMention(post.authorId)} さんのブログ記事のレビュー依頼が取り下げられました（ホームページには載っていません）。内容を確認して再提出してください。`,
     mentionUserIds: [post.authorId],
     embeds: [
@@ -95,11 +88,11 @@ const FEEDBACK_HEADINGS = {
 }
 
 /** PRに承認・修正依頼・コメントが付いたとき。執筆者にメンションする */
-export function notifyFeedback(env: Bindings, db: Db, post: PostSummary, feedback: Feedback) {
+export function notifyFeedback(env: Bindings, post: PostSummary, feedback: Feedback) {
   const heading = FEEDBACK_HEADINGS[feedback.kind]
   // 長いコメントは、先頭の 500 文字だけを載せる
   const body = feedback.body.length > 500 ? `${feedback.body.slice(0, 500)}…` : feedback.body
-  return notify(env, db, 'blogFeedback', {
+  return notify(env, 'blogFeedback', {
     content: `${heading} ${formatMention(post.authorId)}`,
     mentionUserIds: [post.authorId],
     embeds: [

@@ -2,7 +2,6 @@ import { and, asc, desc, eq, lte, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
-  EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
   getNowInJst,
@@ -174,7 +173,13 @@ function findApprovedReports(db: Db, eventId: string | undefined, reportId: stri
         },
       },
       event: {
-        columns: { title: true, startsAt: true, endsAt: true, location: true, category: true },
+        columns: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          location: true,
+          category: true,
+        },
       },
     },
     where: and(
@@ -191,7 +196,12 @@ function findReportWithRelations(db: Db, id: string) {
   return db.query.activityReports.findFirst({
     where: eq(activityReports.id, id),
     with: {
-      author: { columns: { ...memberSummaryColumns, studentId: true } },
+      author: {
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+        },
+      },
       approver: { columns: memberSummaryColumns },
       event: {
         columns: {
@@ -276,7 +286,14 @@ export const reportsRoute = new Hono<AppEnv>()
       },
       with: {
         author: { columns: memberSummaryColumns },
-        event: { columns: { id: true, title: true, startsAt: true, endsAt: true } },
+        event: {
+          columns: {
+            id: true,
+            title: true,
+            startsAt: true,
+            endsAt: true,
+          },
+        },
       },
       where: eq(activityReports.status, 'submitted'),
       orderBy: asc(activityReports.submittedAt),
@@ -343,7 +360,10 @@ export const reportsRoute = new Hono<AppEnv>()
     const [event, author, division] = await Promise.all([
       findEventInfo(db, eventId),
       db.query.users.findFirst({
-        columns: { ...memberSummaryColumns, studentId: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+        },
         where: eq(users.id, userId),
       }),
       findDefaultDivision(db, userId),
@@ -409,7 +429,7 @@ export const reportsRoute = new Hono<AppEnv>()
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
-    await updateIfUnchanged(db, activityReports, report, EDITABLE_REPORT_STATUSES, input)
+    await updateIfUnchanged(db, activityReports, report, input)
     return c.json({ ok: true })
   })
 
@@ -421,15 +441,15 @@ export const reportsRoute = new Hono<AppEnv>()
     const report = await findReport(db, c.req.param('id'), 'activity')
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-    await submitReport(c, db, activityReportDefinition, report, input)
+    await submitReport(c, activityReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
-  // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ
+  // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにする
   .post('/:id/withdraw', async (c) => {
     const db = createDb(c.env)
     const report = await findReport(db, c.req.param('id'))
-    await withdrawReport(c, db, activityReportDefinition, report)
+    await withdrawReport(c, activityReportDefinition, report)
     return c.json({ ok: true })
   })
 
@@ -438,7 +458,7 @@ export const reportsRoute = new Hono<AppEnv>()
     const input = c.req.valid('json')
     const db = createDb(c.env)
     const report = await findReport(db, c.req.param('id'))
-    await reviewReport(c, db, activityReportDefinition, report, input)
+    await reviewReport(c, activityReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
