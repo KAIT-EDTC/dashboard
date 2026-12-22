@@ -78,7 +78,11 @@ export const blogRoute = new Hono<AppEnv>()
           : or(ne(blogPosts.status, 'draft'), eq(blogPosts.authorId, userId))
       // 記事の一覧を、更新が新しい順に取得する。本文は一覧では使わないので取らない
       const posts = await createDb(c.env).query.blogPosts.findMany({
-        columns: { body: false, submittedContent: false, description: false },
+        columns: {
+          body: false,
+          submittedContent: false,
+          description: false,
+        },
         with: { author: { columns: memberSummaryColumns } },
         where: condition,
         orderBy: desc(blogPosts.updatedAt),

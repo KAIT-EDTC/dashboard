@@ -173,7 +173,13 @@ function findApprovedReports(db: Db, eventId: string | undefined, reportId: stri
         },
       },
       event: {
-        columns: { title: true, startsAt: true, endsAt: true, location: true, category: true },
+        columns: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          location: true,
+          category: true,
+        },
       },
     },
     where: and(
@@ -190,7 +196,12 @@ function findReportWithRelations(db: Db, id: string) {
   return db.query.activityReports.findFirst({
     where: eq(activityReports.id, id),
     with: {
-      author: { columns: { ...memberSummaryColumns, studentId: true } },
+      author: {
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+        },
+      },
       approver: { columns: memberSummaryColumns },
       event: {
         columns: {
@@ -275,7 +286,14 @@ export const reportsRoute = new Hono<AppEnv>()
       },
       with: {
         author: { columns: memberSummaryColumns },
-        event: { columns: { id: true, title: true, startsAt: true, endsAt: true } },
+        event: {
+          columns: {
+            id: true,
+            title: true,
+            startsAt: true,
+            endsAt: true,
+          },
+        },
       },
       where: eq(activityReports.status, 'submitted'),
       orderBy: asc(activityReports.submittedAt),
@@ -342,7 +360,10 @@ export const reportsRoute = new Hono<AppEnv>()
     const [event, author, division] = await Promise.all([
       findEventInfo(db, eventId),
       db.query.users.findFirst({
-        columns: { ...memberSummaryColumns, studentId: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+        },
         where: eq(users.id, userId),
       }),
       findDefaultDivision(db, userId),

@@ -134,7 +134,12 @@ function findReportWithRelations(db: Db, id: string) {
     where: eq(annualReports.id, id),
     with: {
       author: {
-        columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+          faculty: true,
+          department: true,
+        },
       },
       approver: { columns: memberSummaryColumns },
       reviews: {
@@ -267,7 +272,12 @@ export const annualReportsRoute = new Hono<AppEnv>()
 
     const [author, division] = await Promise.all([
       db.query.users.findFirst({
-        columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+          faculty: true,
+          department: true,
+        },
         where: eq(users.id, userId),
       }),
       findDefaultDivision(db, userId),

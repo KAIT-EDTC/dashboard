@@ -142,7 +142,14 @@ function findApprovedSummaries(db: Db, eventId: string | undefined, reportId: st
           studentId: true,
         },
       },
-      event: { columns: { title: true, startsAt: true, endsAt: true, location: true } },
+      event: {
+        columns: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          location: true,
+        },
+      },
     },
     where: and(
       eq(activityReports.kind, 'summary'),
@@ -220,7 +227,10 @@ export const summariesRoute = new Hono<AppEnv>()
     const [event, author, division, members] = await Promise.all([
       findEventInfo(db, eventId),
       db.query.users.findFirst({
-        columns: { ...memberSummaryColumns, studentId: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+        },
         where: eq(users.id, session.userId),
       }),
       findDefaultDivision(db, session.userId),
