@@ -85,7 +85,7 @@ export const userDivisions = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     division: text('division').$type<Division>().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.division] })],
+  (table) => [primaryKey({ columns: [table.userId, table.division] })],
 )
 
 // ---------------------------------------------------------------------------
@@ -128,7 +128,10 @@ export const blogPosts = sqliteTable(
 
     ...timestamps,
   },
-  (t) => [index('blog_posts_author_idx').on(t.authorId), index('blog_posts_pr_idx').on(t.prNumber)],
+  (table) => [
+    index('blog_posts_author_idx').on(table.authorId),
+    index('blog_posts_pr_idx').on(table.prNumber),
+  ],
 )
 
 /** イベントの種類（活動・ミーティングなど）。名前を変えても id は変わらない */
@@ -189,7 +192,7 @@ export const blogImages = sqliteTable(
     gitBlobSha: text('git_blob_sha'),
     createdAt: timestamps.createdAt,
   },
-  (t) => [primaryKey({ columns: [t.postId, t.fileName] })],
+  (table) => [primaryKey({ columns: [table.postId, table.fileName] })],
 )
 
 // ---------------------------------------------------------------------------
@@ -227,7 +230,7 @@ export const events = sqliteTable(
     summaryWriterId: text('summary_writer_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
-  (t) => [index('events_starts_at_idx').on(t.startsAt)],
+  (table) => [index('events_starts_at_idx').on(table.startsAt)],
 )
 
 export const eventParticipants = sqliteTable(
@@ -252,9 +255,9 @@ export const eventParticipants = sqliteTable(
       .default(sql`'[]'`),
     ...timestamps,
   },
-  (t) => [
-    primaryKey({ columns: [t.eventId, t.userId] }),
-    index('event_participants_user_idx').on(t.userId),
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId] }),
+    index('event_participants_user_idx').on(table.userId),
   ],
 )
 
@@ -274,9 +277,9 @@ export const eventItems = sqliteTable(
     prepared: integer('prepared', { mode: 'boolean' }).notNull().default(false),
     createdAt: timestamps.createdAt,
   },
-  (t) => [
-    index('event_items_event_idx').on(t.eventId),
-    index('event_items_assignee_idx').on(t.assigneeId),
+  (table) => [
+    index('event_items_event_idx').on(table.eventId),
+    index('event_items_assignee_idx').on(table.assigneeId),
   ],
 )
 
@@ -295,7 +298,7 @@ export const eventAttachments = sqliteTable(
     uploadedBy: text('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('event_attachments_event_idx').on(t.eventId)],
+  (table) => [index('event_attachments_event_idx').on(table.eventId)],
 )
 
 /** シフト（文化祭の店番など）。時間帯と持ち場ごとに、入る人を決める */
@@ -314,7 +317,7 @@ export const eventShifts = sqliteTable(
     note: text('note').notNull().default(''),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('event_shifts_event_idx').on(t.eventId, t.startsAt)],
+  (table) => [index('event_shifts_event_idx').on(table.eventId, table.startsAt)],
 )
 
 /** シフトに入る人。主催者が割り当てるか、参加者が自分で入る */
@@ -329,9 +332,9 @@ export const eventShiftMembers = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: timestamps.createdAt,
   },
-  (t) => [
-    primaryKey({ columns: [t.shiftId, t.userId] }),
-    index('event_shift_members_user_idx').on(t.userId),
+  (table) => [
+    primaryKey({ columns: [table.shiftId, table.userId] }),
+    index('event_shift_members_user_idx').on(table.userId),
   ],
 )
 
@@ -347,7 +350,7 @@ export const eventTargetDivisions = sqliteTable(
       .references(() => events.id, { onDelete: 'cascade' }),
     division: text('division').$type<Division>().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.eventId, t.division] })],
+  (table) => [primaryKey({ columns: [table.eventId, table.division] })],
 )
 
 export const eventTargetUsers = sqliteTable(
@@ -360,9 +363,9 @@ export const eventTargetUsers = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
   },
-  (t) => [
-    primaryKey({ columns: [t.eventId, t.userId] }),
-    index('event_target_users_user_idx').on(t.userId),
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId] }),
+    index('event_target_users_user_idx').on(table.userId),
   ],
 )
 
@@ -427,14 +430,14 @@ export const activityReports = sqliteTable(
 
     ...timestamps,
   },
-  (t) => [
-    uniqueIndex('activity_reports_event_author_idx').on(t.eventId, t.authorId, t.kind),
+  (table) => [
+    uniqueIndex('activity_reports_event_author_idx').on(table.eventId, table.authorId, table.kind),
     // まとめ報告書はイベントに1つ
     uniqueIndex('activity_reports_event_summary_idx')
-      .on(t.eventId)
+      .on(table.eventId)
       .where(sql`kind = 'summary'`),
-    index('activity_reports_author_idx').on(t.authorId),
-    index('activity_reports_status_division_idx').on(t.status, t.division),
+    index('activity_reports_author_idx').on(table.authorId),
+    index('activity_reports_status_division_idx').on(table.status, table.division),
   ],
 )
 
@@ -452,7 +455,7 @@ export const reportPhotos = sqliteTable(
     size: integer('size').notNull(),
     createdAt: timestamps.createdAt,
   },
-  (t) => [primaryKey({ columns: [t.reportId, t.fileName] })],
+  (table) => [primaryKey({ columns: [table.reportId, table.fileName] })],
 )
 
 /** 承認・差し戻しの履歴（段階ごとに1行） */
@@ -470,7 +473,7 @@ export const activityReportReviews = sqliteTable(
     comment: text('comment').notNull().default(''),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('activity_report_reviews_report_idx').on(t.reportId)],
+  (table) => [index('activity_report_reviews_report_idx').on(table.reportId)],
 )
 
 /** 差し戻し時に本文の範囲へ付けるコメント（PRレビューの行コメントのようなもの） */
@@ -491,7 +494,7 @@ export const activityReportComments = sqliteTable(
     suggestion: text('suggestion'),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('activity_report_comments_review_idx').on(t.reviewId)],
+  (table) => [index('activity_report_comments_review_idx').on(table.reviewId)],
 )
 
 // ---------------------------------------------------------------------------
@@ -535,9 +538,9 @@ export const annualReports = sqliteTable(
 
     ...timestamps,
   },
-  (t) => [
-    uniqueIndex('annual_reports_author_year_idx').on(t.authorId, t.fiscalYear),
-    index('annual_reports_year_status_idx').on(t.fiscalYear, t.status),
+  (table) => [
+    uniqueIndex('annual_reports_author_year_idx').on(table.authorId, table.fiscalYear),
+    index('annual_reports_year_status_idx').on(table.fiscalYear, table.status),
   ],
 )
 
@@ -556,7 +559,7 @@ export const annualReportReviews = sqliteTable(
     comment: text('comment').notNull().default(''),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('annual_report_reviews_report_idx').on(t.reportId)],
+  (table) => [index('annual_report_reviews_report_idx').on(table.reportId)],
 )
 
 /** 年間報告書の差し戻し時に本文の範囲へ付けるコメント */
@@ -577,7 +580,7 @@ export const annualReportComments = sqliteTable(
     suggestion: text('suggestion'),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('annual_report_comments_review_idx').on(t.reviewId)],
+  (table) => [index('annual_report_comments_review_idx').on(table.reviewId)],
 )
 
 /**
@@ -597,9 +600,9 @@ export const eventLightReports = sqliteTable(
     body: text('body').notNull(),
     ...timestamps,
   },
-  (t) => [
-    primaryKey({ columns: [t.eventId, t.userId] }),
-    index('event_light_reports_user_idx').on(t.userId),
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId] }),
+    index('event_light_reports_user_idx').on(table.userId),
   ],
 )
 

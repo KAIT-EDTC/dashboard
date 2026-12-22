@@ -155,6 +155,6 @@ export async function verifyWebhookSignature(
     ['sign'],
   )
   const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))
-  const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  const hex = [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
   return timingSafeEqual(`sha256=${hex}`, signature)
 }

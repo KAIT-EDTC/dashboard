@@ -60,9 +60,9 @@ export type BlogPostContent = {
 
 /** 2026-05-16 + yugyou → 26-05-16-yugyou（連番を付ける前の記事ID） */
 export function articleIdBase(eventDate: string, category: string): string {
-  const m = eventDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  if (!m || !isBlogCategoryId(category)) return ''
-  return `${m[1].slice(2)}-${m[2]}-${m[3]}-${category}`
+  const matched = eventDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!matched || !isBlogCategoryId(category)) return ''
+  return `${matched[1].slice(2)}-${matched[2]}-${matched[3]}-${category}`
 }
 
 /** articleIdBase に連番を付けた形（base または base-2, base-3…）か */
@@ -72,10 +72,12 @@ export function isArticleIdOf(articleId: string, base: string): boolean {
 
 /** 本文中の画像（![alt](src)）をすべて取り出す */
 export function imagesInBody(body: string): { alt: string; src: string }[] {
-  return [...body.matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map((m) => ({
-    alt: m[1].trim(),
-    src: m[2],
-  }))
+  return [...body.matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map(
+    (matched) => ({
+      alt: matched[1].trim(),
+      src: matched[2],
+    }),
+  )
 }
 
 /** ./img-xxxxxxxx.webp → img-xxxxxxxx.webp（アップロード画像でなければ null） */

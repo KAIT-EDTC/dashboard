@@ -49,8 +49,8 @@ export async function deleteExpiredFiles(env: Pick<Bindings, 'DB' | 'FILES'>) {
       .limit(EXPIRE_BATCH),
   ])
   const keys = [
-    ...attachments.map((a) => a.r2Key),
-    ...photos.map((p) => photoKey(p.reportId, p.fileName)),
+    ...attachments.map((attachment) => attachment.r2Key),
+    ...photos.map((photo) => photoKey(photo.reportId, photo.fileName)),
   ]
   if (keys.length === 0) return
   // 先に R2 から消す。行の削除に失敗しても翌日やり直せる
@@ -59,13 +59,15 @@ export async function deleteExpiredFiles(env: Pick<Bindings, 'DB' | 'FILES'>) {
     await db.delete(eventAttachments).where(
       inArray(
         eventAttachments.id,
-        attachments.map((a) => a.id),
+        attachments.map((attachment) => attachment.id),
       ),
     )
   }
-  for (const p of photos) {
+  for (const photo of photos) {
     await db
       .delete(reportPhotos)
-      .where(and(eq(reportPhotos.reportId, p.reportId), eq(reportPhotos.fileName, p.fileName)))
+      .where(
+        and(eq(reportPhotos.reportId, photo.reportId), eq(reportPhotos.fileName, photo.fileName)),
+      )
   }
 }

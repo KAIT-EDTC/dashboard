@@ -47,38 +47,42 @@ export const eventInputSchema = z
     shiftEndHour: shiftHour.nullable().default(null),
     shiftSplitHour: shiftHour.nullable().default(null),
   })
-  .refine((v) => !v.endsAt || v.endsAt >= v.startsAt, {
+  .refine((event) => !event.endsAt || event.endsAt >= event.startsAt, {
     path: ['endsAt'],
     message: '終了日時は開始日時より後にしてください',
   })
-  .refine((v) => !v.hasShifts || v.shiftStartHour !== null, {
+  .refine((event) => !event.hasShifts || event.shiftStartHour !== null, {
     path: ['shiftStartHour'],
     message: 'シフトの開始時刻を選んでください',
   })
   .refine(
-    (v) =>
-      !v.hasShifts ||
-      (v.shiftEndHour !== null && v.shiftStartHour !== null && v.shiftEndHour > v.shiftStartHour),
+    (event) =>
+      !event.hasShifts ||
+      (event.shiftEndHour !== null &&
+        event.shiftStartHour !== null &&
+        event.shiftEndHour > event.shiftStartHour),
     {
       path: ['shiftEndHour'],
       message: 'シフトの終了時刻は開始時刻より後にしてください',
     },
   )
   .refine(
-    (v) =>
-      !v.hasShifts ||
-      v.shiftSplitHour === null ||
-      (v.shiftSplitHour > (v.shiftStartHour ?? 0) && v.shiftSplitHour < (v.shiftEndHour ?? 0)),
+    (event) =>
+      !event.hasShifts ||
+      event.shiftSplitHour === null ||
+      (event.shiftSplitHour > (event.shiftStartHour ?? 0) &&
+        event.shiftSplitHour < (event.shiftEndHour ?? 0)),
     {
       path: ['shiftSplitHour'],
       message: '午前・午後の区切りは、開始と終了のあいだにしてください',
     },
   )
   .refine(
-    (v) =>
-      !v.hasShifts ||
-      !v.endsAt ||
-      (Date.parse(v.endsAt.slice(0, 10)) - Date.parse(v.startsAt.slice(0, 10))) / 86_400_000 <
+    (event) =>
+      !event.hasShifts ||
+      !event.endsAt ||
+      (Date.parse(event.endsAt.slice(0, 10)) - Date.parse(event.startsAt.slice(0, 10))) /
+        86_400_000 <
         SHIFT_DAYS_MAX,
     {
       path: ['endsAt'],

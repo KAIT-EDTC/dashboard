@@ -18,7 +18,7 @@ const maxText = (label: string, max: number) =>
   z
     .string()
     .trim()
-    .refine((v) => countChars(v) <= max, `${label}は${max}文字以内にしてください`)
+    .refine((text) => countChars(text) <= max, `${label}は${max}文字以内にしてください`)
 
 /** 活動報告書の文章の項目 */
 const maxChars = (field: 'content' | 'reflection' | 'notes') =>
@@ -47,22 +47,26 @@ export type ReportDraftInput = z.input<typeof reportDraftSchema>
 export const reportSubmitSchema = reportDraftSchema.extend({
   division: z.enum(DIVISIONS, `${REPORT_FIELD_LABELS.division}を選んでください`),
   role: reportDraftSchema.shape.role.refine(
-    (v) => v.length > 0,
+    (role) => role.length > 0,
     `${REPORT_FIELD_LABELS.role}を入力してください`,
   ),
   content: reportDraftSchema.shape.content.refine(
-    (v) => v.length > 0,
+    (content) => content.length > 0,
     `${REPORT_FIELD_LABELS.content}を入力してください`,
   ),
   reflection: reportDraftSchema.shape.reflection
-    .refine((v) => v.length > 0, `${REPORT_FIELD_LABELS.reflection}を入力してください`)
     .refine(
-      (v) => v.length === 0 || countChars(v) >= REPORT_LIMITS.reflection.min,
+      (reflection) => reflection.length > 0,
+      `${REPORT_FIELD_LABELS.reflection}を入力してください`,
+    )
+    .refine(
+      (reflection) =>
+        reflection.length === 0 || countChars(reflection) >= REPORT_LIMITS.reflection.min,
       `${REPORT_FIELD_LABELS.reflection}は${REPORT_LIMITS.reflection.min}文字以上にしてください`,
     ),
   rating: rating
     .nullable()
-    .refine((v) => v !== null, `${REPORT_FIELD_LABELS.rating}を選んでください`),
+    .refine((value) => value !== null, `${REPORT_FIELD_LABELS.rating}を選んでください`),
 })
 
 /** 新しく作るとき（イベント選択後の作成ページから） */
@@ -81,7 +85,7 @@ const analysisMinMessage = `自己分析は${SUMMARY_LIMITS.analysis.min}文字�
 export const summaryDraftSchema = z.object({
   division: z.enum(DIVISIONS).nullable(),
   content: maxText(SUMMARY_FIELD_LABELS.content, SUMMARY_LIMITS.content.max).refine(
-    (v) => v.split('\n').length <= SUMMARY_LIMITS.content.lines,
+    (content) => content.split('\n').length <= SUMMARY_LIMITS.content.lines,
     `活動内容は${SUMMARY_LIMITS.content.lines}行以内にしてください`,
   ),
   hosting: z.enum(HOSTINGS).nullable(),
@@ -98,26 +102,29 @@ export type SummaryDraftInput = z.input<typeof summaryDraftSchema>
 export const summarySubmitSchema = summaryDraftSchema.extend({
   division: z.enum(DIVISIONS, '所属部署を選んでください'),
   content: summaryDraftSchema.shape.content.refine(
-    (v) => v.length > 0,
+    (content) => content.length > 0,
     '活動内容を入力してください',
   ),
   hosting: z.enum(HOSTINGS, '主催か参加かを選んでください'),
-  overview: summaryDraftSchema.shape.overview.refine((v) => v.length > 0, '総評を入力してください'),
+  overview: summaryDraftSchema.shape.overview.refine(
+    (overview) => overview.length > 0,
+    '総評を入力してください',
+  ),
   impressions: summaryDraftSchema.shape.impressions.refine(
-    (v) => v.length > 0,
+    (impressions) => impressions.length > 0,
     '所感を入力してください',
   ),
   analyses: z
     .array(
       analysis.extend({
         text: analysis.shape.text.refine(
-          (v) => v.length === 0 || countChars(v) >= SUMMARY_LIMITS.analysis.min,
+          (text) => text.length === 0 || countChars(text) >= SUMMARY_LIMITS.analysis.min,
           analysisMinMessage,
         ),
       }),
     )
     .max(200),
-  rating: rating.nullable().refine((v) => v !== null, '総合評価を選んでください'),
+  rating: rating.nullable().refine((value) => value !== null, '総合評価を選んでください'),
 })
 
 export const summaryCreateSchema = summaryDraftSchema.extend({ eventId: z.string().min(1) })
@@ -143,7 +150,7 @@ const reviewComment = z
   .string()
   .trim()
   .refine(
-    (v) => countChars(v) <= REPORT_LIMITS.reviewComment.max,
+    (comment) => countChars(comment) <= REPORT_LIMITS.reviewComment.max,
     `コメントは${REPORT_LIMITS.reviewComment.max}文字以内にしてください`,
   )
 
@@ -160,8 +167,8 @@ export const inlineCommentSchema = z
     body: reviewComment,
     suggestion: z.string().max(2000).nullable().default(null),
   })
-  .refine((v) => v.end > v.start, { path: ['end'], message: '範囲が正しくありません' })
-  .refine((v) => v.body.length > 0 || v.suggestion !== null, {
+  .refine((range) => range.end > range.start, { path: ['end'], message: '範囲が正しくありません' })
+  .refine((comment) => comment.body.length > 0 || comment.suggestion !== null, {
     path: ['body'],
     message: 'コメントか書き直し案を入力してください',
   })
@@ -177,7 +184,7 @@ export const reportReviewSchema = z.discriminatedUnion('decision', [
         .array(inlineCommentSchema)
         .max(REPORT_LIMITS.inlineComments.max, '範囲コメントが多すぎます'),
     })
-    .refine((v) => v.comment.length > 0 || v.comments.length > 0, {
+    .refine((review) => review.comment.length > 0 || review.comments.length > 0, {
       path: ['comment'],
       message: '差し戻すときは、全体へのコメントか範囲コメントを1つ以上付けてください',
     }),

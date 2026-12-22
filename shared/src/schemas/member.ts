@@ -11,7 +11,7 @@ const handle = z
   .string()
   .trim()
   .regex(/^@?[A-Za-z0-9_.-]{0,39}$/, 'ユーザー名の形式が正しくありません')
-  .transform((v) => v.replace(/^@/, ''))
+  .transform((userName) => userName.replace(/^@/, ''))
 
 export const registrationSchema = z.object({
   lastName: name('姓'),

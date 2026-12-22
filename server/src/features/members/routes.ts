@@ -16,7 +16,7 @@ function withDerived<T extends Pick<UserRow, 'enrollmentYear'>>(
 ) {
   return {
     ...user,
-    divisions: divisions.map((d) => d.division),
+    divisions: divisions.map((divisionRow) => divisionRow.division),
     grade: gradeOf(user.enrollmentYear),
   }
 }

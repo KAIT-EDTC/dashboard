@@ -15,14 +15,14 @@ const draftText = (field: AnnualReportField) =>
     .string()
     .trim()
     .refine(
-      (v) => countChars(v) <= max,
+      (text) => countChars(text) <= max,
       `${ANNUAL_REPORT_FIELD_LABELS[field]}は${max}文字以内にしてください`,
     )
 
 /** 提出。最低文字数も確認する */
 const submitText = (field: AnnualReportField) =>
   draftText(field).refine(
-    (v) => countChars(v) >= min,
+    (text) => countChars(text) >= min,
     `${ANNUAL_REPORT_FIELD_LABELS[field]}は${min}文字以上書いてください`,
   )
 

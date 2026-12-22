@@ -58,7 +58,7 @@ export const devLoginRoute = new Hono<AppEnv>()
     return c.json({
       users: rows.map(({ divisions, ...user }) => ({
         ...user,
-        divisions: divisions.map((d) => d.division),
+        divisions: divisions.map((divisionRow) => divisionRow.division),
       })),
     })
   })

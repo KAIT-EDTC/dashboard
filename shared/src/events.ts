@@ -64,9 +64,9 @@ export type ItemKind = (typeof ITEM_KINDS)[number]
 
 /** 2つの時間帯が重なるか（`YYYY-MM-DDTHH:mm` の文字列比較。終わりと始まりが同じ時刻なら重ならない） */
 export const timesOverlap = (
-  a: { startsAt: string; endsAt: string },
-  b: { startsAt: string; endsAt: string },
-) => a.startsAt < b.endsAt && b.startsAt < a.endsAt
+  first: { startsAt: string; endsAt: string },
+  second: { startsAt: string; endsAt: string },
+) => first.startsAt < second.endsAt && second.startsAt < first.endsAt
 
 /** シフトの時間帯で選べる時刻（時）。終了は 24 まで */
 export const SHIFT_HOUR_MIN = 0
@@ -74,7 +74,7 @@ export const SHIFT_HOUR_MAX = 24
 /** シフトを組める日数の上限（イベントの開始日から終了日まで） */
 export const SHIFT_DAYS_MAX = 7
 
-const pad2 = (n: number) => String(n).padStart(2, '0')
+const pad2 = (value: number) => String(value).padStart(2, '0')
 
 /** 時（9）→ 09:00。24 は 24:00 と書く */
 export const hourLabel = (hour: number) => `${pad2(hour)}:00`
@@ -96,11 +96,11 @@ export function shiftDays(event: { startsAt: string; endsAt: string | null }): s
   const last = (event.endsAt ?? event.startsAt).slice(0, 10)
   const days: string[] = []
   for (
-    const d = new Date(`${first}T00:00:00Z`);
+    const date = new Date(`${first}T00:00:00Z`);
     days.length < SHIFT_DAYS_MAX;
-    d.setUTCDate(d.getUTCDate() + 1)
+    date.setUTCDate(date.getUTCDate() + 1)
   ) {
-    const day = d.toISOString().slice(0, 10)
+    const day = date.toISOString().slice(0, 10)
     if (day > last) break
     days.push(day)
   }
@@ -111,11 +111,11 @@ export function shiftDays(event: { startsAt: string; endsAt: string | null }): s
 export function shiftHours(range: { startsAt: string; endsAt: string }): string[] {
   const slots: string[] = []
   for (
-    const d = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`);
+    const date = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`);
     slots.length < SHIFT_DAYS_MAX * 24;
-    d.setUTCHours(d.getUTCHours() + 1)
+    date.setUTCHours(date.getUTCHours() + 1)
   ) {
-    const slot = d.toISOString().slice(0, 16)
+    const slot = date.toISOString().slice(0, 16)
     if (slot >= range.endsAt) break
     slots.push(slot)
   }
