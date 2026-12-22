@@ -79,10 +79,10 @@ const padToTwoDigits = (value: number) => String(value).padStart(2, '0')
 /** 時（9）→ 09:00。24 は 24:00 と書く */
 export const formatHour = (hour: number) => `${padToTwoDigits(hour)}:00`
 
-/** 1時間の枠の開始（`YYYY-MM-DDTHH:00`）。出られない時間はこの形で保存する */
+/** 日付と時から日時を作る（`YYYY-MM-DDTHH:00`）。シフトに出られない1時間は、その始まりをこの形で保存する */
 export const toHourStart = (day: string, hour: number) => `${day}T${padToTwoDigits(hour)}:00`
 
-/** 枠の終わりの日時。24時は翌日の0時にする（文字列比較で前後が分かるように） */
+/** toHourStart と同じだが、24時は翌日の0時にする（文字列比較で前後が分かるように）。シフトの終わりに使う */
 export function toDateTime(day: string, hour: number): string {
   if (hour < 24) return toHourStart(day, hour)
   const next = new Date(`${day}T00:00:00Z`)
@@ -95,31 +95,31 @@ export function listShiftDays(event: { startsAt: string; endsAt: string | null }
   const first = event.startsAt.slice(0, 10)
   const last = (event.endsAt ?? event.startsAt).slice(0, 10)
   const days: string[] = []
-  for (
-    const date = new Date(`${first}T00:00:00Z`);
-    days.length < SHIFT_DAYS_MAX;
-    date.setUTCDate(date.getUTCDate() + 1)
-  ) {
+
+  // 開始日から1日ずつ進める。文字列のまま計算するため、UTC として扱う（時差の計算は入らない）
+  const date = new Date(`${first}T00:00:00Z`)
+  while (days.length < SHIFT_DAYS_MAX) {
     const day = date.toISOString().slice(0, 10)
     if (day > last) break
     days.push(day)
+    date.setUTCDate(date.getUTCDate() + 1)
   }
   return days
 }
 
-/** シフトの時間帯にかかる1時間ごとの枠（`YYYY-MM-DDTHH:00`）。出られない時間はこの中から選ぶ */
+/** シフトの時間帯を1時間ごとに区切った、それぞれの始まり（`YYYY-MM-DDTHH:00`）。出られない時間はこの中から選ぶ */
 export function listShiftHours(range: { startsAt: string; endsAt: string }): string[] {
-  const slots: string[] = []
-  for (
-    const date = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`);
-    slots.length < SHIFT_DAYS_MAX * 24;
+  const hours: string[] = []
+
+  // 始まりの時刻から1時間ずつ進める。listShiftDays と同じく UTC として扱う
+  const date = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`)
+  while (hours.length < SHIFT_DAYS_MAX * 24) {
+    const hour = date.toISOString().slice(0, 16)
+    if (hour >= range.endsAt) break
+    hours.push(hour)
     date.setUTCHours(date.getUTCHours() + 1)
-  ) {
-    const slot = date.toISOString().slice(0, 16)
-    if (slot >= range.endsAt) break
-    slots.push(slot)
   }
-  return slots
+  return hours
 }
 
 /** イベントに添付できるファイルの上限（1ファイルあたりのバイト数と、1イベントあたりの個数） */

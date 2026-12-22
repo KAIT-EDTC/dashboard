@@ -161,10 +161,9 @@ export const formatDivisionHead = (division: Division) => `${division}長`
 
 /** 役職の表示（代表・本部長・営業部長 など） */
 export function listPositionLabels(user: Position): string[] {
-  return [
-    ...(user.officer ? [OFFICER_LABELS[user.officer]] : []),
-    ...user.headOf.map(formatDivisionHead),
-  ]
+  const divisionHeadLabels = user.headOf.map(formatDivisionHead)
+  if (!user.officer) return divisionHeadLabels
+  return [OFFICER_LABELS[user.officer], ...divisionHeadLabels]
 }
 
 /**

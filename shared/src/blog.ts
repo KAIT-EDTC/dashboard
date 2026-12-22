@@ -60,24 +60,31 @@ export type BlogPostContent = {
 
 /** 2026-05-16 + yugyou → 26-05-16-yugyou（連番を付ける前の記事ID） */
 export function buildArticleIdBase(eventDate: string, category: string): string {
-  const matched = eventDate.match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  if (!matched || !isBlogCategoryId(category)) return ''
-  return `${matched[1].slice(2)}-${matched[2]}-${matched[3]}-${category}`
+  const isDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDate)
+  if (!isDate || !isBlogCategoryId(category)) return ''
+
+  // 西暦の上 2 桁を除く（2026-05-16 → 26-05-16）
+  const shortDate = eventDate.slice(2)
+  return `${shortDate}-${category}`
 }
 
 /** buildArticleIdBase の形に連番を付けた形（base または base-2, base-3…）か */
 export function matchesArticleIdBase(articleId: string, base: string): boolean {
-  return !!base && (articleId === base || new RegExp(`^${base}-[2-9]\\d*$`).test(articleId))
+  if (!base) return false
+  if (articleId === base) return true
+
+  // base-2 のように、2 以上の番号が後ろに付いた形か
+  const numberedPattern = new RegExp(`^${base}-[2-9]\\d*$`)
+  return numberedPattern.test(articleId)
 }
+
+/** Markdown の画像 ![説明](パス) と ![説明](パス "タイトル")。1 つ目の () が説明、2 つ目がパス */
+const MARKDOWN_IMAGE_PATTERN = /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g
 
 /** 本文中の画像（![alt](src)）をすべて取り出す */
 export function findImagesInBody(body: string): { alt: string; src: string }[] {
-  return [...body.matchAll(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map(
-    (matched) => ({
-      alt: matched[1].trim(),
-      src: matched[2],
-    }),
-  )
+  const matches = [...body.matchAll(MARKDOWN_IMAGE_PATTERN)]
+  return matches.map((matched) => ({ alt: matched[1].trim(), src: matched[2] }))
 }
 
 /** ./img-xxxxxxxx.webp → img-xxxxxxxx.webp（アップロード画像でなければ null） */
@@ -90,10 +97,15 @@ export function parseUploadedImageName(src: string): string | null {
 export function listReferencedImages(
   content: Pick<BlogPostContent, 'thumbnail' | 'body'>,
 ): string[] {
-  const names = findImagesInBody(content.body)
-    .map((image) => parseUploadedImageName(image.src))
-    .filter((name): name is string => !!name)
-  return [...new Set([...(content.thumbnail ? [content.thumbnail] : []), ...names])]
+  const names: string[] = []
+  if (content.thumbnail) names.push(content.thumbnail)
+  for (const image of findImagesInBody(content.body)) {
+    const name = parseUploadedImageName(image.src)
+    if (name) names.push(name)
+  }
+
+  // 同じ画像を何度も使っていても、1 回だけ数える
+  return [...new Set(names)]
 }
 
 /** YAMLの文字列。JSONの文字列リテラルはそのままYAMLのダブルクォート文字列として読める */
@@ -107,9 +119,10 @@ export function buildMarkdown(content: BlogPostContent): string {
     `author: ${toYamlString(content.authorName.trim())}`,
     `description: ${toYamlString(content.description.trim())}`,
     `category: ${content.category}`,
-    ...(content.pickup ? ['pickup: true'] : []),
-    ...(content.thumbnail ? [`thumbnail: ./${content.thumbnail}`] : []),
   ]
+  if (content.pickup) frontmatter.push('pickup: true')
+  if (content.thumbnail) frontmatter.push(`thumbnail: ./${content.thumbnail}`)
+
   const body = content.body.replace(/\r\n/g, '\n').trim()
   return `---\n${frontmatter.join('\n')}\n---\n\n${body}\n`
 }

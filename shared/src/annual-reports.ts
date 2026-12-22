@@ -34,8 +34,11 @@ export function getAnnualReportDeadline(fiscalYear: number): string {
 export function getAnnualReportOpenDate(fiscalYear: number): string {
   // 11月1日の曜日（0: 日曜）から、最初の金曜日を求めて1週足す
   const weekday = new Date(Date.UTC(fiscalYear, 10, 1)).getUTCDay()
-  const day = 1 + ((5 - weekday + 7) % 7) + 7
-  return `${fiscalYear}-11-${String(day).padStart(2, '0')}`
+  const FRIDAY = 5
+  const daysUntilFriday = (FRIDAY - weekday + 7) % 7
+  const firstFriday = 1 + daysUntilFriday
+  const secondFriday = firstFriday + 7
+  return `${fiscalYear}-11-${String(secondFriday).padStart(2, '0')}`
 }
 
 /** いま書く年度（4月始まりの今年度） */

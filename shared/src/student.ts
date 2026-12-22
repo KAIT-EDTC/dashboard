@@ -45,16 +45,24 @@ export function splitName(name: string): { lastName: string; firstName: string }
 /** 学籍番号 (YYFFNNN) から入学年度・学部・学科を得る */
 export function parseStudentId(studentId: string): StudentInfo | null {
   if (!/^\d{7}$/.test(studentId)) return null
-  const dept = DEPARTMENT_MAP[studentId.slice(2, 4)]
-  if (!dept) return null
+
+  // 例: 2424013 → 24（2024年度入学）・24（学部と学科の番号）・013（個人の番号）
+  const yearDigits = studentId.slice(0, 2)
+  const departmentCode = studentId.slice(2, 4)
+
+  const department = DEPARTMENT_MAP[departmentCode]
+  if (!department) return null
   return {
     studentId,
-    enrollmentYear: 2000 + Number(studentId.slice(0, 2)),
-    ...dept,
+    enrollmentYear: 2000 + Number(yearDigits),
+    ...department,
   }
 }
 
 /** 入学年度から現在の学年を求める（留年等は考慮しない） */
 export function calculateGrade(enrollmentYear: number, today: string | Date = new Date()): number {
-  return Math.max(1, getFiscalYear(today) - enrollmentYear + 1)
+  // 入学した年度は1年生なので1を足す（2024年度入学なら、2024年度は 2024 - 2024 + 1 = 1）
+  const grade = getFiscalYear(today) - enrollmentYear + 1
+  // 入学前（4月より前）に登録しても、0年生ではなく1年生とする
+  return Math.max(1, grade)
 }
