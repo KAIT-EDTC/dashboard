@@ -39,6 +39,76 @@ function Section({
   )
 }
 
+/** 参加者 1 人分の自己分析・活動報告書の状況・評価 */
+function MemberAnalysis({
+  member,
+  analysis,
+  rating,
+}: {
+  member: SummaryMember
+  analysis: string | undefined
+  rating: number | null
+}) {
+  return (
+    <li
+      className={css({
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'xs',
+        px: 'lg',
+        py: '12px',
+        borderTopWidth: '1px',
+        _first: { borderTopWidth: '0' },
+      })}
+    >
+      <span
+        className={css({
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 'sm',
+        })}
+      >
+        <Avatar user={member.user} size={24} />
+        {member.report?.id ? (
+          <Link
+            to={`/reports/${member.report.id}`}
+            className={css({ fontSize: 'sm', fontWeight: '600' })}
+          >
+            {formatFullName(member.user)}
+          </Link>
+        ) : (
+          <span className={css({ fontSize: 'sm', fontWeight: '600' })}>
+            {formatFullName(member.user)}
+          </span>
+        )}
+        {member.report?.role && <RoleBadge role={member.report.role} />}
+        {member.isWriter && !member.report ? (
+          <Badge tone="accent">担当者</Badge>
+        ) : (
+          member.report?.status !== 'approved' && (
+            <ReportStatusBadge status={member.report?.status ?? null} emptyLabel="未提出" />
+          )
+        )}
+        <span className={css({ ml: 'auto' })}>
+          <RatingMeter value={rating} />
+        </span>
+      </span>
+      <p
+        className={css({
+          fontSize: 'sm',
+          lineHeight: '1.8',
+          whiteSpace: 'pre-wrap',
+          overflowWrap: 'anywhere',
+          color: analysis ? 'fg' : 'fg.subtle',
+        })}
+      >
+        {analysis || '—'}
+      </p>
+    </li>
+  )
+}
+
 type SummaryTextField = 'content' | 'overview' | 'impressions' | 'notes'
 const EMPTY_TEXT: Record<SummaryTextField, string> = {
   content: '—',
@@ -100,68 +170,13 @@ export function SummaryView({ report, members, photos, aside, renderText, render
           ) : (
             <ul>
               {members.map((member) => (
-                <li
+                <MemberAnalysis
                   key={member.user.id}
-                  className={css({
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'xs',
-                    px: 'lg',
-                    py: '12px',
-                    borderTopWidth: '1px',
-                    _first: { borderTopWidth: '0' },
-                  })}
-                >
-                  <span
-                    className={css({
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      gap: 'sm',
-                    })}
-                  >
-                    <Avatar user={member.user} size={24} />
-                    {member.report?.id ? (
-                      <Link
-                        to={`/reports/${member.report.id}`}
-                        className={css({ fontSize: 'sm', fontWeight: '600' })}
-                      >
-                        {formatFullName(member.user)}
-                      </Link>
-                    ) : (
-                      <span className={css({ fontSize: 'sm', fontWeight: '600' })}>
-                        {formatFullName(member.user)}
-                      </span>
-                    )}
-                    {member.report?.role && <RoleBadge role={member.report.role} />}
-                    {member.isWriter && !member.report ? (
-                      <Badge tone="accent">担当者</Badge>
-                    ) : (
-                      member.report?.status !== 'approved' && (
-                        <ReportStatusBadge
-                          status={member.report?.status ?? null}
-                          emptyLabel="未提出"
-                        />
-                      )
-                    )}
-                    <span className={css({ ml: 'auto' })}>
-                      <RatingMeter
-                        value={member.report?.rating ?? (member.isWriter ? report.rating : null)}
-                      />
-                    </span>
-                  </span>
-                  <p
-                    className={css({
-                      fontSize: 'sm',
-                      lineHeight: '1.8',
-                      whiteSpace: 'pre-wrap',
-                      overflowWrap: 'anywhere',
-                      color: findAnalysis(member.user.id) ? 'fg' : 'fg.subtle',
-                    })}
-                  >
-                    {findAnalysis(member.user.id) || '—'}
-                  </p>
-                </li>
+                  member={member}
+                  analysis={findAnalysis(member.user.id)}
+                  // 担当者が活動報告書を書いていなければ、総合評価をその人の評価にする
+                  rating={member.report?.rating ?? (member.isWriter ? report.rating : null)}
+                />
               ))}
             </ul>
           )}

@@ -1,25 +1,5 @@
 {
-  "client/app/features/annual-reports/AnnualReportView.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
-  "client/app/features/reports/ApprovalProgress.tsx": {
-    "no-nested-ternary": {
-      "count": 2
-    }
-  },
-  "client/app/features/reports/CommentableText.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
   "client/app/features/reports/ReportLists.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
-  "client/app/features/reports/ReviewPanel.tsx": {
     "no-nested-ternary": {
       "count": 1
     }

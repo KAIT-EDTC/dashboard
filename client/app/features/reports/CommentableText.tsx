@@ -61,7 +61,16 @@ function countCharsBefore(container: Node, node: Node, offset: number): number {
   return fragment.textContent?.length ?? 0
 }
 
-/** 範囲の境界で文字列を区切り、それぞれの区間にかかっている印を付ける */
+/** 区間に重なっている印から、塗る色を 1 つ選ぶ（いま書いている箇所の青を優先）。印がなければ null */
+function pickTone(covering: Mark[]): Mark['tone'] | null {
+  if (covering.length === 0) return null
+  return covering.some((mark) => mark.tone === 'selecting') ? 'selecting' : 'request'
+}
+
+/**
+ * 範囲の境界で文字列を区切り、それぞれの区間にかかっている印を付ける。
+ * 例: 10 文字の文に 3〜6 文字目の印があれば、0〜3・3〜6・6〜10 の 3 つに分かれる
+ */
 export function splitByMarks(text: string, marks: Mark[]) {
   const points = new Set([0, text.length])
   for (const mark of marks) {
@@ -69,71 +78,40 @@ export function splitByMarks(text: string, marks: Mark[]) {
     points.add(Math.max(0, Math.min(text.length, mark.end)))
   }
   const sorted = [...points].sort((a, b) => a - b)
+  // 隣り合う 2 つの境界が、1 つの区間の始まりと終わりになる
   return sorted.slice(0, -1).map((start, index) => {
     const end = sorted[index + 1]
     const covering = marks.filter((mark) => mark.start < end && mark.end > start)
-    const tone: Mark['tone'] | null = covering.some((mark) => mark.tone === 'selecting')
-      ? 'selecting'
-      : covering.length > 0
-        ? 'request'
-        : null
     // この区間で終わる印の番号は、区間の直後に出す
     const numbers = marks
       .filter((mark) => mark.number !== undefined && mark.end === end)
       .map((mark) => mark.number as number)
-    return { start, end, tone, numbers }
+    return { start, end, tone: pickTone(covering), numbers }
   })
 }
 
-type Props = {
-  text: string
-  marks?: Mark[]
-  /** 渡すと、選んだ範囲の近くに「コメント」「書き直しを提案」が出る */
-  onRequest?: (range: TextRange, mode: RequestMode) => void
+/** 前後の空白・改行を除いた範囲にする */
+function trimRange(text: string, rangeStart: number, rangeEnd: number) {
+  let start = rangeStart
+  let end = rangeEnd
+  while (start < end && /\s/.test(text[start])) start++
+  while (end > start && /\s/.test(text[end - 1])) end--
+  return { start, end }
 }
 
-/** 本文の表示。修正依頼の箇所に赤い印と番号を付け、選んだ範囲にその場で依頼を付けられる */
-export function CommentableText({ text, marks = [], onRequest }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [picked, setPicked] = useState<(TextRange & { top: number; left: number }) | null>(null)
-
-  const handleSelect = () => {
-    const container = containerRef.current
-    const selection = window.getSelection()
-    if (!onRequest || !container) return
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
-      setPicked(null)
-      return
-    }
-    const range = selection.getRangeAt(0)
-    if (!container.contains(range.startContainer) || !container.contains(range.endContainer)) return
-    let start = countCharsBefore(container, range.startContainer, range.startOffset)
-    let end = countCharsBefore(container, range.endContainer, range.endOffset)
-    // 前後の空白・改行は範囲に含めない
-    while (start < end && /\s/.test(text[start])) start++
-    while (end > start && /\s/.test(text[end - 1])) end--
-    if (end <= start) {
-      setPicked(null)
-      return
-    }
-    const rect = range.getBoundingClientRect()
-    const box = container.getBoundingClientRect()
-    setPicked({
-      start,
-      end,
-      quote: text.slice(start, end),
-      top: rect.bottom - box.top + 6,
-      left: Math.max(0, Math.min(rect.left - box.left, box.width - 240)),
-    })
+/** 選んだ範囲のすぐ下にボタンを出す位置。右にはみ出さないように、ボタンの幅（240px）の分を空ける */
+function placeToolbar(range: Range, container: HTMLElement) {
+  const selectionBox = range.getBoundingClientRect()
+  const containerBox = container.getBoundingClientRect()
+  const left = Math.min(selectionBox.left - containerBox.left, containerBox.width - 240)
+  return {
+    top: selectionBox.bottom - containerBox.top + 6,
+    left: Math.max(0, left),
   }
+}
 
-  const choose = (mode: RequestMode) => {
-    if (!picked || !onRequest) return
-    onRequest({ start: picked.start, end: picked.end, quote: picked.quote }, mode)
-    setPicked(null)
-    window.getSelection()?.removeAllRanges()
-  }
-
+/** 本文を、印の付いた部分・付かない部分・番号に分けて並べる */
+function renderMarkedText(text: string, marks: Mark[]): ReactNode[] {
   const content: ReactNode[] = []
   for (const segment of splitByMarks(text, marks)) {
     const value = text.slice(segment.start, segment.end)
@@ -154,6 +132,53 @@ export function CommentableText({ text, marks = [], onRequest }: Props) {
       )
     }
   }
+  return content
+}
+
+type Props = {
+  text: string
+  marks?: Mark[]
+  /** 渡すと、選んだ範囲の近くに「コメント」「書き直しを提案」が出る */
+  onRequest?: (range: TextRange, mode: RequestMode) => void
+}
+
+/** 本文の表示。修正依頼の箇所に赤い印と番号を付け、選んだ範囲にその場で依頼を付けられる */
+export function CommentableText({ text, marks = [], onRequest }: Props) {
+  // 本文の DOM の中で、どこが選ばれたかを調べるために覚えておく
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [picked, setPicked] = useState<(TextRange & { top: number; left: number }) | null>(null)
+
+  /** マウスやキーボードで本文を選び終わったとき。選んだ範囲を覚えて、ボタンを出す */
+  const handleSelect = () => {
+    const container = containerRef.current
+    const selection = window.getSelection()
+    if (!onRequest || !container) return
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      setPicked(null)
+      return
+    }
+    const range = selection.getRangeAt(0)
+    if (!container.contains(range.startContainer) || !container.contains(range.endContainer)) return
+    const { start, end } = trimRange(
+      text,
+      countCharsBefore(container, range.startContainer, range.startOffset),
+      countCharsBefore(container, range.endContainer, range.endOffset),
+    )
+    if (end <= start) {
+      setPicked(null)
+      return
+    }
+    const position = placeToolbar(range, container)
+    setPicked({ start, end, quote: text.slice(start, end), ...position })
+  }
+
+  /** 「コメント」か「書き直しを提案」が押されたとき */
+  const choose = (mode: RequestMode) => {
+    if (!picked || !onRequest) return
+    onRequest({ start: picked.start, end: picked.end, quote: picked.quote }, mode)
+    setPicked(null)
+    window.getSelection()?.removeAllRanges()
+  }
 
   return (
     <div className={css({ position: 'relative' })}>
@@ -169,7 +194,7 @@ export function CommentableText({ text, marks = [], onRequest }: Props) {
           cursor: onRequest ? 'text' : undefined,
         })}
       >
-        {content}
+        {renderMarkedText(text, marks)}
       </div>
       {picked && (
         <div

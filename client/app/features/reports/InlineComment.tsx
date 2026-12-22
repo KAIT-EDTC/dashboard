@@ -167,9 +167,9 @@ export function RequestComposer({
   const [body, setBody] = useState('')
   const trimmedBody = body.trim()
   const tooLong = countChars(body) > REPORT_LIMITS.reviewComment.max
-  const canAdd =
-    !tooLong &&
-    (mode === 'suggest' ? suggestion !== quote || trimmedBody.length > 0 : trimmedBody.length > 0)
+  // コメントを書くか、書き直し案を元の文から変えれば追加できる
+  const hasRewritten = mode === 'suggest' && suggestion !== quote
+  const canAdd = !tooLong && (trimmedBody.length > 0 || hasRewritten)
 
   return (
     <div
