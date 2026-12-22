@@ -17,7 +17,7 @@ import { EventNotices, EventReports } from '~/features/reports/EventReports'
 import { EventSummary, SummaryButton } from '~/features/reports/EventSummary'
 import { LightReports } from '~/features/reports/LightReports'
 import { ApiError, api, unwrap } from '~/lib/api'
-import { catchApiError, readText, readTexts, type FormErrors } from '~/lib/form'
+import { catchApiError, readOptionalText, readText, readTexts, type FormErrors } from '~/lib/form'
 import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -28,122 +28,145 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   return unwrap(api.events[':id'].$get({ param: { id: params.eventId } }))
 }
 
-const parseBoolean = (value: string) => (value === '' ? undefined : value === 'true')
-const pickOption = <T extends string>(values: readonly T[], value: string, fallback: T): T =>
-  (values as readonly string[]).includes(value) ? (value as T) : fallback
-
-/** 出欠・持ち物・シフト・参加者の記録は、このページの各パネルから intent 付きで送られてくる */
+/**
+ * 出欠・持ち物・シフト・参加者の記録など、このページの操作はすべてここへ送られてくる。
+ * どの操作かは、各パネルのフォームに入っている intent という名前の値で見分ける
+ */
 export async function clientAction({
   request,
   params,
 }: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
   const form = await request.formData()
-  const id = params.eventId
-  const result = await catchApiError(async () => {
-    switch (readText(form, 'intent')) {
-      case 'rsvp':
-        return unwrap(
-          api.events[':id'].rsvp.$put({
-            param: { id },
-            json: {
-              status: pickOption(RSVP_STATUSES, readText(form, 'status'), 'going'),
-              comment: readText(form, 'comment'),
-            },
-          }),
-        )
-      case 'add-item':
-        return unwrap(
-          api.events[':id'].items.$post({
-            param: { id },
-            json: {
-              name: readText(form, 'name'),
-              ...parseBringer(readText(form, 'bringer')),
-              quantity: Number(readText(form, 'quantity') || 1),
-              note: readText(form, 'note'),
-            },
-          }),
-        )
-      case 'update-item':
-        return unwrap(
-          api.events[':id'].items[':itemId'].$patch({
-            param: { id, itemId: readText(form, 'itemId') },
-            json: {
-              // 編集モーダルは持ち物・数量・メモをまとめて送る
-              ...(form.has('name') && {
-                name: readText(form, 'name'),
-                quantity: Number(readText(form, 'quantity') || 1),
-                note: readText(form, 'note'),
-              }),
-              ...(form.has('bringer') && parseBringer(readText(form, 'bringer'))),
-              ...(form.has('assigneeId') && { assigneeId: readText(form, 'assigneeId') || null }),
-              ...(form.has('prepared') && { prepared: parseBoolean(readText(form, 'prepared')) }),
-            },
-          }),
-        )
-      case 'availability':
-        return unwrap(
-          api.events[':id'].shifts.availability.$put({
-            param: { id },
-            json: { unavailable: readTexts(form, 'unavailable') },
-          }),
-        )
-      case 'join-shift':
-        return unwrap(
-          api.events[':id'].shifts[':shiftId'].me.$put({
-            param: { id, shiftId: readText(form, 'shiftId') },
-            json: { joined: readText(form, 'joined') === 'true' },
-          }),
-        )
-      case 'light-report':
-        return unwrap(
-          api.events[':id']['light-report'].$put({
-            param: { id },
-            json: { body: readText(form, 'body') },
-          }),
-        )
-      case 'delete-light-report':
-        return unwrap(api.events[':id']['light-report'].$delete({ param: { id } }))
-      case 'summary-writer':
-        return unwrap(
-          api.events[':id']['summary-writer'].$put({
-            param: { id },
-            json: { userId: readText(form, 'userId') || null },
-          }),
-        )
-      case 'delete-item':
-        return unwrap(
-          api.events[':id'].items[':itemId'].$delete({
-            param: { id, itemId: readText(form, 'itemId') },
-          }),
-        )
-      case 'upload-attachment': {
-        const files = readFiles(form, 'file')
-        if (files.length === 0) throw new ApiError(400, 'ファイルを選択してください')
-        const failed = await uploadAttachments(id, files)
-        if (failed.length > 0) throw new ApiError(400, failed.join('\n'))
-        return { ok: true }
-      }
-      case 'delete-attachment':
-        return unwrap(
-          api.events[':id'].attachments[':attachmentId'].$delete({
-            param: { id, attachmentId: readText(form, 'attachmentId') },
-          }),
-        )
-      case 'update-participant':
-        return unwrap(
-          api.events[':id'].participants[':userId'].$patch({
-            param: { id, userId: readText(form, 'userId') },
-            json: {
-              attended: parseBoolean(readText(form, 'attended')),
-              paid: parseBoolean(readText(form, 'paid')),
-            },
-          }),
-        )
-      default:
-        throw new Response('Unknown intent', { status: 400 })
-    }
-  })
+  const result = await catchApiError(() => sendOperation(params.eventId, form))
   return result.errors ?? { ok: true }
+}
+
+/** フォームの内容を、操作（intent）に合った API へ送る */
+async function sendOperation(id: string, form: FormData): Promise<unknown> {
+  switch (readText(form, 'intent')) {
+    // 出欠と参加者の記録
+    case 'rsvp': {
+      const answer = readText(form, 'status')
+      return unwrap(
+        api.events[':id'].rsvp.$put({
+          param: { id },
+          json: {
+            status: RSVP_STATUSES.find((status) => status === answer) ?? 'going',
+            comment: readText(form, 'comment'),
+          },
+        }),
+      )
+    }
+    case 'update-participant':
+      return unwrap(
+        api.events[':id'].participants[':userId'].$patch({
+          param: { id, userId: readText(form, 'userId') },
+          json: {
+            attended: readOptionalBoolean(form, 'attended'),
+            paid: readOptionalBoolean(form, 'paid'),
+          },
+        }),
+      )
+
+    // 持ち物
+    case 'add-item':
+      return unwrap(
+        api.events[':id'].items.$post({
+          param: { id },
+          json: { ...readItemText(form), ...parseBringer(readText(form, 'bringer')) },
+        }),
+      )
+    case 'update-item':
+      return unwrap(
+        api.events[':id'].items[':itemId'].$patch({
+          param: { id, itemId: readText(form, 'itemId') },
+          json: readItemChanges(form),
+        }),
+      )
+    case 'delete-item':
+      return unwrap(
+        api.events[':id'].items[':itemId'].$delete({
+          param: { id, itemId: readText(form, 'itemId') },
+        }),
+      )
+
+    // シフト
+    case 'join-shift':
+      return unwrap(
+        api.events[':id'].shifts[':shiftId'].me.$put({
+          param: { id, shiftId: readText(form, 'shiftId') },
+          json: { joined: readText(form, 'joined') === 'true' },
+        }),
+      )
+    case 'availability':
+      return unwrap(
+        api.events[':id'].shifts.availability.$put({
+          param: { id },
+          json: { unavailable: readTexts(form, 'unavailable') },
+        }),
+      )
+
+    // 報告書
+    case 'summary-writer':
+      return unwrap(
+        api.events[':id']['summary-writer'].$put({
+          param: { id },
+          json: { userId: readOptionalText(form, 'userId') },
+        }),
+      )
+    case 'light-report':
+      return unwrap(
+        api.events[':id']['light-report'].$put({
+          param: { id },
+          json: { body: readText(form, 'body') },
+        }),
+      )
+    case 'delete-light-report':
+      return unwrap(api.events[':id']['light-report'].$delete({ param: { id } }))
+
+    // 添付ファイル
+    case 'upload-attachment': {
+      const files = readFiles(form, 'file')
+      if (files.length === 0) throw new ApiError(400, 'ファイルを選択してください')
+      const failed = await uploadAttachments(id, files)
+      if (failed.length > 0) throw new ApiError(400, failed.join('\n'))
+      return
+    }
+    case 'delete-attachment':
+      return unwrap(
+        api.events[':id'].attachments[':attachmentId'].$delete({
+          param: { id, attachmentId: readText(form, 'attachmentId') },
+        }),
+      )
+    default:
+      throw new Response('Unknown intent', { status: 400 })
+  }
+}
+
+/** フォームで送られる値は文字列なので、'true' / 'false' を真偽値に直す。送られていなければ undefined（変更しない） */
+function readOptionalBoolean(form: FormData, name: string): boolean | undefined {
+  const value = readText(form, name)
+  if (value === '') return undefined
+  return value === 'true'
+}
+
+/** 持ち物のフォームの、名前・数量・メモ */
+function readItemText(form: FormData) {
+  return {
+    name: readText(form, 'name'),
+    quantity: Number(readText(form, 'quantity') || 1),
+    note: readText(form, 'note'),
+  }
+}
+
+/** 持ち物の変更。編集のフォームは全項目を、「準備済み」などのボタンは変える項目だけを送るので、送られた項目だけを集める */
+function readItemChanges(form: FormData) {
+  return {
+    ...(form.has('name') && readItemText(form)),
+    ...(form.has('bringer') && parseBringer(readText(form, 'bringer'))),
+    ...(form.has('assigneeId') && { assigneeId: readOptionalText(form, 'assigneeId') }),
+    ...(form.has('prepared') && { prepared: readOptionalBoolean(form, 'prepared') }),
+  }
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
