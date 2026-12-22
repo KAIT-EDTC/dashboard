@@ -220,11 +220,11 @@ export const events = sqliteTable(
     createdBy: text('created_by')
       .notNull()
       .references(() => users.id),
-    /** シフトを組むか。組むときは開始〜終了（時）を区切りで午前・午後に分けた枠を、イベントの日ごとに作る */
+    /** シフトを組むか。組むときは開始〜終了（時）を区切りで午前と午後に分け、イベントの日ごとにシフトを作る */
     hasShifts: integer('has_shifts', { mode: 'boolean' }).notNull().default(false),
     shiftStartHour: integer('shift_start_hour'),
     shiftEndHour: integer('shift_end_hour'),
-    /** 午前と午後の区切り（時）。無ければ1日1枠 */
+    /** 午前と午後の区切り（時）。無ければ分けずに、1日に1つのシフトを作る */
     shiftSplitHour: integer('shift_split_hour'),
     /** まとめ報告書の担当者（主催者が指名する） */
     summaryWriterId: text('summary_writer_id').references(() => users.id, { onDelete: 'set null' }),
@@ -248,7 +248,7 @@ export const eventParticipants = sqliteTable(
     attended: integer('attended', { mode: 'boolean' }).notNull().default(false),
     /** 参加費の支払い（主催者が記録） */
     paid: integer('paid', { mode: 'boolean' }).notNull().default(false),
-    /** 入っているシフトの中で出られない時間（1時間ごとの枠の開始 YYYY-MM-DDTHH:00）。本人が指定する */
+    /** 入っているシフトの中で出られない時間。1時間ごとに、始まる時刻（YYYY-MM-DDTHH:00）を並べる。本人が指定する */
     unavailable: text('unavailable', { mode: 'json' })
       .$type<string[]>()
       .notNull()
