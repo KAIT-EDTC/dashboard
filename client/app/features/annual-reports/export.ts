@@ -1,7 +1,7 @@
 import { toRomanizedName } from '@edtc/shared'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { api, unwrap } from '~/lib/api'
-import { download } from '~/features/reports/xlsx'
+import { downloadFiles } from '~/features/reports/download'
 import templateUrl from './template/annual-report.docx?url'
 import type { AnnualReportExport } from './types'
 
@@ -40,15 +40,13 @@ const escapeXml = (value: string) =>
 
 /** 文字列を段落の中身（改行は <w:br/>）にする。文字の大きさは様式の欄に合わせて 11pt */
 function buildRuns(value: string): string {
-  const rPr = '<w:rPr><w:rFonts w:hint="eastAsia"/><w:sz w:val="22"/></w:rPr>'
-  return value
-    .replace(/\r\n?|\v|\f/g, '\n')
-    .split('\n')
-    .map(
-      (line, lineIndex) =>
-        `<w:r>${rPr}${lineIndex > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`,
-    )
-    .join('')
+  const style = '<w:rPr><w:rFonts w:hint="eastAsia"/><w:sz w:val="22"/></w:rPr>'
+  const lines = value.replace(/\r\n?|\v|\f/g, '\n').split('\n')
+  const runs = lines.map((line, lineIndex) => {
+    const lineBreak = lineIndex > 0 ? '<w:br/>' : ''
+    return `<w:r>${style}${lineBreak}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`
+  })
+  return runs.join('')
 }
 
 /** 空欄の段落に文字を入れる。center なら中央に寄せる（上の表の欄） */
@@ -59,32 +57,39 @@ function fillParagraph(
   { center = false } = {},
 ): string {
   if (!value) return xml
+  // 段落は「開始タグ・段落の書式（<w:pPr>。無いこともある）・終了タグ」の並び
   const pattern = new RegExp(
     `(<w:p w14:paraId="${paraId}"[^>]*>)(<w:pPr>[\\s\\S]*?</w:pPr>)?(</w:p>)`,
   )
-  return xml.replace(pattern, (_match, open: string, pPr: string | undefined, close: string) => {
-    const props = center
-      ? (pPr ?? '<w:pPr></w:pPr>').replace('<w:pPr>', '<w:pPr><w:jc w:val="center"/>')
-      : (pPr ?? '')
-    return `${open}${props}${buildRuns(value)}${close}`
-  })
+  return xml.replace(
+    pattern,
+    (_match, startTag: string, style: string | undefined, endTag: string) => {
+      const newStyle = center ? addCentering(style ?? '<w:pPr></w:pPr>') : (style ?? '')
+      return `${startTag}${newStyle}${buildRuns(value)}${endTag}`
+    },
+  )
 }
+
+/** 段落の書式（<w:pPr>）に、中央寄せの指定を足す */
+const addCentering = (style: string) => style.replace('<w:pPr>', '<w:pPr><w:jc w:val="center"/>')
 
 /** 見出しの年度（様式では「(2」「02」「6」「年度)」に分かれている）を書き換える */
 function setTitleYear(xml: string, fiscalYear: number): string {
   return xml.replace(
     new RegExp(`<w:p w14:paraId="${PARAGRAPHS.title}"[\\s\\S]*?</w:p>`),
     (paragraph) => {
-      let first = true
+      // 1 つ目の「(2」に年度をまとめて入れ、残りの「02」「6」は空にする
+      let isFirst = true
       return paragraph.replace(/<w:t>(\(2|02|6)<\/w:t>/g, () => {
-        const text = first ? `(${fiscalYear}` : ''
-        first = false
+        const text = isFirst ? `(${fiscalYear}` : ''
+        isFirst = false
         return `<w:t>${text}</w:t>`
       })
     },
   )
 }
 
+/** 様式に 1 人分を入れた .docx を作る */
 function fillTemplate(
   template: Record<string, Uint8Array>,
   report: AnnualReportExport,
@@ -109,8 +114,16 @@ function fillTemplate(
 }
 
 /** ファイル名: 年度 + 書いた人のローマ字名（2026年度_年間報告書_TanakaTaro） */
-const buildFileName = (report: AnnualReportExport) =>
-  `${report.fiscalYear}年度_年間報告書_${toRomanizedName(report.author.lastNameKana, report.author.firstNameKana)}`
+function buildFileName({ fiscalYear, author }: AnnualReportExport): string {
+  const romanizedName = toRomanizedName(author.lastNameKana, author.firstNameKana)
+  return `${fiscalYear}年度_年間報告書_${romanizedName}`
+}
+
+/** Word 様式（.docx）を読み込んで展開する。.docx の中身は、XML などをまとめた zip になっている */
+async function loadTemplate(): Promise<Record<string, Uint8Array>> {
+  const response = await fetch(templateUrl)
+  return unzipSync(new Uint8Array(await response.arrayBuffer()))
+}
 
 /**
  * 承認済みの年間報告書を Word 様式で書き出す。1件なら .docx、複数なら1人1ファイルにまとめた .zip。
@@ -126,21 +139,12 @@ export async function exportAnnualReports(
   }
   const { reports } = await unwrap(api['annual-reports'].export.$get({ query }))
   if (reports.length === 0) return 0
-  const template = unzipSync(new Uint8Array(await (await fetch(templateUrl)).arrayBuffer()))
 
-  if (reports.length === 1) {
-    download(fillTemplate(template, reports[0]), `${buildFileName(reports[0])}.docx`, DOCX_TYPE)
-    return 1
-  }
-  // 同じ名前の人がいれば _2, _3 … を付ける
-  const used = new Map<string, number>()
-  const entries: Record<string, Uint8Array> = {}
-  for (const report of reports) {
-    const name = buildFileName(report)
-    const count = (used.get(name) ?? 0) + 1
-    used.set(name, count)
-    entries[`${count > 1 ? `${name}_${count}` : name}.docx`] = fillTemplate(template, report)
-  }
-  download(zipSync(entries), zipName, 'application/zip')
-  return reports.length
+  const template = await loadTemplate()
+  const files = reports.map((report) => ({
+    name: buildFileName(report),
+    build: () => fillTemplate(template, report),
+  }))
+  downloadFiles(files, { extension: 'docx', type: DOCX_TYPE, zipName })
+  return files.length
 }
