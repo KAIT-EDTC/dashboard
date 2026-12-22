@@ -38,11 +38,11 @@ export function RsvpPanel({
   isTarget: boolean
 }) {
   const fetcher = useFetcher<FormErrors | { ok: true }>()
-  const mine = event.participants.find((p) => p.userId === userId)
+  const myAnswer = event.participants.find((participant) => participant.userId === userId)
   const now = getNowInJst()
   const pastDeadline = !!event.rsvpDeadline && now > event.rsvpDeadline && !canManage
   // 回答し忘れたまま始まったイベントは、後から報告書を書けるように期限後でも回答できる
-  const lateAnswer = pastDeadline && !mine && event.startsAt <= now
+  const lateAnswer = pastDeadline && !myAnswer && event.startsAt <= now
   const closed = pastDeadline && !lateAnswer
   const error = fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
 
@@ -64,7 +64,7 @@ export function RsvpPanel({
           </Alert>
         )}
         {error && <Alert>{error}</Alert>}
-        {!isTarget && !mine && (
+        {!isTarget && !myAnswer && (
           <p className={css({ fontSize: 'sm', color: 'fg.muted' })}>
             このイベントは
             {event.targetDivisions.length > 0
@@ -81,7 +81,7 @@ export function RsvpPanel({
                 type="radio"
                 name="status"
                 value={status}
-                defaultChecked={mine?.status === status}
+                defaultChecked={myAnswer?.status === status}
                 required
                 className={css({ srOnly: true })}
               />
@@ -91,7 +91,7 @@ export function RsvpPanel({
         </fieldset>
         <input
           name="comment"
-          defaultValue={mine?.comment}
+          defaultValue={myAnswer?.comment}
           placeholder="コメント（遅れて参加します など）"
           maxLength={200}
           disabled={closed}
@@ -104,7 +104,7 @@ export function RsvpPanel({
           loading={fetcher.state !== 'idle'}
           disabled={closed}
         >
-          {mine ? '回答を更新' : '回答する'}
+          {myAnswer ? '回答を更新' : '回答する'}
         </Button>
       </fetcher.Form>
     </Card>

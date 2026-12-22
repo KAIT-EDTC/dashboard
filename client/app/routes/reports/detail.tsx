@@ -23,8 +23,8 @@ import { ReviewStatus, ReviewWorkspace } from '~/features/reports/ReviewPanel'
 import { SummaryForm } from '~/features/reports/SummaryForm'
 import { SummaryView } from '~/features/reports/SummaryView'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, zodErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { catchApiError, toFormErrors } from '~/lib/form'
+import { formatFullName } from '~/lib/format'
 import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -67,30 +67,30 @@ export async function clientAction({
     case 'save': {
       if (kind === 'summary') {
         const parsed = summaryDraftSchema.safeParse(content)
-        if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+        if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
         return run(() => unwrap(api.reports.summaries[':id'].$put({ param, json: parsed.data })))
       }
       const parsed = reportDraftSchema.safeParse(content)
-      if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
       return run(() => unwrap(api.reports[':id'].$put({ param, json: parsed.data })))
     }
     case 'submit': {
       if (kind === 'summary') {
         const parsed = summarySubmitSchema.safeParse(content)
-        if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+        if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
         return run(() =>
           unwrap(api.reports.summaries[':id'].submit.$post({ param, json: parsed.data })),
         )
       }
       const parsed = reportSubmitSchema.safeParse(content)
-      if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
       return run(() => unwrap(api.reports[':id'].submit.$post({ param, json: parsed.data })))
     }
     case 'withdraw':
       return run(() => unwrap(api.reports[':id'].withdraw.$post({ param })))
     case 'review': {
       const parsed = reportReviewSchema.safeParse(review)
-      if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
       return run(() => unwrap(api.reports[':id'].review.$post({ param, json: parsed.data })))
     }
   }
@@ -127,7 +127,7 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
               status={report.status}
               step={report.approvalSteps[report.currentStep]}
             />
-            {REPORT_KIND_LABELS[report.kind]} · {fullName(report.author)}
+            {REPORT_KIND_LABELS[report.kind]} · {formatFullName(report.author)}
           </span>
         }
         actions={report.status === 'approved' && <ExportButton reportId={report.id} />}

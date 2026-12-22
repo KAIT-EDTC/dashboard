@@ -63,19 +63,19 @@ export function filterMembers<
     grade: number
   },
 >(members: T[], filter: MemberFilter): T[] {
-  const q = filter.q.trim().toLowerCase()
-  return members.filter((m) => {
-    if (filter.division && !m.divisions.includes(filter.division)) return false
-    if (filter.grade && m.grade !== Number(filter.grade)) return false
-    if (!q) return true
+  const keyword = filter.q.trim().toLowerCase()
+  return members.filter((member) => {
+    if (filter.division && !member.divisions.includes(filter.division)) return false
+    if (filter.grade && member.grade !== Number(filter.grade)) return false
+    if (!keyword) return true
     const haystack = [
-      m.lastName + m.firstName,
-      m.lastNameKana + m.firstNameKana,
-      m.nickname,
-      ...m.interests,
+      member.lastName + member.firstName,
+      member.lastNameKana + member.firstNameKana,
+      member.nickname,
+      ...member.interests,
     ]
       .join(' ')
       .toLowerCase()
-    return haystack.includes(q)
+    return haystack.includes(keyword)
   })
 }

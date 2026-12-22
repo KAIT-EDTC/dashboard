@@ -4,11 +4,11 @@ import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { ProfileView } from '~/features/members/ProfileView'
 import { api, unwrap } from '~/lib/api'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
-  { title: `${data ? fullName(data.member) : 'メンバー'} | EDTC ダッシュボード` },
+  { title: `${data ? formatFullName(data.member) : 'メンバー'} | EDTC ダッシュボード` },
 ]
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {

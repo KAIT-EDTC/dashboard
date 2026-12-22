@@ -7,7 +7,7 @@ export type FormErrors = {
   fieldErrors?: Record<string, string>
 }
 
-export function zodErrors(error: z.ZodError): FormErrors {
+export function toFormErrors(error: z.ZodError): FormErrors {
   const fieldErrors: Record<string, string> = {}
   for (const issue of error.issues) {
     fieldErrors[issue.path.join('.')] ??= issue.message
@@ -17,10 +17,10 @@ export function zodErrors(error: z.ZodError): FormErrors {
 
 /** API呼び出しのエラーをフォームに表示できる形にする（リダイレクトなどのResponseはそのまま投げる） */
 export async function catchApiError<T>(
-  fn: () => Promise<T>,
+  callApi: () => Promise<T>,
 ): Promise<{ data: T; errors?: undefined } | { errors: FormErrors }> {
   try {
-    return { data: await fn() }
+    return { data: await callApi() }
   } catch (error) {
     if (error instanceof ApiError)
       return { errors: { error: error.message, fieldErrors: error.fieldErrors } }
@@ -28,20 +28,20 @@ export async function catchApiError<T>(
   }
 }
 
-export function text(form: FormData, name: string): string {
+export function readText(form: FormData, name: string): string {
   const value = form.get(name)
   return typeof value === 'string' ? value.trim() : ''
 }
 
-export function optionalText(form: FormData, name: string): string | null {
-  return text(form, name) || null
+export function readOptionalText(form: FormData, name: string): string | null {
+  return readText(form, name) || null
 }
 
-export function optionalInt(form: FormData, name: string): number | null {
-  const value = text(form, name)
+export function readOptionalInt(form: FormData, name: string): number | null {
+  const value = readText(form, name)
   return value === '' ? null : Number(value)
 }
 
-export function texts(form: FormData, name: string): string[] {
-  return form.getAll(name).filter((v): v is string => typeof v === 'string')
+export function readTexts(form: FormData, name: string): string[] {
+  return form.getAll(name).filter((value): value is string => typeof value === 'string')
 }

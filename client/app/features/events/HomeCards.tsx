@@ -21,7 +21,7 @@ const rowLink = css({
 
 export function UpcomingEventsCard({ events }: { events: EventListItem[] }) {
   // 対象外のイベントは催促しない
-  const unanswered = events.filter((e) => !e.myStatus && e.isTarget).length
+  const unanswered = events.filter((event) => !event.myStatus && event.isTarget).length
   return (
     <Card
       title="これからのイベント"

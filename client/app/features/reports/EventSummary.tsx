@@ -9,7 +9,7 @@ import { SelectField } from '~/components/ui/Field'
 import { ListIcon } from '~/components/ui/Icons'
 import type { EventDetail, EventDetailResponse } from '~/features/events/types'
 import type { FormErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 import { ExportButton } from './ExportButton'
 
 type Summary = EventDetailResponse['summary']
@@ -86,7 +86,7 @@ export function EventSummary({
           {writer ? (
             <>
               <Avatar user={writer} size={28} />
-              <span className={css({ fontWeight: '600' })}>{fullName(writer)}</span>
+              <span className={css({ fontWeight: '600' })}>{formatFullName(writer)}</span>
             </>
           ) : (
             <span className={css({ color: 'fg.subtle' })}>担当者未定</span>
@@ -117,7 +117,7 @@ export function EventSummary({
             <option value="">未定</option>
             {candidates.map((p) => (
               <option key={p.userId} value={p.userId}>
-                {fullName(p.user)}
+                {formatFullName(p.user)}
               </option>
             ))}
           </SelectField>

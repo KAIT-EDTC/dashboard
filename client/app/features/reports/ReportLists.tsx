@@ -7,7 +7,7 @@ import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { CalendarIcon, CheckIcon, EditIcon, FileTextIcon, PenIcon } from '~/components/ui/Icons'
-import { formatDateTime, formatTimestamp, fullName } from '~/lib/format'
+import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { annualReportPath, annualReportTitle } from '~/features/annual-reports/content'
@@ -321,7 +321,7 @@ export function ReviewList({
             >
               <Avatar user={row.author} size={24} />
               <span className={css({ fontSize: 'sm', fontWeight: '500' })}>
-                {fullName(row.author)}
+                {formatFullName(row.author)}
               </span>
             </span>
             <span className={titleStyle}>{row.title}</span>

@@ -12,22 +12,22 @@ import { Checkbox, SelectField, TextField } from '~/components/ui/Field'
 import { EditIcon, PackageIcon, PlusIcon, TrashIcon, UsersIcon } from '~/components/ui/Icons'
 import { EmptyState } from '~/components/ui/EmptyState'
 import type { FormErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 import type { EventDetail, EventItem } from './types'
 
 type Props = { event: EventDetail; userId: string; canManage: boolean }
 type Participants = EventDetail['participants']
 
 /** フォーム上の「持っていく人」: all=参加者全員 / 空=未定 / それ以外=担当者の userId */
-export function bringerToFields(bringer: string): { kind: ItemKind; assigneeId: string | null } {
+export function parseBringer(bringer: string): { kind: ItemKind; assigneeId: string | null } {
   if (bringer === 'all') return { kind: 'personal', assigneeId: null }
   return { kind: 'shared', assigneeId: bringer || null }
 }
 
-const bringerOf = (item: EventItem) => (item.kind === 'personal' ? 'all' : (item.assigneeId ?? ''))
+const getBringer = (item: EventItem) => (item.kind === 'personal' ? 'all' : (item.assigneeId ?? ''))
 
 /** 未定 → 担当者あり → 参加者全員 の順に並べる（同順位は元の順序） */
-const rank = (item: EventItem) => (item.kind === 'personal' ? 2 : item.assigneeId ? 1 : 0)
+const getSortOrder = (item: EventItem) => (item.kind === 'personal' ? 2 : item.assigneeId ? 1 : 0)
 
 function BringerOptions({ candidates }: { candidates: Participants }) {
   return (
@@ -36,9 +36,9 @@ function BringerOptions({ candidates }: { candidates: Participants }) {
       <option value="">未定（参加者から募集）</option>
       {candidates.length > 0 && (
         <optgroup label="参加者">
-          {candidates.map((p) => (
-            <option key={p.userId} value={p.userId}>
-              {fullName(p.user)}
+          {candidates.map((candidate) => (
+            <option key={candidate.userId} value={candidate.userId}>
+              {formatFullName(candidate.user)}
             </option>
           ))}
         </optgroup>
@@ -207,7 +207,7 @@ const listRowStyle = css({
   _first: { borderTopWidth: '0' },
 })
 
-const cell = {
+const cellStyles = {
   name: css({ gridColumn: '1', gridRow: '1', [WIDE]: { gridColumn: '1', gridRow: '1' } }),
   who: css({ gridColumn: '1', gridRow: '2', [WIDE]: { gridColumn: '2', gridRow: '1' } }),
   status: css({
@@ -256,17 +256,17 @@ function ItemRow({
   const busy = fetcher.state !== 'idle'
   // 参加を取り消した人が担当のままでも、選択肢から消えないようにする
   const options =
-    item.assignee && !candidates.some((p) => p.userId === item.assigneeId)
+    item.assignee && !candidates.some((candidate) => candidate.userId === item.assigneeId)
       ? [...candidates, { userId: item.assigneeId, user: item.assignee } as Participants[number]]
       : candidates
 
   return (
     <li className={listRowStyle}>
-      <div className={cell.name}>
+      <div className={cellStyles.name}>
         <ItemText item={item} />
       </div>
 
-      <div className={cell.who}>
+      <div className={cellStyles.who}>
         {item.kind === 'personal' ? (
           <span className={cx(whoStyle, css({ color: 'fg.muted' }))}>
             <UsersIcon size={18} />
@@ -275,7 +275,7 @@ function ItemRow({
         ) : item.assignee ? (
           <span className={whoStyle}>
             <Avatar user={item.assignee} size={22} />
-            {fullName(item.assignee)}
+            {formatFullName(item.assignee)}
             {item.assigneeId === userId && (
               <span className={css({ color: 'fg.muted' })}>（あなた）</span>
             )}
@@ -301,12 +301,12 @@ function ItemRow({
         )}
       </div>
 
-      <div className={cell.status}>
+      <div className={cellStyles.status}>
         <ItemStatus item={item} />
       </div>
 
       {canManage && (
-        <div className={cell.action}>
+        <div className={cellStyles.action}>
           <Button
             size="sm"
             aria-label={`${item.name}を編集`}
@@ -339,7 +339,7 @@ function ItemForm({
   const fetcher = useFetcher<FormErrors | { ok: true }>()
   const busy = fetcher.state !== 'idle'
   const deleting = busy && fetcher.formData?.get('intent') === 'delete-item'
-  const [bringer, setBringer] = useState(item ? bringerOf(item) : '')
+  const [bringer, setBringer] = useState(item ? getBringer(item) : '')
   const [prepared, setPrepared] = useState(item?.prepared ?? false)
   useEffect(() => {
     if (fetcher.state === 'idle' && fetcher.data && 'ok' in fetcher.data) onDone()
@@ -431,16 +431,18 @@ function ItemForm({
 }
 
 export function ItemList({ event, userId, canManage }: Props) {
-  const candidates = event.participants.filter((p) => p.status !== 'declined')
-  const participating = candidates.some((p) => p.userId === userId)
+  const candidates = event.participants.filter((participant) => participant.status !== 'declined')
+  const participating = candidates.some((candidate) => candidate.userId === userId)
   // 不参加と答えた人は名乗り出られない（まだ答えていない人は名乗り出られる）
-  const declined = event.participants.some((p) => p.userId === userId && p.status === 'declined')
-  const sorted = [...event.items].sort((a, b) => rank(a) - rank(b)) // Array#sort は安定
+  const declined = event.participants.some(
+    (participant) => participant.userId === userId && participant.status === 'declined',
+  )
+  const sorted = [...event.items].sort((a, b) => getSortOrder(a) - getSortOrder(b)) // Array#sort は安定
   // 全員で持っていくものは、参加する人にだけ「あなたが持っていくもの」として出す
-  const mine = sorted.filter(
+  const myItems = sorted.filter(
     (item) => item.assigneeId === userId || (item.kind === 'personal' && participating),
   )
-  const openCount = event.items.filter((item) => rank(item) === 0).length
+  const openCount = event.items.filter((item) => getSortOrder(item) === 0).length
   const [adding, setAdding] = useState(false)
 
   return (
@@ -456,7 +458,7 @@ export function ItemList({ event, userId, canManage }: Props) {
       }
     >
       <div className={css({ containerType: 'inline-size' })}>
-        {mine.length > 0 && <MyItems items={mine} />}
+        {myItems.length > 0 && <MyItems items={myItems} />}
 
         {event.items.length === 0 ? (
           <EmptyState icon={<PackageIcon size={28} />} title="持ち物はまだ登録されていません" />

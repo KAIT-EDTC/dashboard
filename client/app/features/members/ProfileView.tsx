@@ -5,30 +5,40 @@ import { Avatar } from '~/components/ui/Avatar'
 import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { DiscordIcon, ExternalLinkIcon, GitHubIcon, LinkIcon } from '~/components/ui/Icons'
-import { formatDate, fullName } from '~/lib/format'
+import { formatDate, formatFullName } from '~/lib/format'
 import { MemberBadges } from './MemberBadges'
 import type { MemberProfile } from './types'
 
 const LINKS: {
   key: 'github' | 'x' | 'instagram' | 'website'
   label: string
-  href: (v: string) => string
+  buildHref: (value: string) => string
   icon: ReactNode
 }[] = [
   {
     key: 'github',
     label: 'GitHub',
-    href: (v) => `https://github.com/${v}`,
+    buildHref: (value) => `https://github.com/${value}`,
     icon: <GitHubIcon size={16} />,
   },
-  { key: 'x', label: 'X', href: (v) => `https://x.com/${v}`, icon: <LinkIcon size={16} /> },
+  {
+    key: 'x',
+    label: 'X',
+    buildHref: (value) => `https://x.com/${value}`,
+    icon: <LinkIcon size={16} />,
+  },
   {
     key: 'instagram',
     label: 'Instagram',
-    href: (v) => `https://instagram.com/${v}`,
+    buildHref: (value) => `https://instagram.com/${value}`,
     icon: <LinkIcon size={16} />,
   },
-  { key: 'website', label: 'Web', href: (v) => v, icon: <ExternalLinkIcon size={16} /> },
+  {
+    key: 'website',
+    label: 'Web',
+    buildHref: (value) => value,
+    icon: <ExternalLinkIcon size={16} />,
+  },
 ]
 
 export function ProfileView({ profile, actions }: { profile: MemberProfile; actions?: ReactNode }) {
@@ -54,7 +64,7 @@ export function ProfileView({ profile, actions }: { profile: MemberProfile; acti
             {member.lastNameKana} {member.firstNameKana}
           </p>
           <h1 className={css({ fontSize: '2xl', fontWeight: '700' })}>
-            {fullName(member)}
+            {formatFullName(member)}
             {member.nickname && (
               <span className={css({ ml: 'sm', fontSize: 'lg', color: 'fg.muted' })}>
                 （{member.nickname}）
@@ -186,7 +196,7 @@ export function ProfileView({ profile, actions }: { profile: MemberProfile; acti
                   return (
                     <li key={link.key}>
                       <a
-                        href={link.href(value)}
+                        href={link.buildHref(value)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className={css({

@@ -2,11 +2,11 @@ import { redirect, useNavigation, useSubmit } from 'react-router'
 import { Button, ButtonLink } from '~/components/ui/Button'
 import { TrashIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { filesFrom, uploadAttachments } from '~/features/events/attachments'
+import { readFiles, uploadAttachments } from '~/features/events/attachments'
 import { parseEventForm } from '~/features/events/event-form'
 import { EventForm } from '~/features/events/EventForm'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, texts, zodErrors } from '~/lib/form'
+import { catchApiError, readTexts, toFormErrors } from '~/lib/form'
 import type { Route } from './+types/edit'
 
 export const meta: Route.MetaFunction = () => [{ title: 'イベントを編集 | EDTC ダッシュボード' }]
@@ -32,7 +32,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs) 
   }
 
   const parsed = parseEventForm(form)
-  if (!parsed.success) return zodErrors(parsed.error)
+  if (!parsed.success) return toFormErrors(parsed.error)
   const result = await catchApiError(() =>
     unwrap(api.events[':id'].$put({ param, json: parsed.data })),
   )
@@ -40,7 +40,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs) 
 
   // 削除を先に済ませてから追加する（個数の上限に収まるように）。失敗しても保存は取り消さず、詳細ページで知らせる
   let failed = 0
-  for (const attachmentId of texts(form, 'removeAttachmentIds')) {
+  for (const attachmentId of readTexts(form, 'removeAttachmentIds')) {
     const removal = await catchApiError(() =>
       unwrap(
         api.events[':id'].attachments[':attachmentId'].$delete({
@@ -50,7 +50,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs) 
     )
     if (removal.errors) failed++
   }
-  failed += (await uploadAttachments(params.eventId, filesFrom(form, 'files'))).length
+  failed += (await uploadAttachments(params.eventId, readFiles(form, 'files'))).length
   return redirect(`/events/${params.eventId}${failed > 0 ? `?attachFailed=${failed}` : ''}`)
 }
 

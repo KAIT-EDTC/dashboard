@@ -55,7 +55,7 @@ npm workspaces のモノレポ。
 ### client
 
 - `app/routes.ts` で URL とルートモジュールを対応させる。ログイン後の画面は `routes/app-layout.tsx` の配下。
-- データ取得と送信は各ルートの `clientLoader` / `clientAction` で行い、`lib/api.ts` の `unwrap(api....$get(...))` を通す。`unwrap` は 401 で `/login` へ redirect を投げ、それ以外の失敗は `ApiError` を投げる。フォームでは `lib/form.ts` の `catchApiError` / `zodErrors` でエラーを表示用の形にする。
+- データ取得と送信は各ルートの `clientLoader` / `clientAction` で行い、`lib/api.ts` の `unwrap(api....$get(...))` を通す。`unwrap` は 401 で `/login` へ redirect を投げ、それ以外の失敗は `ApiError` を投げる。フォームでは `lib/form.ts` の `catchApiError` / `toFormErrors` でエラーを表示用の形にする。
 - ルートの型は `./+types/<ファイル名>`（react-router typegen の生成物）から import する。
 - import エイリアスは `~` → `client/app`、`styled-system` → Panda の生成物。
 - 報告書のテンプレート（xlsx / docx）は `features/reports/template/` と `features/annual-reports/template/` にあり、エクスポートはブラウザ側で行う。

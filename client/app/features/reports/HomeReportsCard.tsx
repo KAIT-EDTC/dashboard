@@ -9,7 +9,7 @@ import { CheckIcon, FileTextIcon } from '~/components/ui/Icons'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { annualReportPath, annualReportTitle } from '~/features/annual-reports/content'
 import type { AnnualReviewItem, AnnualTarget } from '~/features/annual-reports/types'
-import { formatDateTime, formatTimestamp, fullName } from '~/lib/format'
+import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import type { ReportTarget, ReviewItem, SummaryTarget } from './types'
 
@@ -205,7 +205,7 @@ export function HomeReviewCard({
                       truncate: true,
                     })}
                   >
-                    {fullName(report.author)}
+                    {formatFullName(report.author)}
                     {report.submittedAt && `・${formatTimestamp(report.submittedAt)} 提出`}
                   </span>
                 </span>

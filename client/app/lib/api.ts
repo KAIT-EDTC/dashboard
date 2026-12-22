@@ -41,14 +41,14 @@ type SuccessBody<R> =
 export async function unwrap<R extends ClientResponse<unknown, number, string>>(
   request: Promise<R>,
 ): Promise<SuccessBody<R>> {
-  const res = await request
-  if (res.status === 401) throw redirect('/login')
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as {
+  const response = await request
+  if (response.status === 401) throw redirect('/login')
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as {
       error?: string
       fieldErrors?: Record<string, string>
     }
-    throw new ApiError(res.status, body.error ?? 'エラーが発生しました', body.fieldErrors)
+    throw new ApiError(response.status, body.error ?? 'エラーが発生しました', body.fieldErrors)
   }
-  return (await res.json()) as SuccessBody<R>
+  return (await response.json()) as SuccessBody<R>
 }

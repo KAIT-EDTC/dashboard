@@ -8,7 +8,7 @@ import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { SelectField } from '~/components/ui/Field'
 import { CheckIcon, SaveIcon, SendIcon, TrashIcon } from '~/components/ui/Icons'
-import { formatTimestamp, fullName } from '~/lib/format'
+import { formatTimestamp, formatFullName } from '~/lib/format'
 import type { Autosave } from './autosave'
 import { byPosition } from './content'
 import { RequestCard } from './InlineComment'
@@ -224,7 +224,7 @@ export function FormAlerts({
       {rejection && (
         <Alert tone="warning">
           <strong>
-            {rejection.reviewer ? `${fullName(rejection.reviewer)}さんから` : ''}修正依頼（
+            {rejection.reviewer ? `${formatFullName(rejection.reviewer)}さんから` : ''}修正依頼（
             {formatTimestamp(rejection.createdAt)}）
           </strong>
           {rejection.comment && `\n${rejection.comment}`}
@@ -366,7 +366,7 @@ export function DivisionApproverFields({
           <option value="">選んでください</option>
           {approvers.map((approver) => (
             <option key={approver.id} value={approver.id}>
-              {fullName(approver)}（{approver.positions.join('・')}）
+              {formatFullName(approver)}（{approver.positions.join('・')}）
             </option>
           ))}
         </SelectField>

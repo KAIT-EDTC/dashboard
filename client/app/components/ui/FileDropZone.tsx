@@ -13,8 +13,8 @@ type Props = {
 /** 「＋ ファイルを追加」ボタンか、ドラッグ＆ドロップでファイルを受け取る領域 */
 export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const [over, setOver] = useState(false)
-  const pick = (list: FileList | null) => {
+  const [isDragOver, setOver] = useState(false)
+  const passFiles = (list: FileList | null) => {
     if (list && list.length > 0) onFiles(Array.from(list))
   }
 
@@ -30,7 +30,7 @@ export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
       onDrop={(e) => {
         e.preventDefault()
         setOver(false)
-        if (!disabled) pick(e.dataTransfer.files)
+        if (!disabled) passFiles(e.dataTransfer.files)
       }}
       className={css({
         display: 'flex',
@@ -40,8 +40,8 @@ export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
         p: '12px',
         borderWidth: '1px',
         borderStyle: 'dashed',
-        borderColor: over ? 'accent' : 'border',
-        bg: over ? 'accent.subtle' : 'surface.subtle',
+        borderColor: isDragOver ? 'accent' : 'border',
+        bg: isDragOver ? 'accent.subtle' : 'surface.subtle',
         borderRadius: 'md',
         transition: 'border-color 0.15s, background 0.15s',
       })}
@@ -65,7 +65,7 @@ export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
         multiple
         hidden
         onChange={(e) => {
-          pick(e.currentTarget.files)
+          passFiles(e.currentTarget.files)
           e.currentTarget.value = ''
         }}
       />

@@ -7,9 +7,9 @@ import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { CategoryBadge } from '~/features/events/EventBadges'
 import { Alert } from '~/components/ui/Alert'
-import { filesFrom, uploadAttachments } from '~/features/events/attachments'
+import { readFiles, uploadAttachments } from '~/features/events/attachments'
 import { EventInfo } from '~/features/events/EventInfo'
-import { bringerToFields, ItemList } from '~/features/events/ItemList'
+import { parseBringer, ItemList } from '~/features/events/ItemList'
 import { ParticipantList } from '~/features/events/ParticipantList'
 import { RsvpPanel } from '~/features/events/RsvpPanel'
 import { ShiftList } from '~/features/events/ShiftList'
@@ -17,7 +17,7 @@ import { EventNotices, EventReports } from '~/features/reports/EventReports'
 import { EventSummary, SummaryButton } from '~/features/reports/EventSummary'
 import { LightReports } from '~/features/reports/LightReports'
 import { ApiError, api, unwrap } from '~/lib/api'
-import { catchApiError, text, texts, type FormErrors } from '~/lib/form'
+import { catchApiError, readText, readTexts, type FormErrors } from '~/lib/form'
 import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -28,8 +28,8 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   return unwrap(api.events[':id'].$get({ param: { id: params.eventId } }))
 }
 
-const bool = (value: string) => (value === '' ? undefined : value === 'true')
-const oneOf = <T extends string>(values: readonly T[], value: string, fallback: T): T =>
+const parseBoolean = (value: string) => (value === '' ? undefined : value === 'true')
+const pickOption = <T extends string>(values: readonly T[], value: string, fallback: T): T =>
   (values as readonly string[]).includes(value) ? (value as T) : fallback
 
 /** 出欠・持ち物・シフト・参加者の記録は、このページの各パネルから intent 付きで送られてくる */
@@ -40,14 +40,14 @@ export async function clientAction({
   const form = await request.formData()
   const id = params.eventId
   const result = await catchApiError(async () => {
-    switch (text(form, 'intent')) {
+    switch (readText(form, 'intent')) {
       case 'rsvp':
         return unwrap(
           api.events[':id'].rsvp.$put({
             param: { id },
             json: {
-              status: oneOf(RSVP_STATUSES, text(form, 'status'), 'going'),
-              comment: text(form, 'comment'),
+              status: pickOption(RSVP_STATUSES, readText(form, 'status'), 'going'),
+              comment: readText(form, 'comment'),
             },
           }),
         )
@@ -56,27 +56,27 @@ export async function clientAction({
           api.events[':id'].items.$post({
             param: { id },
             json: {
-              name: text(form, 'name'),
-              ...bringerToFields(text(form, 'bringer')),
-              quantity: Number(text(form, 'quantity') || 1),
-              note: text(form, 'note'),
+              name: readText(form, 'name'),
+              ...parseBringer(readText(form, 'bringer')),
+              quantity: Number(readText(form, 'quantity') || 1),
+              note: readText(form, 'note'),
             },
           }),
         )
       case 'update-item':
         return unwrap(
           api.events[':id'].items[':itemId'].$patch({
-            param: { id, itemId: text(form, 'itemId') },
+            param: { id, itemId: readText(form, 'itemId') },
             json: {
               // 編集モーダルは持ち物・数量・メモをまとめて送る
               ...(form.has('name') && {
-                name: text(form, 'name'),
-                quantity: Number(text(form, 'quantity') || 1),
-                note: text(form, 'note'),
+                name: readText(form, 'name'),
+                quantity: Number(readText(form, 'quantity') || 1),
+                note: readText(form, 'note'),
               }),
-              ...(form.has('bringer') && bringerToFields(text(form, 'bringer'))),
-              ...(form.has('assigneeId') && { assigneeId: text(form, 'assigneeId') || null }),
-              ...(form.has('prepared') && { prepared: bool(text(form, 'prepared')) }),
+              ...(form.has('bringer') && parseBringer(readText(form, 'bringer'))),
+              ...(form.has('assigneeId') && { assigneeId: readText(form, 'assigneeId') || null }),
+              ...(form.has('prepared') && { prepared: parseBoolean(readText(form, 'prepared')) }),
             },
           }),
         )
@@ -84,21 +84,21 @@ export async function clientAction({
         return unwrap(
           api.events[':id'].shifts.availability.$put({
             param: { id },
-            json: { unavailable: texts(form, 'unavailable') },
+            json: { unavailable: readTexts(form, 'unavailable') },
           }),
         )
       case 'join-shift':
         return unwrap(
           api.events[':id'].shifts[':shiftId'].me.$put({
-            param: { id, shiftId: text(form, 'shiftId') },
-            json: { joined: text(form, 'joined') === 'true' },
+            param: { id, shiftId: readText(form, 'shiftId') },
+            json: { joined: readText(form, 'joined') === 'true' },
           }),
         )
       case 'light-report':
         return unwrap(
           api.events[':id']['light-report'].$put({
             param: { id },
-            json: { body: text(form, 'body') },
+            json: { body: readText(form, 'body') },
           }),
         )
       case 'delete-light-report':
@@ -107,17 +107,17 @@ export async function clientAction({
         return unwrap(
           api.events[':id']['summary-writer'].$put({
             param: { id },
-            json: { userId: text(form, 'userId') || null },
+            json: { userId: readText(form, 'userId') || null },
           }),
         )
       case 'delete-item':
         return unwrap(
           api.events[':id'].items[':itemId'].$delete({
-            param: { id, itemId: text(form, 'itemId') },
+            param: { id, itemId: readText(form, 'itemId') },
           }),
         )
       case 'upload-attachment': {
-        const files = filesFrom(form, 'file')
+        const files = readFiles(form, 'file')
         if (files.length === 0) throw new ApiError(400, 'ファイルを選択してください')
         const failed = await uploadAttachments(id, files)
         if (failed.length > 0) throw new ApiError(400, failed.join('\n'))
@@ -126,16 +126,16 @@ export async function clientAction({
       case 'delete-attachment':
         return unwrap(
           api.events[':id'].attachments[':attachmentId'].$delete({
-            param: { id, attachmentId: text(form, 'attachmentId') },
+            param: { id, attachmentId: readText(form, 'attachmentId') },
           }),
         )
       case 'update-participant':
         return unwrap(
           api.events[':id'].participants[':userId'].$patch({
-            param: { id, userId: text(form, 'userId') },
+            param: { id, userId: readText(form, 'userId') },
             json: {
-              attended: bool(text(form, 'attended')),
-              paid: bool(text(form, 'paid')),
+              attended: parseBoolean(readText(form, 'attended')),
+              paid: parseBoolean(readText(form, 'paid')),
             },
           }),
         )

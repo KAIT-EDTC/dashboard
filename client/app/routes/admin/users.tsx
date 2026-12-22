@@ -12,7 +12,7 @@ import { MemberPicker } from '~/features/members/MemberPicker'
 import type { MemberListItem } from '~/features/members/types'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError, type FormErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 import type { Route } from './+types/users'
 
 export const meta: Route.MetaFunction = () => [{ title: 'ユーザー管理 | EDTC ダッシュボード' }]
@@ -46,13 +46,19 @@ export async function clientAction({
 }
 
 /** いまの役職を、役職ごとのメンバー一覧にする */
-function positionsOf(members: MemberListItem[]): PositionsInput {
+function groupByPosition(members: MemberListItem[]): PositionsInput {
   const divisionHeads: Partial<Record<Division, string[]>> = {}
   for (const division of DIVISIONS)
-    divisionHeads[division] = members.filter((m) => m.headOf.includes(division)).map((m) => m.id)
+    divisionHeads[division] = members
+      .filter((member) => member.headOf.includes(division))
+      .map((member) => member.id)
   return {
-    representatives: members.filter((m) => m.officer === 'representative').map((m) => m.id),
-    generalManagers: members.filter((m) => m.officer === 'general_manager').map((m) => m.id),
+    representatives: members
+      .filter((member) => member.officer === 'representative')
+      .map((member) => member.id),
+    generalManagers: members
+      .filter((member) => member.officer === 'general_manager')
+      .map((member) => member.id),
     divisionHeads,
   }
 }
@@ -64,7 +70,7 @@ function PositionsCard({ members }: { members: MemberListItem[] }) {
     fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
       ? fetcher.data.error
       : undefined
-  const positions = positionsOf(members)
+  const positions = groupByPosition(members)
   const saving = fetcher.state !== 'idle'
   const save = (next: PositionsInput) =>
     fetcher.submit(
@@ -94,7 +100,7 @@ function PositionsCard({ members }: { members: MemberListItem[] }) {
         {row(
           '代表',
           <MemberPicker
-            members={members.filter((m) => !positions.generalManagers.includes(m.id))}
+            members={members.filter((member) => !positions.generalManagers.includes(member.id))}
             value={positions.representatives}
             onChange={(representatives) => save({ ...positions, representatives })}
             label={<span className={css({ srOnly: true })}>代表を追加</span>}
@@ -104,7 +110,7 @@ function PositionsCard({ members }: { members: MemberListItem[] }) {
         {row(
           '本部長',
           <MemberPicker
-            members={members.filter((m) => !positions.representatives.includes(m.id))}
+            members={members.filter((member) => !positions.representatives.includes(member.id))}
             value={positions.generalManagers}
             onChange={(generalManagers) => save({ ...positions, generalManagers })}
             label={<span className={css({ srOnly: true })}>本部長を追加</span>}
@@ -147,7 +153,7 @@ export default function UsersPage({ loaderData }: Route.ComponentProps) {
     fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
       ? fetcher.data.error
       : undefined
-  const adminCount = members.filter((m) => m.role === 'admin').length
+  const adminCount = members.filter((member) => member.role === 'admin').length
 
   return (
     <>
@@ -183,14 +189,16 @@ export default function UsersPage({ loaderData }: Route.ComponentProps) {
                 <Avatar user={member} size={32} />
                 <div className={css({ flex: 1, minW: 0 })}>
                   <p className={css({ fontSize: 'sm', fontWeight: '600', truncate: true })}>
-                    {fullName(member)}
+                    {formatFullName(member)}
                   </p>
                   <p className={css({ fontSize: 'xs', color: 'fg.subtle', truncate: true })}>
                     @{member.discordUsername}
                   </p>
                 </div>
                 <SelectField
-                  label={<span className={css({ srOnly: true })}>{fullName(member)}の権限</span>}
+                  label={
+                    <span className={css({ srOnly: true })}>{formatFullName(member)}の権限</span>
+                  }
                   value={member.role}
                   disabled={saving || member.id === me.id}
                   onChange={(e) =>

@@ -7,7 +7,7 @@ import { AnnualReportForm } from '~/features/annual-reports/AnnualReportForm'
 import { annualReportTitle, createAnnualDraft } from '~/features/annual-reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, zodErrors } from '~/lib/form'
+import { catchApiError, toFormErrors } from '~/lib/form'
 import type { Route } from './+types/new'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -34,7 +34,7 @@ export async function clientAction({
   const { intent, content } = (await request.json()) as { intent: ReportIntent; content?: unknown }
   const schema = intent === 'submit' ? annualReportSubmitSchema : annualReportDraftSchema
   const parsed = schema.safeParse(content)
-  if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+  if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
 
   const fiscalYear =
     Number(new URL(request.url).searchParams.get('fiscalYear')) ||

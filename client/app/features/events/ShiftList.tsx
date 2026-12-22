@@ -7,18 +7,18 @@ import { Card } from '~/components/ui/Card'
 import { ClockIcon } from '~/components/ui/Icons'
 import { EmptyState } from '~/components/ui/EmptyState'
 import type { FormErrors } from '~/lib/form'
-import { formatDate, fullName } from '~/lib/format'
+import { formatDate, formatFullName } from '~/lib/format'
 import { AvailabilityGrid } from './AvailabilityGrid'
 import type { EventDetail, EventShift } from './types'
 
 type Props = { event: EventDetail; userId: string }
 
 /** 終わりが同じ日なら時刻だけ */
-const timeRange = (shift: EventShift) =>
+const formatShiftTime = (shift: EventShift) =>
   `${shift.startsAt.slice(11)}〜${shift.startsAt.slice(0, 10) === shift.endsAt.slice(0, 10) ? shift.endsAt.slice(11) : `${formatDate(shift.endsAt)} ${shift.endsAt.slice(11)}`}`
 
 /** 出られない時間（1時間ごと）を続いている範囲ごとにまとめる（例: 11〜13時） */
-function hourRanges(slots: string[]): string[] {
+function formatHourRanges(slots: string[]): string[] {
   const hours = slots.map((slot) => Number(slot.slice(11, 13)))
   const ranges: string[] = []
   for (let i = 0; i < hours.length; i++) {
@@ -34,7 +34,7 @@ function hourRanges(slots: string[]): string[] {
 function MemberChip({
   member,
   mine,
-  away,
+  away: awaySlots,
 }: {
   member: EventShift['members'][number]
   mine: boolean
@@ -57,10 +57,10 @@ function MemberChip({
       })}
     >
       <Avatar user={member.user} size={20} />
-      {fullName(member.user)}
-      {away.length > 0 && (
+      {formatFullName(member.user)}
+      {awaySlots.length > 0 && (
         <span className={css({ fontSize: 'xs', color: 'danger.fg' })}>
-          {hourRanges(away).join('・')} 不在
+          {formatHourRanges(awaySlots).join('・')} 不在
         </span>
       )}
     </li>
@@ -71,18 +71,18 @@ function ShiftRow({
   shift,
   userId,
   canJoin,
-  unavailableOf,
+  findUnavailableSlots,
 }: {
   shift: EventShift
   userId: string
   canJoin: boolean
-  unavailableOf: (userId: string) => string[]
+  findUnavailableSlots: (userId: string) => string[]
 }) {
   const fetcher = useFetcher<FormErrors>()
   const busy = fetcher.state !== 'idle'
   const hours = new Set(listShiftHours(shift))
-  const joined = shift.members.some((m) => m.userId === userId)
-  const join = (value: boolean) =>
+  const joined = shift.members.some((member) => member.userId === userId)
+  const submitJoined = (value: boolean) =>
     fetcher.submit(
       { intent: 'join-shift', shiftId: shift.id, joined: String(value) },
       { method: 'post' },
@@ -109,7 +109,7 @@ function ShiftRow({
           pt: '2px',
         })}
       >
-        {timeRange(shift)}
+        {formatShiftTime(shift)}
       </span>
       <div
         className={css({
@@ -143,23 +143,23 @@ function ShiftRow({
                 key={member.userId}
                 member={member}
                 mine={member.userId === userId}
-                away={unavailableOf(member.userId).filter((slot) => hours.has(slot))}
+                away={findUnavailableSlots(member.userId).filter((slot) => hours.has(slot))}
               />
             ))}
           </ul>
         )}
-        {joined && <AvailabilityGrid shift={shift} unavailable={unavailableOf(userId)} />}
+        {joined && <AvailabilityGrid shift={shift} unavailable={findUnavailableSlots(userId)} />}
         {fetcher.data?.error && (
           <p className={css({ fontSize: 'xs', color: 'danger.fg' })}>{fetcher.data.error}</p>
         )}
       </div>
       {joined ? (
-        <Button variant="danger" loading={busy} onClick={() => join(false)}>
+        <Button variant="danger" loading={busy} onClick={() => submitJoined(false)}>
           外れる
         </Button>
       ) : (
         canJoin && (
-          <Button variant="primary" loading={busy} onClick={() => join(true)}>
+          <Button variant="primary" loading={busy} onClick={() => submitJoined(true)}>
             入る
           </Button>
         )
@@ -173,10 +173,10 @@ export function ShiftList({ event, userId }: Props) {
   // シフトなしのイベントには出さない（イベントの編集で「シフトを組む」にする）
   if (!event.hasShifts) return null
 
-  const participants = event.participants.filter((p) => p.status !== 'declined')
-  const canJoin = participants.some((p) => p.userId === userId)
-  const unavailableOf = (memberId: string) =>
-    participants.find((p) => p.userId === memberId)?.unavailable ?? []
+  const participants = event.participants.filter((participant) => participant.status !== 'declined')
+  const canJoin = participants.some((participant) => participant.userId === userId)
+  const findUnavailableSlots = (memberId: string) =>
+    participants.find((participant) => participant.userId === memberId)?.unavailable ?? []
   const days = [...new Set(event.shifts.map((shift) => shift.startsAt.slice(0, 10)))]
 
   return (
@@ -201,7 +201,7 @@ export function ShiftList({ event, userId }: Props) {
                       shift={shift}
                       userId={userId}
                       canJoin={canJoin}
-                      unavailableOf={unavailableOf}
+                      findUnavailableSlots={findUnavailableSlots}
                     />
                   ))}
               </ul>

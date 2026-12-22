@@ -174,7 +174,7 @@ function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => setOpen((v) => !v)}
+            onClick={() => setOpen((isOpen) => !isOpen)}
             className={css(tabStyle, (open || adminActive) && tabActiveStyle)}
           >
             <SlidersIcon size={22} />

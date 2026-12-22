@@ -41,6 +41,6 @@ export async function uploadAttachments(eventId: string, files: File[]): Promise
 }
 
 /** フォームから送られたファイル（空の欄は除く） */
-export function filesFrom(form: FormData, name: string): File[] {
-  return form.getAll(name).filter((v): v is File => v instanceof File && v.size > 0)
+export function readFiles(form: FormData, name: string): File[] {
+  return form.getAll(name).filter((file): file is File => file instanceof File && file.size > 0)
 }

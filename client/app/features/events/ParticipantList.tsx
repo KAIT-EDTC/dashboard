@@ -5,7 +5,7 @@ import { Avatar } from '~/components/ui/Avatar'
 import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { Checkbox } from '~/components/ui/Field'
-import { formatYen, fullName } from '~/lib/format'
+import { formatYen, formatFullName } from '~/lib/format'
 import type { EventDetail, EventDetailResponse, EventParticipant, PendingMember } from './types'
 
 /** 出席・支払いのチェック（主催者・管理者のみ） */
@@ -19,7 +19,7 @@ function ParticipantToggles({
   const fetcher = useFetcher()
   // 送信中は送信した値を表示して、チェックの反応を即座に見せる
   const pending = fetcher.formData
-  const value = (name: 'attended' | 'paid') =>
+  const isChecked = (name: 'attended' | 'paid') =>
     pending?.has(name) ? pending.get(name) === 'true' : participant[name]
   const toggle = (name: 'attended' | 'paid', checked: boolean) =>
     fetcher.submit(
@@ -31,13 +31,13 @@ function ParticipantToggles({
     <div className={css({ display: 'flex', gap: 'md', flexShrink: 0 })}>
       <Checkbox
         label="出席"
-        checked={value('attended')}
+        checked={isChecked('attended')}
         onChange={(e) => toggle('attended', e.currentTarget.checked)}
       />
       {showPaid && (
         <Checkbox
           label="支払済"
-          checked={value('paid')}
+          checked={isChecked('paid')}
           onChange={(e) => toggle('paid', e.currentTarget.checked)}
         />
       )}
@@ -54,8 +54,8 @@ type Props = {
 
 export function ParticipantList({ event, pending, canManage, summary }: Props) {
   const writerId = summary.writer?.id
-  const going = event.participants.filter((p) => p.status === 'going')
-  const paidCount = going.filter((p) => p.paid).length
+  const going = event.participants.filter((participant) => participant.status === 'going')
+  const paidCount = going.filter((participant) => participant.paid).length
 
   return (
     <Card title="参加者" padded={false}>
@@ -74,8 +74,10 @@ export function ParticipantList({ event, pending, canManage, summary }: Props) {
         </p>
       ) : null}
       {RSVP_STATUSES.map((status) => {
-        const list = event.participants.filter((p) => p.status === status)
-        if (list.length === 0) return null
+        const participants = event.participants.filter(
+          (participant) => participant.status === status,
+        )
+        if (participants.length === 0) return null
         return (
           <section
             key={status}
@@ -89,12 +91,12 @@ export function ParticipantList({ event, pending, canManage, summary }: Props) {
             <h3
               className={css({ fontSize: 'xs', fontWeight: '700', color: 'fg.subtle', mb: 'sm' })}
             >
-              {RSVP_STATUS_LABELS[status]}（{list.length}人）
+              {RSVP_STATUS_LABELS[status]}（{participants.length}人）
             </h3>
             <ul className={css({ display: 'flex', flexDirection: 'column', gap: 'sm' })}>
-              {list.map((p) => (
+              {participants.map((participant) => (
                 <li
-                  key={p.userId}
+                  key={participant.userId}
                   className={css({
                     display: 'flex',
                     flexWrap: 'wrap',
@@ -103,7 +105,7 @@ export function ParticipantList({ event, pending, canManage, summary }: Props) {
                   })}
                 >
                   <Link
-                    to={`/members/${p.userId}`}
+                    to={`/members/${participant.userId}`}
                     className={css({
                       display: 'flex',
                       flexWrap: 'wrap',
@@ -116,21 +118,21 @@ export function ParticipantList({ event, pending, canManage, summary }: Props) {
                       _hover: { color: 'accent' },
                     })}
                   >
-                    <Avatar user={p.user} size={28} />
+                    <Avatar user={participant.user} size={28} />
                     <span
                       className={css({ fontSize: 'sm', fontWeight: '500', whiteSpace: 'nowrap' })}
                     >
-                      {fullName(p.user)}
+                      {formatFullName(participant.user)}
                     </span>
-                    {p.userId === writerId && <Badge tone="accent">まとめ担当</Badge>}
-                    {p.comment && (
+                    {participant.userId === writerId && <Badge tone="accent">まとめ担当</Badge>}
+                    {participant.comment && (
                       <span className={css({ fontSize: 'xs', color: 'fg.muted', truncate: true })}>
-                        「{p.comment}」
+                        「{participant.comment}」
                       </span>
                     )}
                   </Link>
                   {canManage && status === 'going' && (
-                    <ParticipantToggles participant={p} showPaid={!!event.fee} />
+                    <ParticipantToggles participant={participant} showPaid={!!event.fee} />
                   )}
                 </li>
               ))}
@@ -165,7 +167,7 @@ export function ParticipantList({ event, pending, canManage, summary }: Props) {
                   })}
                 >
                   <Avatar user={member} size={22} />
-                  {fullName(member)}
+                  {formatFullName(member)}
                 </Link>
               </li>
             ))}

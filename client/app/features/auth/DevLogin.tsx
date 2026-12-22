@@ -9,14 +9,14 @@ import { Badge } from '~/components/ui/Badge'
 import { Spinner } from '~/components/ui/Spinner'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 
 export type DevLoginUser = InferResponseType<typeof api.auth.dev.users.$get, 200>['users'][number]
 
 /** シードのダミーユーザー一覧。開発用ログインが無効なら null（サーバーが404を返す） */
 export async function loadDevLoginUsers(): Promise<DevLoginUser[] | null> {
-  const res = await api.auth.dev.users.$get().catch(() => null)
-  return res?.ok ? (await res.json()).users : null
+  const response = await api.auth.dev.users.$get().catch(() => null)
+  return response?.ok ? (await response.json()).users : null
 }
 
 /** ローカル開発とPRプレビュー用: ダミーユーザーを選んでログインする */
@@ -25,7 +25,7 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string>()
 
-  const login = async (userId: string) => {
+  const loginAs = async (userId: string) => {
     setPending(userId)
     setError(undefined)
     const result = await catchApiError(() => unwrap(api.auth.dev.login.$post({ json: { userId } })))
@@ -85,7 +85,7 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
               <li key={user.id}>
                 <button
                   type="button"
-                  onClick={() => login(user.id)}
+                  onClick={() => loginAs(user.id)}
                   disabled={pending !== null}
                   className={css({
                     w: 'full',
@@ -115,7 +115,7 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
                         truncate: true,
                       })}
                     >
-                      {fullName(user)}
+                      {formatFullName(user)}
                     </span>
                     <span
                       className={css({

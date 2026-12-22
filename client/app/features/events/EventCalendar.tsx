@@ -3,28 +3,28 @@ import { Link } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { buttonStyle } from '~/components/ui/Button'
 import { ChevronLeftIcon, ChevronRightIcon } from '~/components/ui/Icons'
-import { categoryTint } from './EventBadges'
+import { buildCategoryStyle } from './EventBadges'
 import type { EventListItem } from './types'
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
 
-const pad = (n: number) => String(n).padStart(2, '0')
+const padTwoDigits = (value: number) => String(value).padStart(2, '0')
 
 /** YYYY-MM の前後の月 */
-export function shiftMonth(month: string, diff: number): string {
-  const [y, m] = month.split('-').map(Number)
-  const date = new Date(y, m - 1 + diff, 1)
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`
+export function addMonths(month: string, diff: number): string {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const date = new Date(year, monthNumber - 1 + diff, 1)
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}`
 }
 
 /** カレンダーに表示する範囲（前後の月の端数を含む6週間） */
-export function calendarRange(month: string): { from: string; to: string; days: string[] } {
-  const [y, m] = month.split('-').map(Number)
-  const first = new Date(y, m - 1, 1)
-  const start = new Date(y, m - 1, 1 - first.getDay())
-  const days = Array.from({ length: 42 }, (_, i) => {
-    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export function getCalendarRange(month: string): { from: string; to: string; days: string[] } {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const first = new Date(year, monthNumber - 1, 1)
+  const start = new Date(year, monthNumber - 1, 1 - first.getDay())
+  const days = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index)
+    return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`
   })
   return { from: days[0], to: days[days.length - 1], days }
 }
@@ -38,13 +38,13 @@ export function EventCalendar({
   events: EventListItem[]
   monthHref: (month: string) => string
 }) {
-  const { days } = calendarRange(month)
+  const { days } = getCalendarRange(month)
   const today = getTodayInJst()
-  const [y, m] = month.split('-').map(Number)
-  const byDay = new Map<string, EventListItem[]>()
+  const [year, monthNumber] = month.split('-').map(Number)
+  const eventsByDay = new Map<string, EventListItem[]>()
   for (const event of events) {
     const day = event.startsAt.slice(0, 10)
-    byDay.set(day, [...(byDay.get(day) ?? []), event])
+    eventsByDay.set(day, [...(eventsByDay.get(day) ?? []), event])
   }
 
   return (
@@ -58,7 +58,7 @@ export function EventCalendar({
         })}
       >
         <Link
-          to={monthHref(shiftMonth(month, -1))}
+          to={monthHref(addMonths(month, -1))}
           replace
           className={buttonStyle({ variant: 'ghost', size: 'sm' })}
           aria-label="前の月"
@@ -66,10 +66,10 @@ export function EventCalendar({
           <ChevronLeftIcon size={16} />
         </Link>
         <h2 className={css({ fontSize: 'lg', fontWeight: '700' })}>
-          {y}年{m}月
+          {year}年{monthNumber}月
         </h2>
         <Link
-          to={monthHref(shiftMonth(month, 1))}
+          to={monthHref(addMonths(month, 1))}
           replace
           className={buttonStyle({ variant: 'ghost', size: 'sm' })}
           aria-label="次の月"
@@ -87,7 +87,7 @@ export function EventCalendar({
           overflow: 'hidden',
         })}
       >
-        {WEEKDAYS.map((weekday, i) => (
+        {WEEKDAYS.map((weekday, index) => (
           <div
             key={weekday}
             className={css({
@@ -96,7 +96,7 @@ export function EventCalendar({
               fontSize: 'xs',
               fontWeight: '600',
               bg: 'surface.muted',
-              color: i === 0 ? 'danger.fg' : i === 6 ? 'accent.fg' : 'fg.muted',
+              color: index === 0 ? 'danger.fg' : index === 6 ? 'accent.fg' : 'fg.muted',
             })}
           >
             {weekday}
@@ -139,7 +139,7 @@ export function EventCalendar({
               >
                 {Number(day.slice(8))}
               </span>
-              {byDay.get(day)?.map((event) => (
+              {eventsByDay.get(day)?.map((event) => (
                 <Link
                   key={event.id}
                   to={`/events/${event.id}`}
@@ -153,7 +153,7 @@ export function EventCalendar({
                     truncate: true,
                     _hover: { opacity: 0.8 },
                   })}
-                  style={categoryTint(event.categoryTone)}
+                  style={buildCategoryStyle(event.categoryTone)}
                 >
                   {event.startsAt.slice(11)} {event.title}
                 </Link>

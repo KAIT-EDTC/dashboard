@@ -9,7 +9,7 @@ import { TextareaField } from '~/components/ui/Field'
 import { EditIcon, MessageIcon, SendIcon, TrashIcon } from '~/components/ui/Icons'
 import type { EventLightReport } from '~/features/events/types'
 import type { FormErrors } from '~/lib/form'
-import { formatTimestamp, fullName } from '~/lib/format'
+import { formatTimestamp, formatFullName } from '~/lib/format'
 
 type Result = FormErrors | { ok: true }
 
@@ -101,7 +101,7 @@ function LightReportItem({
       <div className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}>
         <Avatar user={report.user} size={24} />
         <span className={css({ fontSize: 'sm', fontWeight: '600' })}>
-          {fullName(report.user)}
+          {formatFullName(report.user)}
           {own && <span className={css({ fontWeight: '400', color: 'fg.muted' })}>（あなた）</span>}
         </span>
         <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>

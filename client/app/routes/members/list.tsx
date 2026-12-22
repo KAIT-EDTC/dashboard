@@ -24,9 +24,11 @@ export default function MembersPage({ loaderData }: Route.ComponentProps) {
     grade: params.get('grade') ?? '',
   }
   const members = filterMembers(loaderData.members, filter)
-  const grades = [...new Set(loaderData.members.map((m) => m.grade))].sort((a, b) => b - a)
+  const grades = [...new Set(loaderData.members.map((member) => member.grade))].sort(
+    (a, b) => b - a,
+  )
   const groups = grades
-    .map((grade) => ({ grade, members: members.filter((m) => m.grade === grade) }))
+    .map((grade) => ({ grade, members: members.filter((member) => member.grade === grade) }))
     .filter((group) => group.members.length > 0)
 
   return (

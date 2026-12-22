@@ -7,7 +7,7 @@ import { inputStyleRaw } from '~/components/ui/Field'
 import { CalendarIcon, PlusIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
-import { calendarRange, EventCalendar } from '~/features/events/EventCalendar'
+import { getCalendarRange, EventCalendar } from '~/features/events/EventCalendar'
 import { EventCard } from '~/features/events/EventCard'
 import { api, unwrap } from '~/lib/api'
 import type { Route } from './+types/list'
@@ -16,7 +16,7 @@ export const meta: Route.MetaFunction = () => [{ title: 'イベント | EDTC ダ
 
 type View = { kind: 'list'; scope: 'upcoming' | 'past' } | { kind: 'calendar'; month: string }
 
-function viewOf(url: URL): View {
+function parseView(url: URL): View {
   const params = url.searchParams
   if (params.get('view') === 'calendar') {
     const month = params.get('month')
@@ -30,12 +30,12 @@ function viewOf(url: URL): View {
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const url = new URL(request.url)
-  const view = viewOf(url)
+  const view = parseView(url)
   const category = url.searchParams.get('category') || undefined
   const mineParam = url.searchParams.get('mine')
   const mine = MY_RSVP_FILTERS.find((value) => value === mineParam)
   const { from, to } =
-    view.kind === 'calendar' ? calendarRange(view.month) : { from: undefined, to: undefined }
+    view.kind === 'calendar' ? getCalendarRange(view.month) : { from: undefined, to: undefined }
   const query =
     view.kind === 'calendar' ? { from, to, category, mine } : { scope: view.scope, category, mine }
   const [{ events }, { categories }] = await Promise.all([
@@ -52,14 +52,14 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
   const [, setParams] = useSearchParams()
   // 表示を切り替えても絞り込みは残す
   const filterQuery = Object.fromEntries(Object.entries(filter).filter(([, value]) => value))
-  const href = (query: Record<string, string>) =>
+  const buildHref = (query: Record<string, string>) =>
     `?${new URLSearchParams({ ...query, ...filterQuery })}`
   const setFilter = (key: keyof typeof filter, value: string) => {
     setParams(
-      (prev) => {
-        if (value) prev.set(key, value)
-        else prev.delete(key)
-        return prev
+      (params) => {
+        if (value) params.set(key, value)
+        else params.delete(key)
+        return params
       },
       { replace: true, preventScrollReset: true },
     )
@@ -81,9 +81,9 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
         {view.kind === 'list' && (
           <TabLinks
             items={[
-              { to: href({}), label: 'これから', active: view.scope === 'upcoming' },
+              { to: buildHref({}), label: 'これから', active: view.scope === 'upcoming' },
               {
-                to: href({ scope: 'past' }),
+                to: buildHref({ scope: 'past' }),
                 label: '終了したイベント',
                 active: view.scope === 'past',
               },
@@ -99,9 +99,9 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
             className={filterStyle}
           >
             <option value="">すべての種類</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.label}
               </option>
             ))}
           </select>
@@ -124,9 +124,9 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
         <div className={css({ ml: 'auto' })}>
           <TabLinks
             items={[
-              { to: href({}), label: 'リスト', active: view.kind === 'list' },
+              { to: buildHref({}), label: 'リスト', active: view.kind === 'list' },
               {
-                to: href({ view: 'calendar' }),
+                to: buildHref({ view: 'calendar' }),
                 label: 'カレンダー',
                 active: view.kind === 'calendar',
               },
@@ -139,7 +139,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
         <EventCalendar
           month={view.month}
           events={events}
-          monthHref={(month) => href({ view: 'calendar', month })}
+          monthHref={(month) => buildHref({ view: 'calendar', month })}
         />
       ) : events.length === 0 ? (
         <EmptyState

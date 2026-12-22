@@ -26,13 +26,13 @@ import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ReviewProgress } from '~/features/reports/ReviewHistory'
 import { ReviewStatus, useReviewWorkspace } from '~/features/reports/ReviewPanel'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, zodErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { catchApiError, toFormErrors } from '~/lib/form'
+import { formatFullName } from '~/lib/format'
 import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
   {
-    title: `${data ? `${annualReportTitle(data.report.fiscalYear)}: ${fullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード`,
+    title: `${data ? `${annualReportTitle(data.report.fiscalYear)}: ${formatFullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード`,
   },
 ]
 
@@ -69,19 +69,19 @@ export async function clientAction({
     }
     case 'save': {
       const parsed = annualReportDraftSchema.safeParse(content)
-      if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
       return run(() => unwrap(reports.$put({ param, json: parsed.data })))
     }
     case 'submit': {
       const parsed = annualReportSubmitSchema.safeParse(content)
-      if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
       return run(() => unwrap(reports.submit.$post({ param, json: parsed.data })))
     }
     case 'withdraw':
       return run(() => unwrap(reports.withdraw.$post({ param })))
     case 'review': {
       const parsed = reportReviewSchema.safeParse(review)
-      if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
       return run(() => unwrap(reports.review.$post({ param, json: parsed.data })))
     }
   }
@@ -123,7 +123,7 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
               deadline={report.deadline}
               status={report.status}
             />
-            {fullName(report.author)}
+            {formatFullName(report.author)}
           </span>
         }
         actions={report.status === 'approved' && <AnnualExportButton reportId={report.id} />}

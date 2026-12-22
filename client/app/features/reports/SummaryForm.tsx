@@ -16,7 +16,7 @@ import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { TextareaField } from '~/components/ui/Field'
 import { RoleBadge } from '~/features/events/EventBadges'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
 import { sameContent, type SummaryContent } from './content'
@@ -102,7 +102,9 @@ function AnalysisInput({
     >
       <div className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}>
         <Avatar user={member.user} size={24} />
-        <span className={css({ fontSize: 'sm', fontWeight: '600' })}>{fullName(member.user)}</span>
+        <span className={css({ fontSize: 'sm', fontWeight: '600' })}>
+          {formatFullName(member.user)}
+        </span>
         {member.report?.role && <RoleBadge role={member.report.role} />}
         {member.isWriter && !member.report ? (
           <Badge tone="accent">担当者</Badge>
@@ -114,13 +116,15 @@ function AnalysisInput({
         </span>
       </div>
       <p className={css({ fontSize: 'sm', fontWeight: '600', color: 'fg.muted' })}>
-        {fullName(member.user)}さんの自己分析
+        {formatFullName(member.user)}さんの自己分析
       </p>
       <p className={css({ fontSize: 'xs', color: 'fg.subtle' })}>
         {SUMMARY_LIMITS.analysis.min}~{SUMMARY_LIMITS.analysis.max}文字以内に要約してください
       </p>
       <TextareaField
-        label={<span className={css({ srOnly: true })}>{fullName(member.user)}の自己分析</span>}
+        label={
+          <span className={css({ srOnly: true })}>{formatFullName(member.user)}の自己分析</span>
+        }
         value={value}
         onChange={(e) => onChange(e.currentTarget.value)}
         rows={3}

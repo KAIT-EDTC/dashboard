@@ -10,8 +10,8 @@ export const meta: Route.MetaFunction = () => [{ title: 'ログイン | EDTC ダ
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // ログイン済みならホームへ
-  const res = await api.members.me.$get().catch(() => null)
-  if (res?.ok) throw redirect('/')
+  const response = await api.members.me.$get().catch(() => null)
+  if (response?.ok) throw redirect('/')
 
   const error = new URL(request.url).searchParams.get('error')
   return {

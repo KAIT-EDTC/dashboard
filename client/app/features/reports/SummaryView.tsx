@@ -11,7 +11,7 @@ import { Avatar } from '~/components/ui/Avatar'
 import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { RoleBadge } from '~/features/events/EventBadges'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 import { CommentableText } from './CommentableText'
 import { RatingMeter } from './Rating'
 import { ReportInfo } from './ReportInfo'
@@ -125,11 +125,11 @@ export function SummaryView({ report, members, photos, aside, renderText, render
                         to={`/reports/${member.report.id}`}
                         className={css({ fontSize: 'sm', fontWeight: '600' })}
                       >
-                        {fullName(member.user)}
+                        {formatFullName(member.user)}
                       </Link>
                     ) : (
                       <span className={css({ fontSize: 'sm', fontWeight: '600' })}>
-                        {fullName(member.user)}
+                        {formatFullName(member.user)}
                       </span>
                     )}
                     {member.report?.role && <RoleBadge role={member.report.role} />}

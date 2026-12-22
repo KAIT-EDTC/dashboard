@@ -8,7 +8,7 @@ import { Card } from '~/components/ui/Card'
 import { DownloadIcon } from '~/components/ui/Icons'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ApiError } from '~/lib/api'
-import { formatDate, fullName } from '~/lib/format'
+import { formatDate, formatFullName } from '~/lib/format'
 import { annualReportPath, annualReportTitle } from './content'
 import { exportAnnualReports } from './export'
 import type { AnnualStatusYear } from './types'
@@ -111,7 +111,7 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
               <>
                 <Avatar user={member.user} size={24} />
                 <span className={css({ flex: 1, minW: 0, truncate: true })}>
-                  {fullName(member.user)}
+                  {formatFullName(member.user)}
                 </span>
                 <ReportStatusBadge status={member.status} emptyLabel="未提出" />
               </>

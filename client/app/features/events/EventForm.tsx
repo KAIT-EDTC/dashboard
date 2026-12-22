@@ -113,12 +113,12 @@ function ShiftSettings({
   const [split, setSplit] = useState<number | null>(
     defaultValue.hasShifts ? (defaultValue.shiftSplitHour ?? null) : 12,
   )
-  const grid = css({
+  const gridStyle = css({
     display: 'grid',
     gridTemplateColumns: { base: '1fr 1fr', md: 'repeat(3, 1fr)' },
     gap: 'md',
   })
-  const validSplit = split !== null && split > start && split < end
+  const hasValidSplit = split !== null && split > start && split < end
 
   return (
     <Card title="シフト">
@@ -132,7 +132,7 @@ function ShiftSettings({
         />
         {enabled && (
           <>
-            <div className={grid}>
+            <div className={gridStyle}>
               <SelectField
                 label="開始時刻"
                 name="shiftStartHour"
@@ -178,7 +178,7 @@ function ShiftSettings({
             </div>
             <p className={css({ fontSize: 'sm', color: 'fg.muted' })}>
               {end > start &&
-                (validSplit
+                (hasValidSplit
                   ? `イベントの日ごとに「午前 ${formatHour(start)}〜${formatHour(split)}」「午後 ${formatHour(split)}〜${formatHour(end)}」の枠を作ります。`
                   : `イベントの日ごとに ${formatHour(start)}〜${formatHour(end)} の枠を1つ作ります。`)}
             </p>
@@ -200,16 +200,18 @@ export function EventForm({
   submitLabel,
   secondaryActions,
 }: EventFormProps) {
-  const e = errors?.fieldErrors ?? {}
+  const fieldErrors = errors?.fieldErrors ?? {}
   const [targetDivisions, setTargetDivisions] = useState<Division[]>(
     defaultValue.targetDivisions ?? [],
   )
   const [targetUserIds, setTargetUserIds] = useState<string[]>(defaultValue.targetUserIds ?? [])
   const targetCount = members.filter(
-    (m) => targetUserIds.includes(m.id) || m.divisions.some((d) => targetDivisions.includes(d)),
+    (member) =>
+      targetUserIds.includes(member.id) ||
+      member.divisions.some((division) => targetDivisions.includes(division)),
   ).length
-  const targeted = targetDivisions.length > 0 || targetUserIds.length > 0
-  const grid = css({
+  const hasTarget = targetDivisions.length > 0 || targetUserIds.length > 0
+  const gridStyle = css({
     display: 'grid',
     gridTemplateColumns: { base: '1fr', md: '1fr 1fr' },
     gap: 'md',
@@ -229,14 +231,14 @@ export function EventForm({
             required
             defaultValue={defaultValue.title}
             placeholder="例: 第3回 遊行塾"
-            error={e.title}
+            error={fieldErrors.title}
           />
-          <div className={grid}>
+          <div className={gridStyle}>
             <SelectField
               label="種類"
               name="category"
               defaultValue={defaultValue.category ?? categories[0]?.id}
-              error={e.category}
+              error={fieldErrors.category}
             >
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
@@ -249,7 +251,7 @@ export function EventForm({
               name="location"
               defaultValue={defaultValue.location}
               placeholder="例: 12号館 3F"
-              error={e.location}
+              error={fieldErrors.location}
             />
             <TextField
               label="開始日時"
@@ -257,14 +259,14 @@ export function EventForm({
               type="datetime-local"
               required
               defaultValue={defaultValue.startsAt}
-              error={e.startsAt}
+              error={fieldErrors.startsAt}
             />
             <TextField
               label="終了日時"
               name="endsAt"
               type="datetime-local"
               defaultValue={defaultValue.endsAt ?? ''}
-              error={e.endsAt}
+              error={fieldErrors.endsAt}
             />
           </div>
           <TextareaField
@@ -273,22 +275,25 @@ export function EventForm({
             rows={5}
             defaultValue={defaultValue.description}
             placeholder="内容・集合場所・服装など"
-            error={e.description}
+            error={fieldErrors.description}
           />
           <AttachmentField existing={attachments} eventId={eventId} />
         </div>
       </Card>
 
-      <ReportModeSettings defaultValue={defaultValue.reportMode ?? 'full'} error={e.reportMode} />
+      <ReportModeSettings
+        defaultValue={defaultValue.reportMode ?? 'full'}
+        error={fieldErrors.reportMode}
+      />
 
       <Card title="参加の受付">
-        <div className={grid}>
+        <div className={gridStyle}>
           <TextField
             label="出欠の回答期限"
             name="rsvpDeadline"
             type="datetime-local"
             defaultValue={defaultValue.rsvpDeadline ?? ''}
-            error={e.rsvpDeadline}
+            error={fieldErrors.rsvpDeadline}
             hint="期限後は主催者のみ出欠を変更できます"
           />
           <TextField
@@ -298,7 +303,7 @@ export function EventForm({
             min={1}
             defaultValue={defaultValue.capacity ?? ''}
             placeholder="なし"
-            error={e.capacity}
+            error={fieldErrors.capacity}
           />
           <TextField
             label="参加費（円）"
@@ -308,13 +313,13 @@ export function EventForm({
             step={1}
             defaultValue={defaultValue.fee ?? ''}
             placeholder="なし"
-            error={e.fee}
+            error={fieldErrors.fee}
             hint="設定すると参加者ごとに集金状況を記録できます"
           />
         </div>
       </Card>
 
-      <ShiftSettings defaultValue={defaultValue} errors={e} />
+      <ShiftSettings defaultValue={defaultValue} errors={fieldErrors} />
 
       <Card
         title="対象"
@@ -323,10 +328,10 @@ export function EventForm({
             className={css({
               fontSize: 'sm',
               fontWeight: '600',
-              color: targeted ? 'accent.fg' : 'fg.subtle',
+              color: hasTarget ? 'accent.fg' : 'fg.subtle',
             })}
           >
-            {targeted ? `対象 ${targetCount}人` : '指定なし（全員）'}
+            {hasTarget ? `対象 ${targetCount}人` : '指定なし（全員）'}
           </span>
         }
       >
@@ -341,7 +346,7 @@ export function EventForm({
             required={false}
             defaultValue={defaultValue.targetDivisions}
             onChange={setTargetDivisions}
-            error={e.targetDivisions}
+            error={fieldErrors.targetDivisions}
           />
           <MemberPicker
             members={members}
@@ -352,8 +357,10 @@ export function EventForm({
           {targetUserIds.map((id) => (
             <input key={id} type="hidden" name="targetUserIds" value={id} />
           ))}
-          {e.targetUserIds && (
-            <p className={css({ fontSize: 'xs', color: 'danger.fg' })}>{e.targetUserIds}</p>
+          {fieldErrors.targetUserIds && (
+            <p className={css({ fontSize: 'xs', color: 'danger.fg' })}>
+              {fieldErrors.targetUserIds}
+            </p>
           )}
         </div>
       </Card>

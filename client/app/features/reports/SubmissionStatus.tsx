@@ -10,7 +10,7 @@ import { CalendarIcon } from '~/components/ui/Icons'
 import { AnnualStatusCard } from '~/features/annual-reports/AnnualReportLists'
 import type { AnnualStatusYear } from '~/features/annual-reports/types'
 import { RoleBadge } from '~/features/events/EventBadges'
-import { formatDateTime, fullName } from '~/lib/format'
+import { formatDateTime, formatFullName } from '~/lib/format'
 import { ExportButton } from './ExportButton'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import type { SubmissionStatusEvent } from './types'
@@ -52,7 +52,7 @@ function SummaryRow({ summary }: { summary: SubmissionStatusEvent['summary'] }) 
         <>
           <Avatar user={summary.writer} size={24} />
           <span className={css({ flex: 1, minW: 0, truncate: true })}>
-            {fullName(summary.writer)}
+            {formatFullName(summary.writer)}
           </span>
         </>
       ) : (
@@ -129,7 +129,7 @@ function EventStatus({ event }: { event: SubmissionStatusEvent }) {
               <>
                 <Avatar user={member.user} size={24} />
                 <span className={css({ flex: 1, minW: 0, truncate: true })}>
-                  {fullName(member.user)}
+                  {formatFullName(member.user)}
                 </span>
                 {member.role && <RoleBadge role={member.role} />}
                 {member.isSummaryWriter && !member.status ? (

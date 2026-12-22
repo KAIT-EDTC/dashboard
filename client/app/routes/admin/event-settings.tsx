@@ -10,7 +10,7 @@ import { Navigate } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { ListEditor, UnsavedAlert, useUnsavedGuard } from '~/features/admin/ListEditor'
-import { categoryColor } from '~/features/events/EventBadges'
+import { getCategoryColor } from '~/features/events/EventBadges'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError, type FormErrors } from '~/lib/form'
@@ -100,7 +100,7 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
               ? `この種類のイベントが${row.eventCount}件あるため削除できません`
               : undefined
           }
-          before={{
+          columnBeforeName={{
             header: '色',
             render: (row, patch) => (
               <TonePicker
@@ -128,10 +128,10 @@ function TonePicker({
   onChange: (tone: CategoryTone) => void
 }) {
   const id = useId()
-  const panel = useRef<HTMLDivElement>(null)
-  const custom = !isPresetTone(tone)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const isCustom = !isPresetTone(tone)
   const toneLabel = isPresetTone(tone) ? CATEGORY_TONE_LABELS[tone] : tone
-  const selected = css({
+  const selectedStyle = css({
     '&[aria-pressed=true], &:has(input[data-selected=true])': { bg: 'surface.selected' },
   })
   return (
@@ -143,16 +143,16 @@ function TonePicker({
         // 開く直前にボタンの真下へ置く
         onClick={(e) => {
           const rect = e.currentTarget.getBoundingClientRect()
-          if (!panel.current) return
-          panel.current.style.top = `${rect.bottom + 4}px`
-          panel.current.style.left = `${rect.left}px`
+          if (!panelRef.current) return
+          panelRef.current.style.top = `${rect.bottom + 4}px`
+          panelRef.current.style.left = `${rect.left}px`
         }}
         className={swatchButtonStyle}
       >
-        <span className={dotStyle} style={{ background: categoryColor(tone) }} />
+        <span className={dotStyle} style={{ background: getCategoryColor(tone) }} />
       </button>
       <div
-        ref={panel}
+        ref={panelRef}
         id={id}
         popover="auto"
         aria-label={`${label}の色`}
@@ -177,11 +177,11 @@ function TonePicker({
             title={CATEGORY_TONE_LABELS[option]}
             onClick={() => {
               onChange(option)
-              panel.current?.hidePopover()
+              panelRef.current?.hidePopover()
             }}
-            className={cx(swatchButtonStyle, selected)}
+            className={cx(swatchButtonStyle, selectedStyle)}
           >
-            <span className={dotStyle} style={{ background: categoryColor(option) }} />
+            <span className={dotStyle} style={{ background: getCategoryColor(option) }} />
           </button>
         ))}
         {/* ブラウザの色選択を開く。選んでいるあいだも色が変わるよう、閉じずに input のたびに反映する */}
@@ -189,22 +189,22 @@ function TonePicker({
           title="自由に選ぶ"
           className={cx(
             swatchButtonStyle,
-            selected,
+            selectedStyle,
             css({ position: 'relative', '&:has(input:focus-visible)': { shadow: 'focus' } }),
           )}
         >
           <input
             type="color"
             aria-label="自由に選ぶ"
-            value={custom ? tone : '#3b82f6'}
-            data-selected={custom}
+            value={isCustom ? tone : '#3b82f6'}
+            data-selected={isCustom}
             onChange={(e) => onChange(e.currentTarget.value as CategoryTone)}
             className={css({ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' })}
           />
           <span
             className={dotStyle}
             style={{
-              background: custom
+              background: isCustom
                 ? tone
                 : 'conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
             }}

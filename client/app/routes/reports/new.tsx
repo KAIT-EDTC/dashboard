@@ -6,7 +6,7 @@ import { useCurrentUser } from '~/features/auth/use-current-user'
 import { createDraft } from '~/features/reports/autosave'
 import { ReportForm, type ReportActionData, type ReportIntent } from '~/features/reports/ReportForm'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, zodErrors } from '~/lib/form'
+import { catchApiError, toFormErrors } from '~/lib/form'
 import type { Route } from './+types/new'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -34,7 +34,7 @@ export async function clientAction({
 
   const schema = intent === 'submit' ? reportSubmitSchema : reportDraftSchema
   const parsed = schema.safeParse(content)
-  if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+  if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
 
   const created = await catchApiError(() =>
     unwrap(api.reports.$post({ json: { ...parsed.data, eventId } })),

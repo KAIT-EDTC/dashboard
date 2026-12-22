@@ -36,15 +36,17 @@ export function AttachmentField({ existing = [], eventId }: Props) {
     inputRef.current.files = transfer.files
   }, [staged])
 
-  const keptCount = existing.filter((a) => !removed.includes(a.id)).length
+  const keptCount = existing.filter((attachment) => !removed.includes(attachment.id)).length
   const total = keptCount + staged.length
-  const add = (files: File[]) => {
+  const addFiles = (files: File[]) => {
     const { accepted, error } = pickUploadable(files, total)
     setError(error)
     setStaged((prev) => [...prev, ...accepted])
   }
   const toggleRemoved = (id: string) =>
-    setRemoved((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+    setRemoved((prev) =>
+      prev.includes(id) ? prev.filter((removedId) => removedId !== id) : [...prev, id],
+    )
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: '6px' })}>
@@ -102,7 +104,9 @@ export function AttachmentField({ existing = [], eventId }: Props) {
                 size="sm"
                 variant="ghost"
                 aria-label={`${file.name}を外す`}
-                onClick={() => setStaged((prev) => prev.filter((_, i) => i !== index))}
+                onClick={() =>
+                  setStaged((prev) => prev.filter((_, stagedIndex) => stagedIndex !== index))
+                }
               >
                 <XIcon size={14} />
               </Button>
@@ -111,7 +115,7 @@ export function AttachmentField({ existing = [], eventId }: Props) {
         </ul>
       )}
 
-      <FileDropZone onFiles={add} disabled={total >= ATTACHMENT_MAX_COUNT}>
+      <FileDropZone onFiles={addFiles} disabled={total >= ATTACHMENT_MAX_COUNT}>
         {total >= ATTACHMENT_MAX_COUNT
           ? `添付できるのは${ATTACHMENT_MAX_COUNT}個までです`
           : `ドラッグ＆ドロップでも追加できます（1ファイル${ATTACHMENT_MAX_MB}MBまで、${ATTACHMENT_MAX_COUNT}個まで）`}

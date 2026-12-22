@@ -15,7 +15,7 @@ import { ChevronLeftIcon, ChevronRightIcon, SaveIcon, TrashIcon } from '~/compon
 import { TabLinks } from '~/components/ui/Tabs'
 import type { FormErrors } from '~/lib/form'
 import { ListCardPreview, MarkdownBody } from './ArticlePreview'
-import { contentOf } from './content'
+import { pickContent } from './content'
 import { ImagePicker } from './ImagePicker'
 import { MarkdownEditor } from './MarkdownEditor'
 import { ProblemList, SubmitPanel } from './SubmitPanel'
@@ -33,30 +33,32 @@ const STEPS = [
 ] as const
 
 export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: PostDetailResponse) {
-  const [content, setContent] = useState<BlogPostContent>(() => contentOf(post))
+  const [content, setContent] = useState<BlogPostContent>(() => pickContent(post))
   const fetcher = useFetcher<EditorActionData>()
   const pendingIntent =
     fetcher.state === 'idle'
       ? null
       : (fetcher.json as { intent?: EditorIntent } | undefined)?.intent
-  const dirty = JSON.stringify(content) !== JSON.stringify(contentOf(post))
+  const dirty = JSON.stringify(content) !== JSON.stringify(pickContent(post))
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
   const locked = !!post.publishedAt
   const [searchParams] = useSearchParams()
   const stepIndex = Math.max(
     0,
-    STEPS.findIndex((s) => s.id === searchParams.get('step')),
+    STEPS.findIndex((step) => step.id === searchParams.get('step')),
   )
-  const step = STEPS[stepIndex].id
-  const prev = STEPS[stepIndex - 1]
-  const next = STEPS[stepIndex + 1]
-  const stepProblems = STEPS.map((s) => s.validate(content))
+  const currentStepId = STEPS[stepIndex].id
+  const previousStep = STEPS[stepIndex - 1]
+  const nextStep = STEPS[stepIndex + 1]
+  const stepProblems = STEPS.map((step) => step.validate(content))
   const problems = stepProblems.flat()
 
-  const set = <K extends keyof BlogPostContent>(key: K, value: BlogPostContent[K]) =>
-    setContent((prev) => ({ ...prev, [key]: value }))
-  const send = (intent: EditorIntent) =>
+  const updateContent = <Key extends keyof BlogPostContent>(
+    key: Key,
+    value: BlogPostContent[Key],
+  ) => setContent((prev) => ({ ...prev, [key]: value }))
+  const sendContent = (intent: EditorIntent) =>
     fetcher.submit({ intent, content }, { method: 'post', encType: 'application/json' })
 
   // 未保存のまま離れようとしたら確認する
@@ -66,9 +68,9 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
   )
   useEffect(() => {
     if (!dirty) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
+    const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
   }, [dirty])
 
   // Ctrl/Cmd + S で保存
@@ -76,7 +78,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
         e.preventDefault()
-        if (dirty && fetcher.state === 'idle') send('save')
+        if (dirty && fetcher.state === 'idle') sendContent('save')
       }
     }
     window.addEventListener('keydown', onKey)
@@ -116,10 +118,10 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
 
       <div className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'md' })}>
         <TabLinks
-          items={STEPS.map((s, i) => ({
-            to: `?step=${s.id}`,
-            label: `${i + 1}. ${s.label}${stepProblems[i].length > 0 ? `（不足 ${stepProblems[i].length}）` : ''}`,
-            active: s.id === step,
+          items={STEPS.map((step, index) => ({
+            to: `?step=${step.id}`,
+            label: `${index + 1}. ${step.label}${stepProblems[index].length > 0 ? `（不足 ${stepProblems[index].length}）` : ''}`,
+            active: step.id === currentStepId,
           }))}
         />
         <div className={css({ display: 'flex', alignItems: 'center', gap: 'sm', ml: 'auto' })}>
@@ -131,7 +133,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
               variant="ghost"
               size="sm"
               loading={pendingIntent === 'delete'}
-              onClick={() => confirm('この下書きを削除しますか？') && send('delete')}
+              onClick={() => confirm('この下書きを削除しますか？') && sendContent('delete')}
             >
               <TrashIcon size={14} />
               削除
@@ -139,7 +141,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
           )}
           <Button
             variant="secondary"
-            onClick={() => send('save')}
+            onClick={() => sendContent('save')}
             loading={pendingIntent === 'save'}
             disabled={!dirty}
           >
@@ -149,7 +151,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
         </div>
       </div>
 
-      {step === 'body' && (
+      {currentStepId === 'body' && (
         <Card title="本文">
           <div
             className={css({
@@ -162,7 +164,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
             <MarkdownEditor
               postId={post.id}
               value={content.body}
-              onChange={(body) => set('body', body)}
+              onChange={(body) => updateContent('body', body)}
             />
             <section
               aria-label="プレビュー"
@@ -181,7 +183,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
         </Card>
       )}
 
-      {step === 'info' && (
+      {currentStepId === 'info' && (
         <div
           className={css({
             display: 'grid',
@@ -195,7 +197,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
               <TextField
                 label="タイトル"
                 value={content.title}
-                onChange={(e) => set('title', e.currentTarget.value)}
+                onChange={(e) => updateContent('title', e.currentTarget.value)}
                 required
                 error={fieldErrors.title}
                 placeholder="例: 第一回遊行塾に行ってきました！"
@@ -211,7 +213,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
                   label="イベント実施日"
                   type="date"
                   value={content.eventDate}
-                  onChange={(e) => set('eventDate', e.currentTarget.value)}
+                  onChange={(e) => updateContent('eventDate', e.currentTarget.value)}
                   required
                   disabled={locked}
                   error={fieldErrors.eventDate}
@@ -220,7 +222,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
                   label="カテゴリ"
                   value={content.category}
                   onChange={(e) =>
-                    set('category', e.currentTarget.value as BlogPostContent['category'])
+                    updateContent('category', e.currentTarget.value as BlogPostContent['category'])
                   }
                   required
                   error={fieldErrors.category}
@@ -237,14 +239,14 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
               <TextField
                 label="執筆者名"
                 value={content.authorName}
-                onChange={(e) => set('authorName', e.currentTarget.value)}
+                onChange={(e) => updateContent('authorName', e.currentTarget.value)}
                 required
                 hint="ホームページに表示される名前"
               />
               <TextareaField
                 label="一覧用の説明文"
                 value={content.description}
-                onChange={(e) => set('description', e.currentTarget.value)}
+                onChange={(e) => updateContent('description', e.currentTarget.value)}
                 rows={2}
                 required
                 error={fieldErrors.description}
@@ -253,7 +255,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
                 <ChipCheckbox
                   label="ピックアップに載せる"
                   checked={content.pickup}
-                  onChange={(e) => set('pickup', e.currentTarget.checked)}
+                  onChange={(e) => updateContent('pickup', e.currentTarget.checked)}
                 />
               </div>
               <div className={css({ maxW: '320px' })}>
@@ -272,7 +274,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
                   postId={post.id}
                   label="サムネイル"
                   fileName={content.thumbnail}
-                  onChange={(fileName) => set('thumbnail', fileName)}
+                  onChange={(fileName) => updateContent('thumbnail', fileName)}
                 />
               </div>
             </div>
@@ -283,7 +285,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
         </div>
       )}
 
-      {step === 'submit' && (
+      {currentStepId === 'submit' && (
         <div className={css({ maxW: '640px' })}>
           <SubmitPanel
             post={post}
@@ -291,7 +293,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
             hasUnsubmittedChanges={hasUnsubmittedChanges || (dirty && !!post.submittedAt)}
             githubConfigured={githubConfigured}
             submitting={pendingIntent === 'submit'}
-            onSubmit={() => send('submit')}
+            onSubmit={() => sendContent('submit')}
           />
         </div>
       )}
@@ -302,20 +304,20 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
       />
 
       <div className={css({ display: 'flex', gap: 'sm' })}>
-        {prev && (
-          <ButtonLink to={`?step=${prev.id}`} replace>
+        {previousStep && (
+          <ButtonLink to={`?step=${previousStep.id}`} replace>
             <ChevronLeftIcon size={16} />
             戻る
           </ButtonLink>
         )}
-        {next && (
+        {nextStep && (
           <ButtonLink
-            to={`?step=${next.id}`}
+            to={`?step=${nextStep.id}`}
             replace
             variant="primary"
             className={css({ ml: 'auto' })}
           >
-            次へ: {next.label}
+            次へ: {nextStep.label}
             <ChevronRightIcon size={16} />
           </ButtonLink>
         )}

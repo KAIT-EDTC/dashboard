@@ -6,11 +6,11 @@ import { ExternalLinkIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { ArticlePreview } from '~/features/blog/ArticlePreview'
 import { BlogEditor, type EditorActionData, type EditorIntent } from '~/features/blog/BlogEditor'
-import { contentOf } from '~/features/blog/content'
+import { pickContent } from '~/features/blog/content'
 import { PostStatusBadge } from '~/features/blog/PostStatusBadge'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, zodErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { catchApiError, toFormErrors } from '~/lib/form'
+import { formatFullName } from '~/lib/format'
 import type { Route } from './+types/post'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -43,7 +43,7 @@ export async function clientAction({
   }
 
   const parsed = blogPostInputSchema.safeParse(content)
-  if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+  if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
   const saved = await catchApiError(() =>
     unwrap(api.blog.posts[':id'].$put({ param, json: parsed.data })),
   )
@@ -66,7 +66,7 @@ export default function BlogPostPage({ loaderData }: Route.ComponentProps) {
         description={
           <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'sm' })}>
             <PostStatusBadge status={post.status} />
-            執筆: {fullName(post.author)}
+            執筆: {formatFullName(post.author)}
           </span>
         }
         back={{ to: '/blog', label: 'ブログ一覧' }}
@@ -83,7 +83,11 @@ export default function BlogPostPage({ loaderData }: Route.ComponentProps) {
           })}
         >
           <Card title="記事">
-            <ArticlePreview postId={post.id} content={contentOf(post)} articleId={post.articleId} />
+            <ArticlePreview
+              postId={post.id}
+              content={pickContent(post)}
+              articleId={post.articleId}
+            />
           </Card>
           {post.prUrl && (
             <Card title="レビュー">

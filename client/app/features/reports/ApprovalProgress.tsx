@@ -2,7 +2,7 @@ import { APPROVAL_STEP_LABELS, formatDivisionHead, type ApprovalStep } from '@ed
 import { css, cva } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { CheckIcon, ClockIcon, XIcon } from '~/components/ui/Icons'
-import { formatTimestamp, fullName } from '~/lib/format'
+import { formatTimestamp, formatFullName } from '~/lib/format'
 import type { ReviewedReport } from './types'
 
 const markStyle = cva({
@@ -39,7 +39,7 @@ function stepState(report: Progress, index: number): { state: StepState; note: s
       .reverse()
       .find((r) => r.step === step && r.decision === 'approve')
     const note = approval
-      ? `${approval.reviewer ? fullName(approval.reviewer) : '退会したメンバー'} が承認 · ${formatTimestamp(approval.createdAt)}`
+      ? `${approval.reviewer ? formatFullName(approval.reviewer) : '退会したメンバー'} が承認 · ${formatTimestamp(approval.createdAt)}`
       : ''
     return { state: 'done', note }
   }
@@ -50,7 +50,8 @@ function stepState(report: Progress, index: number): { state: StepState; note: s
 }
 
 function stepLabel(report: Progress, step: ApprovalStep): string {
-  if (step === 'designated' && report.approver) return `${fullName(report.approver)}（承認者）`
+  if (step === 'designated' && report.approver)
+    return `${formatFullName(report.approver)}（承認者）`
   if (step === 'division_head' && report.division) return formatDivisionHead(report.division)
   return APPROVAL_STEP_LABELS[step]
 }
