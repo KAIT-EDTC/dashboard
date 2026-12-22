@@ -17,15 +17,16 @@ export function pickContent(post: Pick<PostRow, keyof BlogPostContent>): BlogPos
   }
 }
 
+/** 記事が使っている画像のファイル名。まだ提出していない（content が無い）記事なら空 */
 export function listImages(content: BlogPostContent | null | undefined): string[] {
   return content ? listReferencedImages(content) : []
 }
 
+/** 前の形式で保存された記事の中身。今は無い項目（series・tags）が入っていることがある */
 type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & {
   category?: string
   series?: string
   pickup?: boolean
-  slug?: string
   tags?: string[]
 }
 
@@ -35,25 +36,23 @@ type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & {
  * - タグとイベント種別が別だった形式（tags があり pickup がない。種別 outreach は学外イベントに、event / other は未選択に）
  */
 export function normalizeSnapshot(snapshot: BlogPostContent): BlogPostContent {
-  const {
-    slug: _legacySlug,
-    tags,
-    series,
-    category = series ?? '',
-    pickup,
-    ...rest
-  } = snapshot as LegacySnapshot
-  const currentCategory = category === 'outreach' ? 'offcampus' : category
+  const legacy = snapshot as LegacySnapshot
+  const savedCategory = legacy.category ?? legacy.series ?? ''
+  const category = savedCategory === 'outreach' ? 'offcampus' : savedCategory
+  const hasPickupTag = legacy.tags?.includes('ピックアップ') ?? false
+
   return pickContent({
-    ...rest,
-    category: isBlogCategoryId(currentCategory) ? currentCategory : '',
-    pickup: pickup ?? !!tags?.includes('ピックアップ'),
+    ...snapshot,
+    category: isBlogCategoryId(category) ? category : '',
+    pickup: legacy.pickup ?? hasPickupTag,
   })
 }
 
+/** 最後に提出したときから、記事の中身を変えたか */
 export function hasUnsubmittedChanges(post: PostRow): boolean {
-  return (
-    !!post.submittedContent &&
-    JSON.stringify(pickContent(post)) !== JSON.stringify(normalizeSnapshot(post.submittedContent))
-  )
+  if (!post.submittedContent) return false
+
+  const currentContent = JSON.stringify(pickContent(post))
+  const submittedContent = JSON.stringify(normalizeSnapshot(post.submittedContent))
+  return currentContent !== submittedContent
 }

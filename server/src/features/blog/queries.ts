@@ -5,6 +5,7 @@ import type { Session } from '../../env'
 import { notFound } from '../../lib/errors'
 import { canManage } from '../../middleware/auth'
 
+/** 記事を 1 件取得する。無ければ 404 */
 export async function findPost(db: Db, id: string) {
   const post = await db.select().from(blogPosts).where(eq(blogPosts.id, id)).get()
   if (!post) throw notFound('記事が見つかりません')
@@ -36,5 +37,3 @@ export async function listReviewerIds(db: Db) {
   const rows = await db.select({ userId: blogReviewers.userId }).from(blogReviewers)
   return rows.map((row) => row.userId)
 }
-
-/** 今あるイベント種別（並び順どおり） */
