@@ -1,9 +1,10 @@
 import { isDivisionHead, summaryDraftSchema, summarySubmitSchema } from '@edtc/shared'
-import { useMemo } from 'react'
+import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { createSummaryDraft } from '~/features/reports/autosave'
+import type { SummaryContent } from '~/features/reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { SummaryForm } from '~/features/reports/SummaryForm'
 import { api, unwrap } from '~/lib/api'
@@ -61,7 +62,11 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
   const { eventId, event, author, division, members, analyses, approvers } = loaderData
   const me = useCurrentUser()
-  const autosave = useMemo(() => createSummaryDraft(eventId), [eventId])
+  // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
+  const autosave = useCallback(
+    (content: SummaryContent) => createSummaryDraft(eventId, content),
+    [eventId],
+  )
   return (
     <>
       <PageHeader

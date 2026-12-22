@@ -1,6 +1,6 @@
 import { annualReportDraftSchema } from '@edtc/shared'
 import { api, unwrap } from '~/lib/api'
-import { attemptSave, type Autosave } from '~/features/reports/autosave'
+import { getFirstMessage, trySave } from '~/features/reports/autosave'
 import type { AnnualReportContent, AnnualReportContext, AnnualReportDetail } from './types'
 
 export function pickAnnualContent(report: AnnualReportDetail): AnnualReportContent {
@@ -23,25 +23,34 @@ export function pickAnnualContext(report: AnnualReportDetail): AnnualReportConte
 }
 
 /** 書く・続きを書く・見るのリンク先（未作成なら、その年度の作成ページ） */
-export const buildAnnualReportPath = (reportId: string | null, fiscalYear?: number) =>
-  reportId
-    ? `/reports/annual/${reportId}`
-    : `/reports/annual/new${fiscalYear ? `?fiscalYear=${fiscalYear}` : ''}`
+export function buildAnnualReportPath(reportId: string | null, fiscalYear?: number): string {
+  if (reportId) return `/reports/annual/${reportId}`
+  if (fiscalYear) return `/reports/annual/new?fiscalYear=${fiscalYear}`
+  return '/reports/annual/new'
+}
 
 export const formatAnnualReportTitle = (fiscalYear: number) => `${fiscalYear}年度 年間報告書`
 
-/** 作成済みの年間報告書を上書き保存する */
-export const saveAnnualDraft =
-  (reportId: string): Autosave<AnnualReportContent> =>
-  (content) =>
-    attemptSave(annualReportDraftSchema, content, (json) =>
-      unwrap(api['annual-reports'][':id'].$put({ param: { id: reportId }, json })),
-    )
+/** 作成済みの年間報告書を上書き保存する。失敗したら画面に出すメッセージを返す（成功なら null） */
+export async function saveAnnualDraft(
+  reportId: string,
+  content: AnnualReportContent,
+): Promise<string | null> {
+  const parsed = annualReportDraftSchema.safeParse(content)
+  if (!parsed.success) return getFirstMessage(parsed.error)
+  return trySave(() =>
+    unwrap(api['annual-reports'][':id'].$put({ param: { id: reportId }, json: parsed.data })),
+  )
+}
 
-/** 作成ページ: 初めての保存で作る */
-export const createAnnualDraft =
-  (fiscalYear: number): Autosave<AnnualReportContent> =>
-  (content) =>
-    attemptSave(annualReportDraftSchema, content, (json) =>
-      unwrap(api['annual-reports'].$post({ json: { ...json, fiscalYear } })),
-    )
+/** 作成ページ: 初めての保存で作る。失敗したら画面に出すメッセージを返す（成功なら null） */
+export async function createAnnualDraft(
+  fiscalYear: number,
+  content: AnnualReportContent,
+): Promise<string | null> {
+  const parsed = annualReportDraftSchema.safeParse(content)
+  if (!parsed.success) return getFirstMessage(parsed.error)
+  return trySave(() =>
+    unwrap(api['annual-reports'].$post({ json: { ...parsed.data, fiscalYear } })),
+  )
+}

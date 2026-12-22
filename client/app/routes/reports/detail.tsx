@@ -7,7 +7,7 @@ import {
   summaryDraftSchema,
   summarySubmitSchema,
 } from '@edtc/shared'
-import { useMemo } from 'react'
+import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { css } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
@@ -19,6 +19,8 @@ import {
   pickReportContext,
   findLatestRejection,
   pickSummaryContent,
+  type ReportContent,
+  type SummaryContent,
 } from '~/features/reports/content'
 import { ReportForm, type ReportActionData, type ReportIntent } from '~/features/reports/ReportForm'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
@@ -109,8 +111,15 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
   const me = useCurrentUser()
   const isAuthor = report.authorId === me.id
   const isSummary = report.kind === 'summary'
-  const autosave = useMemo(() => saveDraft(report.id), [report.id])
-  const autosaveSummary = useMemo(() => saveSummaryDraft(report.id), [report.id])
+  // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
+  const autosave = useCallback(
+    (content: ReportContent) => saveDraft(report.id, content),
+    [report.id],
+  )
+  const autosaveSummary = useCallback(
+    (content: SummaryContent) => saveSummaryDraft(report.id, content),
+    [report.id],
+  )
   const formProps = {
     status: report.status,
     divisions: me.divisions,

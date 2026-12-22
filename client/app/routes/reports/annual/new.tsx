@@ -1,10 +1,11 @@
 import { annualReportDraftSchema, annualReportSubmitSchema, isLeader } from '@edtc/shared'
-import { useMemo } from 'react'
+import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { AnnualReportForm } from '~/features/annual-reports/AnnualReportForm'
 import { formatAnnualReportTitle, createAnnualDraft } from '~/features/annual-reports/content'
+import type { AnnualReportContent } from '~/features/annual-reports/types'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError, toFormErrors } from '~/lib/form'
@@ -68,7 +69,11 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps) {
   const { fiscalYear, deadline, author, division, approvers } = loaderData
   const me = useCurrentUser()
-  const autosave = useMemo(() => createAnnualDraft(fiscalYear), [fiscalYear])
+  // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
+  const autosave = useCallback(
+    (content: AnnualReportContent) => createAnnualDraft(fiscalYear, content),
+    [fiscalYear],
+  )
   return (
     <>
       <PageHeader

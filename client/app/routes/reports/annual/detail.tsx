@@ -4,7 +4,7 @@ import {
   isLeader,
   reportReviewSchema,
 } from '@edtc/shared'
-import { useMemo } from 'react'
+import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { css } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
@@ -19,7 +19,7 @@ import {
   formatAnnualReportTitle,
   saveAnnualDraft,
 } from '~/features/annual-reports/content'
-import type { AnnualReportDetail } from '~/features/annual-reports/types'
+import type { AnnualReportContent, AnnualReportDetail } from '~/features/annual-reports/types'
 import { findLatestRejection } from '~/features/reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
@@ -99,7 +99,11 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
   const { report, canEdit, canDelete, canReview, canWithdraw, approvers } = loaderData
   const me = useCurrentUser()
   const isAuthor = report.authorId === me.id
-  const autosave = useMemo(() => saveAnnualDraft(report.id), [report.id])
+  // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
+  const autosave = useCallback(
+    (content: AnnualReportContent) => saveAnnualDraft(report.id, content),
+    [report.id],
+  )
 
   return (
     <>
