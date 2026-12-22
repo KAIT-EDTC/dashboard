@@ -28,7 +28,9 @@ import { fullName } from '~/lib/format'
 import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
-  { title: `${REPORT_KIND_LABELS[data?.report.kind ?? 'activity']}: ${data?.report.event.title ?? ''} | EDTC ダッシュボード` },
+  {
+    title: `${REPORT_KIND_LABELS[data?.report.kind ?? 'activity']}: ${data?.report.event.title ?? ''} | EDTC ダッシュボード`,
+  },
 ]
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
@@ -40,8 +42,16 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
 }
 
 /** フォームから JSON で { intent, kind, content } か { intent: 'review', review } が送られてくる */
-export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<ReportActionData | Response> {
-  const { intent, kind, content, review } = (await request.json()) as { intent: ReportIntent; kind?: 'summary'; content?: unknown; review?: unknown }
+export async function clientAction({
+  request,
+  params,
+}: Route.ClientActionArgs): Promise<ReportActionData | Response> {
+  const { intent, kind, content, review } = (await request.json()) as {
+    intent: ReportIntent
+    kind?: 'summary'
+    content?: unknown
+    review?: unknown
+  }
   const param = { id: params.reportId }
 
   const run = async (fn: () => Promise<unknown>): Promise<ReportActionData> => {
@@ -68,7 +78,9 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
       if (kind === 'summary') {
         const parsed = summarySubmitSchema.safeParse(content)
         if (!parsed.success) return { ...zodErrors(parsed.error), intent }
-        return run(() => unwrap(api.reports.summaries[':id'].submit.$post({ param, json: parsed.data })))
+        return run(() =>
+          unwrap(api.reports.summaries[':id'].submit.$post({ param, json: parsed.data })),
+        )
       }
       const parsed = reportSubmitSchema.safeParse(content)
       if (!parsed.success) return { ...zodErrors(parsed.error), intent }
@@ -87,7 +99,8 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function ReportPage({ loaderData }: Route.ComponentProps) {
-  const { report, members, photos, canEdit, canDelete, canReview, canWithdraw, approvers } = loaderData
+  const { report, members, photos, canEdit, canDelete, canReview, canWithdraw, approvers } =
+    loaderData
   const me = useCurrentUser()
   const isAuthor = report.authorId === me.id
   const isSummary = report.kind === 'summary'
@@ -110,7 +123,10 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
         title={report.event.title}
         description={
           <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'sm' })}>
-            <ReportStatusBadge status={report.status} step={report.approvalSteps[report.currentStep]} />
+            <ReportStatusBadge
+              status={report.status}
+              step={report.approvalSteps[report.currentStep]}
+            />
             {REPORT_KIND_LABELS[report.kind]} · {fullName(report.author)}
           </span>
         }
@@ -136,14 +152,33 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
             {...formProps}
           />
         ) : (
-          <ReportForm key={report.updatedAt} context={context} initial={contentOf(report)} autosave={autosave} {...formProps} />
+          <ReportForm
+            key={report.updatedAt}
+            context={context}
+            initial={contentOf(report)}
+            autosave={autosave}
+            {...formProps}
+          />
         )
       ) : canReview ? (
-        <ReviewWorkspace key={`${report.id}-${report.currentStep}`} report={report} members={members} photos={photos} />
+        <ReviewWorkspace
+          key={`${report.id}-${report.currentStep}`}
+          report={report}
+          members={members}
+          photos={photos}
+        />
       ) : isSummary ? (
-        <SummaryView report={report} members={members} photos={photos} aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />} />
+        <SummaryView
+          report={report}
+          members={members}
+          photos={photos}
+          aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />}
+        />
       ) : (
-        <ReportView report={report} aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />} />
+        <ReportView
+          report={report}
+          aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />}
+        />
       )}
     </>
   )

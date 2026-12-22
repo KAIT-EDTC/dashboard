@@ -12,8 +12,10 @@ import { findEvent } from './queries'
 import { leaveAllShifts } from './shifts'
 
 /** /api/events/:id/rsvp — 自分の出欠を回答する */
-export const eventRsvpRoute = new Hono<AppEnv>()
-  .put('/', validate('json', rsvpSchema), async (c) => {
+export const eventRsvpRoute = new Hono<AppEnv>().put(
+  '/',
+  validate('json', rsvpSchema),
+  async (c) => {
     const { status, comment } = c.req.valid('json')
     const session = c.get('session')
     const db = createDb(c.env)
@@ -25,10 +27,18 @@ export const eventRsvpRoute = new Hono<AppEnv>()
       const answered = await db
         .select({ userId: eventParticipants.userId })
         .from(eventParticipants)
-        .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, session.userId)))
+        .where(
+          and(
+            eq(eventParticipants.eventId, event.id),
+            eq(eventParticipants.userId, session.userId),
+          ),
+        )
         .get()
       const lateAnswer = !answered && event.startsAt <= nowJst
-      if (!lateAnswer) throw badRequest('出欠の回答期限を過ぎています。主催者に回答期限を延長するように依頼してください。')
+      if (!lateAnswer)
+        throw badRequest(
+          '出欠の回答期限を過ぎています。主催者に回答期限を延長するように依頼してください。',
+        )
     }
     if (status === 'going' && event.capacity) {
       const others = await db
@@ -66,20 +76,31 @@ export const eventRsvpRoute = new Hono<AppEnv>()
       ])
     }
     return c.json({ ok: true })
-  })
+  },
+)
 
 /** /api/events/:id/participants/:userId — 出席・支払いの記録（主催者・管理者） */
-export const eventParticipantsRoute = new Hono<AppEnv>()
-  .patch('/:userId', validate('json', participantUpdateSchema), async (c) => {
+export const eventParticipantsRoute = new Hono<AppEnv>().patch(
+  '/:userId',
+  validate('json', participantUpdateSchema),
+  async (c) => {
     const input = c.req.valid('json')
     const db = createDb(c.env)
     const event = await findEvent(db, c.req.param('id')!)
     assertCanManage(c.get('session'), event.createdBy)
 
-    const target = and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, c.req.param('userId')))
-    const participant = await db.select({ userId: eventParticipants.userId }).from(eventParticipants).where(target).get()
+    const target = and(
+      eq(eventParticipants.eventId, event.id),
+      eq(eventParticipants.userId, c.req.param('userId')),
+    )
+    const participant = await db
+      .select({ userId: eventParticipants.userId })
+      .from(eventParticipants)
+      .where(target)
+      .get()
     if (!participant) throw notFound('参加者が見つかりません')
 
     await db.update(eventParticipants).set(input).where(target)
     return c.json({ ok: true })
-  })
+  },
+)

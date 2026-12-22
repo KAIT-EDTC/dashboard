@@ -4,13 +4,20 @@ import { ApiError, api, unwrap } from '~/lib/api'
 export const ATTACHMENT_MAX_MB = ATTACHMENT_MAX_BYTES / 1024 / 1024
 
 /** 追加しようとしたファイルのうち、サイズと個数の上限に収まるものだけを返す。弾いたものは理由を error にまとめる */
-export function pickUploadable(files: File[], currentCount: number): { accepted: File[]; error?: string } {
+export function pickUploadable(
+  files: File[],
+  currentCount: number,
+): { accepted: File[]; error?: string } {
   const problems: string[] = []
   const accepted: File[] = []
   for (const file of files) {
     if (file.size === 0) problems.push(`「${file.name}」は空のファイルです`)
-    else if (file.size > ATTACHMENT_MAX_BYTES) problems.push(`「${file.name}」は${ATTACHMENT_MAX_MB}MBを超えています`)
-    else if (currentCount + accepted.length >= ATTACHMENT_MAX_COUNT) problems.push(`「${file.name}」は個数の上限（${ATTACHMENT_MAX_COUNT}個）を超えるため追加できません`)
+    else if (file.size > ATTACHMENT_MAX_BYTES)
+      problems.push(`「${file.name}」は${ATTACHMENT_MAX_MB}MBを超えています`)
+    else if (currentCount + accepted.length >= ATTACHMENT_MAX_COUNT)
+      problems.push(
+        `「${file.name}」は個数の上限（${ATTACHMENT_MAX_COUNT}個）を超えるため追加できません`,
+      )
     else accepted.push(file)
   }
   return { accepted, error: problems.length > 0 ? problems.join('\n') : undefined }
@@ -25,7 +32,9 @@ export async function uploadAttachments(eventId: string, files: File[]): Promise
     } catch (error) {
       // 401 のリダイレクトなど Response はそのまま投げる
       if (error instanceof Response) throw error
-      failed.push(`${file.name}: ${error instanceof ApiError ? error.message : '通信に失敗しました'}`)
+      failed.push(
+        `${file.name}: ${error instanceof ApiError ? error.message : '通信に失敗しました'}`,
+      )
     }
   }
   return failed

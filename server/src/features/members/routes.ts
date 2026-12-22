@@ -10,8 +10,15 @@ import { requireAuth } from '../../middleware/auth'
 
 type UserRow = typeof users.$inferSelect
 
-function withDerived<T extends Pick<UserRow, 'enrollmentYear'>>(user: T, divisions: { division: Division }[]) {
-  return { ...user, divisions: divisions.map((d) => d.division), grade: gradeOf(user.enrollmentYear) }
+function withDerived<T extends Pick<UserRow, 'enrollmentYear'>>(
+  user: T,
+  divisions: { division: Division }[],
+) {
+  return {
+    ...user,
+    divisions: divisions.map((d) => d.division),
+    grade: gradeOf(user.enrollmentYear),
+  }
 }
 
 async function findMember(db: Db, id: string) {

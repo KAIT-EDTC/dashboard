@@ -11,14 +11,21 @@ type ReviewTarget = {
 }
 
 /** 活動報告書のその段階を承認・修正依頼できるか（自分の報告書は除く。管理者は関わらない） */
-function canReviewStep(session: Session, report: ReviewTarget, step: ApprovalStep | undefined): boolean {
+function canReviewStep(
+  session: Session,
+  report: ReviewTarget,
+  step: ApprovalStep | undefined,
+): boolean {
   if (!step || report.authorId === session.userId) return false
   return canApproveStep({ ...session, id: session.userId }, step, report)
 }
 
 /** 承認待ちで、いまの段階を自分が担当している */
 export function canReviewNow(session: Session, report: ReviewTarget): boolean {
-  return report.status === 'submitted' && canReviewStep(session, report, report.approvalSteps[report.currentStep])
+  return (
+    report.status === 'submitted' &&
+    canReviewStep(session, report, report.approvalSteps[report.currentStep])
+  )
 }
 
 /** 承認の流れのどこかを担当している（提出後の報告書を見られる） */

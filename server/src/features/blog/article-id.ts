@@ -22,7 +22,8 @@ export async function resolveArticleId(
   if (post.publishedAt && post.articleId) return post.articleId
 
   const base = articleIdBase(content.eventDate, content.category)
-  if (post.articleId && (!content.category || isArticleIdOf(post.articleId, base))) return post.articleId
+  if (post.articleId && (!content.category || isArticleIdOf(post.articleId, base)))
+    return post.articleId
   if (!base) throw badRequest('イベント実施日とカテゴリを入力してください')
 
   for (let n = 1; n <= 99; n++) {
@@ -30,7 +31,13 @@ export async function resolveArticleId(
     const taken = await db
       .select({ id: blogPosts.id })
       .from(blogPosts)
-      .where(and(eq(blogPosts.articleId, candidate), ne(blogPosts.id, post.id), ne(blogPosts.status, 'draft')))
+      .where(
+        and(
+          eq(blogPosts.articleId, candidate),
+          ne(blogPosts.id, post.id),
+          ne(blogPosts.status, 'draft'),
+        ),
+      )
       .get()
     if (!taken && !(await publisher.articleExists(candidate))) return candidate
   }

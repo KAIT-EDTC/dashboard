@@ -46,15 +46,29 @@ export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
         transition: 'border-color 0.15s, background 0.15s',
       })}
     >
-      <Button type="button" size="sm" disabled={disabled} loading={loading} onClick={() => inputRef.current?.click()}>
+      <Button
+        type="button"
+        size="sm"
+        disabled={disabled}
+        loading={loading}
+        onClick={() => inputRef.current?.click()}
+      >
         <PlusIcon size={14} />
         ファイルを追加
       </Button>
-      <span className={css({ fontSize: 'xs', color: 'fg.muted' })}>{children ?? 'またはここにドラッグ＆ドロップ'}</span>
-      <input ref={inputRef} type="file" multiple hidden onChange={(e) => {
-        pick(e.currentTarget.files)
-        e.currentTarget.value = ''
-      }} />
+      <span className={css({ fontSize: 'xs', color: 'fg.muted' })}>
+        {children ?? 'またはここにドラッグ＆ドロップ'}
+      </span>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          pick(e.currentTarget.files)
+          e.currentTarget.value = ''
+        }}
+      />
     </div>
   )
 }

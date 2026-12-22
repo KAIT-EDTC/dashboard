@@ -1,5 +1,13 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
-import { availabilitySchema, eventInputSchema, itemInputSchema, itemUpdateSchema, rsvpSchema, shiftJoinSchema, summaryWriterSchema } from '@edtc/shared'
+import {
+  availabilitySchema,
+  eventInputSchema,
+  itemInputSchema,
+  itemUpdateSchema,
+  rsvpSchema,
+  shiftJoinSchema,
+  summaryWriterSchema,
+} from '@edtc/shared'
 import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
@@ -27,7 +35,8 @@ async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
   return hc<AppType>(env.FRONTEND_URL, {
     // csrf ミドルウェアは本文のない DELETE も Origin を確かめるので、画面からの呼び出しと同じ Origin を付ける
     headers: { Cookie: cookie, Origin: new URL(env.FRONTEND_URL).origin },
-    fetch: (input: RequestInfo | URL, init?: RequestInit) => app.fetch(new Request(input, init), env, ctx),
+    fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+      app.fetch(new Request(input, init), env, ctx),
   }).api
 }
 
@@ -60,13 +69,16 @@ function createServer(api: Api) {
     {
       title: 'イベントの一覧',
       description:
-        'EDTC のイベントの一覧。' + 
+        'EDTC のイベントの一覧。' +
         '日時は日本時間の YYYY-MM-DDTHH:mm。' +
         'myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）。' +
         'isTarget は自分が対象か。' +
         '最大 200 件（past は 50 件）。scope も from・to も渡さないと古い順に 200 件までなので、最近のものは scope か from で絞る。',
       inputSchema: z.object({
-        scope: z.enum(['upcoming', 'past']).optional().describe('upcoming: これから（終了していない）/ past: 終了した直近 50 件'),
+        scope: z
+          .enum(['upcoming', 'past'])
+          .optional()
+          .describe('upcoming: これから（終了していない）/ past: 終了した直近 50 件'),
         from: z.iso.date().optional().describe('開始日がこの日以降（YYYY-MM-DD）'),
         to: z.iso.date().optional().describe('開始日がこの日以前（YYYY-MM-DD）'),
       }),
@@ -87,7 +99,7 @@ function createServer(api: Api) {
       inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
       annotations: { readOnlyHint: true },
     },
-    async ({ eventId }) => toolResult(await api.events[':id'].$get({ param: { id: eventId }})),
+    async ({ eventId }) => toolResult(await api.events[':id'].$get({ param: { id: eventId } })),
   )
 
   server.registerTool(
@@ -95,8 +107,8 @@ function createServer(api: Api) {
     {
       title: 'イベントの種類の一覧',
       description:
-       'イベントの種類(学内・外イベント/レク/ミーティングなど)。' +
-       'イベントを登録するときは、この id を category に使う。',
+        'イベントの種類(学内・外イベント/レク/ミーティングなど)。' +
+        'イベントを登録するときは、この id を category に使う。',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -107,7 +119,8 @@ function createServer(api: Api) {
     'list_members',
     {
       title: 'メンバーの一覧',
-      description: 'EDTC のメンバーの一覧（id・姓名・所属部署 divisions だけ）。イベントの対象者（targetUserIds）や担当者を指定するときは、この id を使う。',
+      description:
+        'EDTC のメンバーの一覧（id・姓名・所属部署 divisions だけ）。イベントの対象者（targetUserIds）や担当者を指定するときは、この id を使う。',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -120,7 +133,7 @@ function createServer(api: Api) {
       title: 'イベントを登録',
       description: [
         'イベントを新規登録する。' +
-        '登録すると Discord に通知が送られ、作成した人は参加扱いになる。登録の前に内容をユーザーに見せて確認を取ること。',
+          '登録すると Discord に通知が送られ、作成した人は参加扱いになる。登録の前に内容をユーザーに見せて確認を取ること。',
         '入力は画面のイベント作成フォームと同じ:',
         '- category: list_event_categories の id',
         '- startsAt / endsAt / rsvpDeadline: 日本時間の YYYY-MM-DDTHH:mm。endsAt・rsvpDeadline（出欠の回答期限）は無ければ null',
@@ -147,8 +160,15 @@ function createServer(api: Api) {
         'targetDivisions・targetUserIds は渡した内容に置き換わる（1 人足すときは今の対象者に足したものを渡す）。どちらも空なら全員向け。メンバーの ID は list_members で調べる。',
         'シフトの時間帯や日付を変えると、画面で変えたときと同じく枠が作り直される。入っていた人は同じ日の同じ枠（午前・午後）に移り、移る先のない人は外れる。hasShifts を false にすると枠と入っていた人が消える。',
       ].join('\n'),
-      inputSchema: eventEditSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      inputSchema: eventEditSchema.extend({
+        eventId: z.string().min(1).describe('list_events の id'),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async ({ eventId, ...changes }) => {
       const param = { id: eventId }
@@ -190,11 +210,21 @@ function createServer(api: Api) {
       ].join('\n'),
       inputSchema: rsvpSchema.extend({
         eventId: z.string().min(1).describe('list_events の id'),
-        comment: rsvpSchema.shape.comment.default('').describe('主催者へのひとこと（200 文字まで）。省略すると空になり、前に書いたコメントも消える'),
+        comment: rsvpSchema.shape.comment
+          .default('')
+          .describe(
+            '主催者へのひとこと（200 文字まで）。省略すると空になり、前に書いたコメントも消える',
+          ),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
-    async ({ eventId, ...json }) => toolResult(await api.events[':id'].rsvp.$put({ param: { id: eventId }, json })),
+    async ({ eventId, ...json }) =>
+      toolResult(await api.events[':id'].rsvp.$put({ param: { id: eventId }, json })),
   )
 
   server.registerTool(
@@ -207,7 +237,12 @@ function createServer(api: Api) {
         '呼ぶ前に、消すイベントのタイトルと日時をユーザーに見せて確認を取ること。',
       ].join('\n'),
       inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async ({ eventId }) => toolResult(await api.events[':id'].$delete({ param: { id: eventId } })),
   )
@@ -230,9 +265,15 @@ function createServer(api: Api) {
         eventId: itemIds.eventId,
         note: itemInputSchema.shape.note.default('').describe('メモ（200 文字まで）'),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
     },
-    async ({ eventId, ...json }) => toolResult(await api.events[':id'].items.$post({ param: { id: eventId }, json })),
+    async ({ eventId, ...json }) =>
+      toolResult(await api.events[':id'].items.$post({ param: { id: eventId }, json })),
   )
 
   server.registerTool(
@@ -245,9 +286,17 @@ function createServer(api: Api) {
         '自分の ID は list_members から本人の姓名で探す（どれが自分かは返らないので、姓名が分からなければユーザーに聞く）。',
       ].join('\n'),
       inputSchema: itemUpdateSchema.extend(itemIds),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
-    async ({ eventId, itemId, ...json }) => toolResult(await api.events[':id'].items[':itemId'].$patch({ param: { id: eventId, itemId }, json })),
+    async ({ eventId, itemId, ...json }) =>
+      toolResult(
+        await api.events[':id'].items[':itemId'].$patch({ param: { id: eventId, itemId }, json }),
+      ),
   )
 
   server.registerTool(
@@ -256,9 +305,17 @@ function createServer(api: Api) {
       title: '持ち物を削除',
       description: '持ち物を消す。消せるのはイベントを作った人と管理者だけ。',
       inputSchema: z.object(itemIds),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
-    async ({ eventId, itemId }) => toolResult(await api.events[':id'].items[':itemId'].$delete({ param: { id: eventId, itemId } })),
+    async ({ eventId, itemId }) =>
+      toolResult(
+        await api.events[':id'].items[':itemId'].$delete({ param: { id: eventId, itemId } }),
+      ),
   )
 
   server.registerTool(
@@ -284,9 +341,20 @@ function createServer(api: Api) {
         eventId: z.string().min(1).describe('list_events の id'),
         shiftId: z.string().min(1).describe('get_event の shifts[].id'),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
-    async ({ eventId, shiftId, ...json }) => toolResult(await api.events[':id'].shifts[':shiftId'].me.$put({ param: { id: eventId, shiftId }, json })),
+    async ({ eventId, shiftId, ...json }) =>
+      toolResult(
+        await api.events[':id'].shifts[':shiftId'].me.$put({
+          param: { id: eventId, shiftId },
+          json,
+        }),
+      ),
   )
 
   server.registerTool(
@@ -298,10 +366,20 @@ function createServer(api: Api) {
         'unavailable の各要素はその 1 時間の開始で、日本時間の YYYY-MM-DDTHH:00。入っていないシフトの時間は無視される。',
         '今の指定は get_event の participants のうち、userId が自分の行の unavailable で見られる（自分の ID は list_members から本人の姓名で探す）。',
       ].join('\n'),
-      inputSchema: availabilitySchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      inputSchema: availabilitySchema.extend({
+        eventId: z.string().min(1).describe('list_events の id'),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
-    async ({ eventId, ...json }) => toolResult(await api.events[':id'].shifts.availability.$put({ param: { id: eventId }, json })),
+    async ({ eventId, ...json }) =>
+      toolResult(
+        await api.events[':id'].shifts.availability.$put({ param: { id: eventId }, json }),
+      ),
   )
 
   server.registerTool(
@@ -325,10 +403,18 @@ function createServer(api: Api) {
         '書きかけのまとめ報告書は新しい担当者に引き継がれる（所属部署と承認者は選び直しになる）。提出済みなら変更できない。',
         '今の担当者は get_event の summary.writer（指名は summary.assignedId）で見られる。',
       ].join('\n'),
-      inputSchema: summaryWriterSchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      inputSchema: summaryWriterSchema.extend({
+        eventId: z.string().min(1).describe('list_events の id'),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
-    async ({ eventId, ...json }) => toolResult(await api.events[':id']['summary-writer'].$put({ param: { id: eventId }, json })),
+    async ({ eventId, ...json }) =>
+      toolResult(await api.events[':id']['summary-writer'].$put({ param: { id: eventId }, json })),
   )
 
   server.registerTool(
@@ -350,7 +436,8 @@ function createServer(api: Api) {
     'list_my_reports',
     {
       title: '自分の報告書の一覧',
-      description: '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。年間報告書と簡易報告書は含まない。中身は get_report で読む。',
+      description:
+        '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。年間報告書と簡易報告書は含まない。中身は get_report で読む。',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -380,10 +467,10 @@ async function toolResult(res: { ok: boolean; status: number; json(): Promise<un
   const body: unknown = await res.json()
   if (!res.ok) {
     // 入力の誤りは項目ごと(fieldErrors)見せて、AI がわかりやすいようにする。
-    const { error, fieldErrors } = (body as { error?: string; fieldErrors?: Record<string, string> })
+    const { error, fieldErrors } = body as { error?: string; fieldErrors?: Record<string, string> }
     const text = [
       error ?? `API がエラーを返しました (${res.status})`,
-      ...Object.entries(fieldErrors ?? {}).map(([field, message]) => `- ${field}: ${message}`)
+      ...Object.entries(fieldErrors ?? {}).map(([field, message]) => `- ${field}: ${message}`),
     ].join('\n')
     return { isError: true, content: [{ type: 'text' as const, text: text }] }
   }
@@ -398,6 +485,12 @@ const MEMBER_KEYS = ['id', 'lastName', 'firstName', 'divisions']
  * レスポンスは AI のプロバイダーに送られるので、他のメンバーのニックネーム・Discord の名前・学籍番号・プロフィールなどは出さない
  */
 function onlyMemberBasics(_key: string, value: unknown) {
-  if (typeof value !== 'object' || value === null || !('lastName' in value) || !('firstName' in value)) return value
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('lastName' in value) ||
+    !('firstName' in value)
+  )
+    return value
   return Object.fromEntries(Object.entries(value).filter(([key]) => MEMBER_KEYS.includes(key)))
 }

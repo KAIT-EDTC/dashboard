@@ -15,7 +15,9 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 
   const error = new URL(request.url).searchParams.get('error')
   return {
-    errorMessage: error ? (LOGIN_ERROR_MESSAGES[error as keyof typeof LOGIN_ERROR_MESSAGES] ?? null) : null,
+    errorMessage: error
+      ? (LOGIN_ERROR_MESSAGES[error as keyof typeof LOGIN_ERROR_MESSAGES] ?? null)
+      : null,
     devLoginUsers: await loadDevLoginUsers(),
   }
 }

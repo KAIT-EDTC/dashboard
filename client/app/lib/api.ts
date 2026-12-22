@@ -9,7 +9,11 @@ import { redirect } from 'react-router'
  */
 export const API_URL: string =
   import.meta.env.VITE_API_URL ??
-  (import.meta.env.DEV ? 'http://localhost:8787' : typeof location === 'undefined' ? '' : location.origin)
+  (import.meta.env.DEV
+    ? 'http://localhost:8787'
+    : typeof location === 'undefined'
+      ? ''
+      : location.origin)
 
 export const api = hc<AppType>(API_URL, { init: { credentials: 'include' } }).api
 
@@ -23,7 +27,12 @@ export class ApiError extends Error {
   }
 }
 
-type SuccessBody<R> = R extends ClientResponse<infer T, infer S, string> ? (S extends SuccessStatusCode ? T : never) : never
+type SuccessBody<R> =
+  R extends ClientResponse<infer T, infer S, string>
+    ? S extends SuccessStatusCode
+      ? T
+      : never
+    : never
 
 /**
  * APIのレスポンスを検査して成功時の本文を返す。
@@ -35,7 +44,10 @@ export async function unwrap<R extends ClientResponse<unknown, number, string>>(
   const res = await request
   if (res.status === 401) throw redirect('/login')
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string; fieldErrors?: Record<string, string> }
+    const body = (await res.json().catch(() => ({}))) as {
+      error?: string
+      fieldErrors?: Record<string, string>
+    }
     throw new ApiError(res.status, body.error ?? 'エラーが発生しました', body.fieldErrors)
   }
   return (await res.json()) as SuccessBody<R>

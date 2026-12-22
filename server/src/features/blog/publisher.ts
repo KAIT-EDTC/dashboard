@@ -54,9 +54,19 @@ export class BlogPublisher {
   private loadBase(): Promise<Base> {
     this.base ??= (async () => {
       const repo = await this.gh.request<{ default_branch: string }>('GET', '')
-      const ref = await this.gh.request<{ object: { sha: string } }>('GET', `/git/ref/heads/${repo.default_branch}`)
-      const commit = await this.gh.request<{ tree: { sha: string } }>('GET', `/git/commits/${ref.object.sha}`)
-      return { defaultBranch: repo.default_branch, commitSha: ref.object.sha, treeSha: commit.tree.sha }
+      const ref = await this.gh.request<{ object: { sha: string } }>(
+        'GET',
+        `/git/ref/heads/${repo.default_branch}`,
+      )
+      const commit = await this.gh.request<{ tree: { sha: string } }>(
+        'GET',
+        `/git/commits/${ref.object.sha}`,
+      )
+      return {
+        defaultBranch: repo.default_branch,
+        commitSha: ref.object.sha,
+        treeSha: commit.tree.sha,
+      }
     })()
     return this.base
   }
@@ -64,7 +74,10 @@ export class BlogPublisher {
   async articleExists(articleId: string): Promise<boolean> {
     const { commitSha } = await this.loadBase()
     try {
-      await this.gh.request('GET', `/contents/${this.articleDir(articleId)}/index.md?ref=${commitSha}`)
+      await this.gh.request(
+        'GET',
+        `/contents/${this.articleDir(articleId)}/index.md?ref=${commitSha}`,
+      )
       return true
     } catch (error) {
       if (error instanceof GitHubError && error.status === 404) return false
@@ -96,7 +109,10 @@ export class BlogPublisher {
       for (const row of rows) {
         let sha = reuseUploadedBlobs ? row.gitBlobSha : null
         if (!sha) {
-          const blob = await this.gh.request<{ sha: string }>('POST', '/git/blobs', { content: row.data, encoding: 'base64' })
+          const blob = await this.gh.request<{ sha: string }>('POST', '/git/blobs', {
+            content: row.data,
+            encoding: 'base64',
+          })
           sha = blob.sha
           await this.db
             .update(blogImages)
@@ -105,7 +121,10 @@ export class BlogPublisher {
         }
         entries.push({ path: `${dir}/${row.fileName}`, mode: '100644', type: 'blob', sha })
       }
-      return this.gh.request<{ sha: string }>('POST', '/git/trees', { base_tree: base.treeSha, tree: entries })
+      return this.gh.request<{ sha: string }>('POST', '/git/trees', {
+        base_tree: base.treeSha,
+        tree: entries,
+      })
     }
 
     let tree: { sha: string }
@@ -155,7 +174,8 @@ export class BlogPublisher {
     try {
       await this.gh.request('DELETE', `/git/refs/heads/${branch}`)
     } catch (error) {
-      if (!(error instanceof GitHubError && (error.status === 404 || error.status === 422))) throw error
+      if (!(error instanceof GitHubError && (error.status === 404 || error.status === 422)))
+        throw error
     }
   }
 

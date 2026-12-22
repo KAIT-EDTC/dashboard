@@ -2,7 +2,12 @@ import { useState } from 'react'
 import { css } from 'styled-system/css'
 import { avatarUrl } from '~/lib/discord'
 
-type AvatarUser = { id: string; discordAvatar: string | null; lastName?: string; discordUsername: string }
+type AvatarUser = {
+  id: string
+  discordAvatar: string | null
+  lastName?: string
+  discordUsername: string
+}
 
 export function Avatar({ user, size = 32 }: { user: AvatarUser; size?: number }) {
   const [failed, setFailed] = useState(false)
@@ -16,7 +21,12 @@ export function Avatar({ user, size = 32 }: { user: AvatarUser; size?: number })
       width={size}
       height={size}
       onError={() => setFailed(true)}
-      className={css({ borderRadius: 'full', objectFit: 'cover', flexShrink: 0, bg: 'surface.muted' })}
+      className={css({
+        borderRadius: 'full',
+        objectFit: 'cover',
+        flexShrink: 0,
+        bg: 'surface.muted',
+      })}
     />
   ) : (
     <span

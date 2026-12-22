@@ -14,6 +14,9 @@ export const validate = <Target extends keyof ValidationTargets, Schema extends 
         const key = issue.path.join('.')
         fieldErrors[key] ??= issue.message
       }
-      return c.json({ error: result.error.issues[0]?.message ?? '入力内容が正しくありません', fieldErrors }, 400)
+      return c.json(
+        { error: result.error.issues[0]?.message ?? '入力内容が正しくありません', fieldErrors },
+        400,
+      )
     }
   })

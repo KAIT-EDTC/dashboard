@@ -18,7 +18,11 @@ export const eventItemsRoute = new Hono<AppEnv>()
     const input = c.req.valid('json')
     if (input.kind === 'personal') input.assigneeId = null
     else if (input.assigneeId) {
-      const assignee = await db.select({ id: users.id }).from(users).where(eq(users.id, input.assigneeId)).get()
+      const assignee = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, input.assigneeId))
+        .get()
       if (!assignee) throw badRequest('担当者が見つかりません')
     }
     const id = crypto.randomUUID()
@@ -44,7 +48,9 @@ export const eventItemsRoute = new Hono<AppEnv>()
 
     const assigneeChanged = input.assigneeId !== undefined && input.assigneeId !== item.assigneeId
     if (!canManage(session, event.createdBy)) {
-      const onlyAssignment = Object.keys(input).every((key) => key === 'assigneeId' || key === 'prepared')
+      const onlyAssignment = Object.keys(input).every(
+        (key) => key === 'assigneeId' || key === 'prepared',
+      )
       const nextAssignee = input.assigneeId === undefined ? item.assigneeId : input.assigneeId
       const validAssignment =
         !assigneeChanged ||
@@ -52,15 +58,22 @@ export const eventItemsRoute = new Hono<AppEnv>()
         (input.assigneeId === null && item.assigneeId === session.userId)
       const validPrepared = input.prepared === undefined || nextAssignee === session.userId
       if (!onlyAssignment || !validAssignment || !validPrepared) {
-        throw item.assigneeId && item.assigneeId !== session.userId ? conflict('すでに他の人が担当しています') : forbidden()
+        throw item.assigneeId && item.assigneeId !== session.userId
+          ? conflict('すでに他の人が担当しています')
+          : forbidden()
       }
     } else if (input.assigneeId) {
-      const assignee = await db.select({ id: users.id }).from(users).where(eq(users.id, input.assigneeId)).get()
+      const assignee = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, input.assigneeId))
+        .get()
       if (!assignee) throw badRequest('担当者が見つかりません')
     }
 
     // 全員が持ってくるものには担当者も準備済みもない（非主催者は kind を変えられない）
-    const toPersonal = canManage(session, event.createdBy) && (input.kind ?? item.kind) === 'personal'
+    const toPersonal =
+      canManage(session, event.createdBy) && (input.kind ?? item.kind) === 'personal'
     await db
       .update(eventItems)
       .set({

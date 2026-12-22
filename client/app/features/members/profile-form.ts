@@ -3,7 +3,14 @@ import { text, texts } from '~/lib/form'
 
 /** 「電子工作、Rust, 旅行」のような入力を配列にする */
 export function splitInterests(value: string): string[] {
-  return [...new Set(value.split(/[,、，\n]+/).map((s) => s.trim()).filter(Boolean))]
+  return [
+    ...new Set(
+      value
+        .split(/[,、，\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ]
 }
 
 export function parseProfileForm(form: FormData) {

@@ -25,7 +25,9 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
   })
   if (!parsed.success) return zodErrors(parsed.error)
 
-  const result = await catchApiError(() => unwrap(api.auth.registration.$post({ json: parsed.data })))
+  const result = await catchApiError(() =>
+    unwrap(api.auth.registration.$post({ json: parsed.data })),
+  )
   if (result.errors) return result.errors
   return redirect('/')
 }
@@ -34,7 +36,11 @@ export default function RegisterPage({ loaderData, actionData }: Route.Component
   const navigation = useNavigation()
   return (
     <PublicShell>
-      <RegisterForm info={loaderData.info} errors={actionData} submitting={navigation.state === 'submitting'} />
+      <RegisterForm
+        info={loaderData.info}
+        errors={actionData}
+        submitting={navigation.state === 'submitting'}
+      />
     </PublicShell>
   )
 }

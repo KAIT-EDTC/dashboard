@@ -20,7 +20,10 @@ function viewOf(url: URL): View {
   const params = url.searchParams
   if (params.get('view') === 'calendar') {
     const month = params.get('month')
-    return { kind: 'calendar', month: month && /^\d{4}-\d{2}$/.test(month) ? month : todayInJst().slice(0, 7) }
+    return {
+      kind: 'calendar',
+      month: month && /^\d{4}-\d{2}$/.test(month) ? month : todayInJst().slice(0, 7),
+    }
   }
   return { kind: 'list', scope: params.get('scope') === 'past' ? 'past' : 'upcoming' }
 }
@@ -31,9 +34,14 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const category = url.searchParams.get('category') || undefined
   const mineParam = url.searchParams.get('mine')
   const mine = MY_RSVP_FILTERS.find((value) => value === mineParam)
-  const { from, to } = view.kind === 'calendar' ? calendarRange(view.month) : { from: undefined, to: undefined }
-  const query = view.kind === 'calendar' ? { from, to, category, mine } : { scope: view.scope, category, mine }
-  const [{ events }, { categories }] = await Promise.all([unwrap(api.events.$get({ query })), unwrap(api.events.categories.$get())])
+  const { from, to } =
+    view.kind === 'calendar' ? calendarRange(view.month) : { from: undefined, to: undefined }
+  const query =
+    view.kind === 'calendar' ? { from, to, category, mine } : { scope: view.scope, category, mine }
+  const [{ events }, { categories }] = await Promise.all([
+    unwrap(api.events.$get({ query })),
+    unwrap(api.events.categories.$get()),
+  ])
   return { view, filter: { category: category ?? '', mine: mine ?? '' }, events, categories }
 }
 
@@ -44,7 +52,8 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
   const [, setParams] = useSearchParams()
   // 表示を切り替えても絞り込みは残す
   const filterQuery = Object.fromEntries(Object.entries(filter).filter(([, value]) => value))
-  const href = (query: Record<string, string>) => `?${new URLSearchParams({ ...query, ...filterQuery })}`
+  const href = (query: Record<string, string>) =>
+    `?${new URLSearchParams({ ...query, ...filterQuery })}`
   const setFilter = (key: keyof typeof filter, value: string) => {
     setParams(
       (prev) => {
@@ -73,12 +82,22 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           <TabLinks
             items={[
               { to: href({}), label: 'これから', active: view.scope === 'upcoming' },
-              { to: href({ scope: 'past' }), label: '終了したイベント', active: view.scope === 'past' },
+              {
+                to: href({ scope: 'past' }),
+                label: '終了したイベント',
+                active: view.scope === 'past',
+              },
             ]}
           />
         )}
         <div role="search" className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>
-          <select aria-label="種類" key={`category-${filter.category}`} defaultValue={filter.category} onChange={(e) => setFilter('category', e.target.value)} className={filterStyle}>
+          <select
+            aria-label="種類"
+            key={`category-${filter.category}`}
+            defaultValue={filter.category}
+            onChange={(e) => setFilter('category', e.target.value)}
+            className={filterStyle}
+          >
             <option value="">すべての種類</option>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -86,7 +105,13 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
               </option>
             ))}
           </select>
-          <select aria-label="自分の出欠" key={`mine-${filter.mine}`} defaultValue={filter.mine} onChange={(e) => setFilter('mine', e.target.value)} className={filterStyle}>
+          <select
+            aria-label="自分の出欠"
+            key={`mine-${filter.mine}`}
+            defaultValue={filter.mine}
+            onChange={(e) => setFilter('mine', e.target.value)}
+            className={filterStyle}
+          >
             <option value="">すべての出欠</option>
             {MY_RSVP_FILTERS.map((value) => (
               <option key={value} value={value}>
@@ -100,18 +125,41 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           <TabLinks
             items={[
               { to: href({}), label: 'リスト', active: view.kind === 'list' },
-              { to: href({ view: 'calendar' }), label: 'カレンダー', active: view.kind === 'calendar' },
+              {
+                to: href({ view: 'calendar' }),
+                label: 'カレンダー',
+                active: view.kind === 'calendar',
+              },
             ]}
           />
         </div>
       </div>
 
       {view.kind === 'calendar' ? (
-        <EventCalendar month={view.month} events={events} monthHref={(month) => href({ view: 'calendar', month })} />
+        <EventCalendar
+          month={view.month}
+          events={events}
+          monthHref={(month) => href({ view: 'calendar', month })}
+        />
       ) : events.length === 0 ? (
-        <EmptyState icon={<CalendarIcon size={32} />} title={Object.keys(filterQuery).length > 0 ? '該当するイベントはありません' : view.scope === 'upcoming' ? '予定されているイベントはありません' : '終了したイベントはありません'} />
+        <EmptyState
+          icon={<CalendarIcon size={32} />}
+          title={
+            Object.keys(filterQuery).length > 0
+              ? '該当するイベントはありません'
+              : view.scope === 'upcoming'
+                ? '予定されているイベントはありません'
+                : '終了したイベントはありません'
+          }
+        />
       ) : (
-        <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', xl: '1fr 1fr' }, gap: 'md' })}>
+        <div
+          className={css({
+            display: 'grid',
+            gridTemplateColumns: { base: '1fr', xl: '1fr 1fr' },
+            gap: 'md',
+          })}
+        >
           {events.map((event) => (
             <EventCard key={event.id} event={event} />
           ))}

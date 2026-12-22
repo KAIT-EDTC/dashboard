@@ -1,4 +1,12 @@
-import { ANNUAL_REPORT_LABEL, APPROVAL_STEP_LABELS, REPORT_KIND_LABELS, type ApprovalStep, type Division, type NotificationKind, type ReportKind } from '@edtc/shared'
+import {
+  ANNUAL_REPORT_LABEL,
+  APPROVAL_STEP_LABELS,
+  REPORT_KIND_LABELS,
+  type ApprovalStep,
+  type Division,
+  type NotificationKind,
+  type ReportKind,
+} from '@edtc/shared'
 import type { Db } from '../../db'
 import type { Bindings } from '../../env'
 import { EMBED_COLORS, sendDirectMessage, sendDirectMessages } from '../../lib/discord'
@@ -13,7 +21,8 @@ import { approverIdsOf } from './queries'
 const dashboardUrl = (env: Bindings, report: ReportSummary) =>
   `${env.FRONTEND_URL}/reports/${report.kind === 'annual' ? 'annual/' : ''}${report.id}`
 
-const labelOf = (kind: ReportSummary['kind']) => (kind === 'annual' ? ANNUAL_REPORT_LABEL : REPORT_KIND_LABELS[kind])
+const labelOf = (kind: ReportSummary['kind']) =>
+  kind === 'annual' ? ANNUAL_REPORT_LABEL : REPORT_KIND_LABELS[kind]
 
 /** 「通知設定」でオフにされていないか（DMもチャンネル通知と同じく種類ごとに止められる） */
 async function isEnabled(env: Bindings, db: Db, kind: NotificationKind): Promise<boolean> {
@@ -49,7 +58,9 @@ export async function notifyAwaitingReview(
   if (!(await isEnabled(env, db, 'reportReviewRequested'))) return
   const approverIds = await approverIdsOf(db, step, report)
   if (approverIds.length === 0) {
-    console.warn(`${labelOf(report.kind)} ${report.id} を確認できる${APPROVAL_STEP_LABELS[step]}が見つからないため、DMを送れませんでした`)
+    console.warn(
+      `${labelOf(report.kind)} ${report.id} を確認できる${APPROVAL_STEP_LABELS[step]}が見つからないため、DMを送れませんでした`,
+    )
     return
   }
   const label = labelOf(report.kind)
@@ -79,7 +90,9 @@ export async function notifyApproved(env: Bindings, db: Db, report: ReportSummar
   if (!(await isEnabled(env, db, 'reportReviewed'))) return
   await sendDirectMessage(env, report.authorId, {
     content: `✅ ${labelOf(report.kind)}が承認されました。`,
-    embeds: [{ title: report.eventTitle, url: dashboardUrl(env, report), color: EMBED_COLORS.success }],
+    embeds: [
+      { title: report.eventTitle, url: dashboardUrl(env, report), color: EMBED_COLORS.success },
+    ],
   })
 }
 
@@ -99,8 +112,14 @@ export async function notifyRejected(
         description: review.comment || undefined,
         color: EMBED_COLORS.warning,
         fields: [
-          { name: '確認者', value: `${review.reviewerName}（${APPROVAL_STEP_LABELS[review.step]}）`, inline: true },
-          ...(review.inlineCount > 0 ? [{ name: '修正依頼', value: `${review.inlineCount}件`, inline: true }] : []),
+          {
+            name: '確認者',
+            value: `${review.reviewerName}（${APPROVAL_STEP_LABELS[review.step]}）`,
+            inline: true,
+          },
+          ...(review.inlineCount > 0
+            ? [{ name: '修正依頼', value: `${review.inlineCount}件`, inline: true }]
+            : []),
         ],
       },
     ],

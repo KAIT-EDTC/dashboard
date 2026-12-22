@@ -16,7 +16,10 @@ import { badRequest, conflict, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { findEvent } from './queries'
 
-type ShiftSettings = Pick<typeof events.$inferSelect, 'startsAt' | 'endsAt' | 'hasShifts' | 'shiftStartHour' | 'shiftEndHour' | 'shiftSplitHour'>
+type ShiftSettings = Pick<
+  typeof events.$inferSelect,
+  'startsAt' | 'endsAt' | 'hasShifts' | 'shiftStartHour' | 'shiftEndHour' | 'shiftSplitHour'
+>
 
 /** イベントの設定から作る枠: 日ごとに、区切りがあれば午前・午後、無ければ1枠 */
 function slotsOf(event: ShiftSettings) {
@@ -29,25 +32,40 @@ function slotsOf(event: ShiftSettings) {
           { label: '午前', from: start, to: split },
           { label: '午後', from: split, to: end },
         ]
-    ).map(({ label, from, to }) => ({ label, startsAt: dayTime(day, from), endsAt: dayTime(day, to) })),
+    ).map(({ label, from, to }) => ({
+      label,
+      startsAt: dayTime(day, from),
+      endsAt: dayTime(day, to),
+    })),
   )
 }
 
-const sameSlots = (a: ShiftSettings, b: ShiftSettings) => JSON.stringify(slotsOf(a)) === JSON.stringify(slotsOf(b))
+const sameSlots = (a: ShiftSettings, b: ShiftSettings) =>
+  JSON.stringify(slotsOf(a)) === JSON.stringify(slotsOf(b))
 
 /**
  * イベントの保存に合わせてシフトの枠をそろえる文（batch に入れる）。
  * シフトなしにしたら枠を消す。時間帯などを変えたら作り直し、入っていた人は同じ日の同じ枠（午前・午後）に移す。
  * 同じ名前の枠が無ければ（区切りを足した・外したとき）、同じ日の時間が重なる枠に移す
  */
-export async function syncShifts(db: Db, eventId: string, next: ShiftSettings, prev: ShiftSettings | null) {
+export async function syncShifts(
+  db: Db,
+  eventId: string,
+  next: ShiftSettings,
+  prev: ShiftSettings | null,
+) {
   const removeAll = db.delete(eventShifts).where(eq(eventShifts.eventId, eventId))
   if (!next.hasShifts) return prev?.hasShifts ? [removeAll] : []
   if (prev?.hasShifts && sameSlots(prev, next)) return []
 
   const members = prev
     ? await db
-        .select({ userId: eventShiftMembers.userId, label: eventShifts.label, startsAt: eventShifts.startsAt, endsAt: eventShifts.endsAt })
+        .select({
+          userId: eventShiftMembers.userId,
+          label: eventShifts.label,
+          startsAt: eventShifts.startsAt,
+          endsAt: eventShifts.endsAt,
+        })
         .from(eventShiftMembers)
         .innerJoin(eventShifts, eq(eventShifts.id, eventShiftMembers.shiftId))
         .where(eq(eventShifts.eventId, eventId))
@@ -55,8 +73,12 @@ export async function syncShifts(db: Db, eventId: string, next: ShiftSettings, p
   const slots = slotsOf(next).map((slot) => ({ ...slot, id: crypto.randomUUID(), eventId }))
   const moved = new Map<string, { shiftId: string; userId: string }>()
   for (const member of members) {
-    const sameDay = slots.filter((slot) => slot.startsAt.slice(0, 10) === member.startsAt.slice(0, 10))
-    const to = sameDay.find((slot) => slot.label === member.label) ?? sameDay.find((slot) => timesOverlap(slot, member))
+    const sameDay = slots.filter(
+      (slot) => slot.startsAt.slice(0, 10) === member.startsAt.slice(0, 10),
+    )
+    const to =
+      sameDay.find((slot) => slot.label === member.label) ??
+      sameDay.find((slot) => timesOverlap(slot, member))
     if (to) moved.set(`${to.id}:${member.userId}`, { shiftId: to.id, userId: member.userId })
   }
   return [
@@ -83,18 +105,37 @@ async function assertParticipating(db: Db, eventId: string, userId: string) {
     .from(eventParticipants)
     .where(and(eq(eventParticipants.eventId, eventId), eq(eventParticipants.userId, userId)))
     .get()
-  if (!participant || participant.status === 'declined') throw badRequest('シフトに入るには、先に出欠で「参加」か「未定」と回答してください')
+  if (!participant || participant.status === 'declined')
+    throw badRequest('シフトに入るには、先に出欠で「参加」か「未定」と回答してください')
 }
 
 /** 同じイベントの別のシフトと時間が重ならないか（1人が同時に2か所には入れない） */
-async function assertNoOverlap(db: Db, eventId: string, shift: typeof eventShifts.$inferSelect, userId: string) {
+async function assertNoOverlap(
+  db: Db,
+  eventId: string,
+  shift: typeof eventShifts.$inferSelect,
+  userId: string,
+) {
   const others = await db
-    .select({ label: eventShifts.label, startsAt: eventShifts.startsAt, endsAt: eventShifts.endsAt })
+    .select({
+      label: eventShifts.label,
+      startsAt: eventShifts.startsAt,
+      endsAt: eventShifts.endsAt,
+    })
     .from(eventShiftMembers)
     .innerJoin(eventShifts, eq(eventShifts.id, eventShiftMembers.shiftId))
-    .where(and(eq(eventShifts.eventId, eventId), eq(eventShiftMembers.userId, userId), ne(eventShifts.id, shift.id)))
+    .where(
+      and(
+        eq(eventShifts.eventId, eventId),
+        eq(eventShiftMembers.userId, userId),
+        ne(eventShifts.id, shift.id),
+      ),
+    )
   const clash = others.find((other) => timesOverlap(other, shift))
-  if (clash) throw conflict(`同じ時間帯の「${clash.label}」（${clash.startsAt.slice(11)}〜${clash.endsAt.slice(11)}）に入っています`)
+  if (clash)
+    throw conflict(
+      `同じ時間帯の「${clash.label}」（${clash.startsAt.slice(11)}〜${clash.endsAt.slice(11)}）に入っています`,
+    )
 }
 
 /** /api/events/:id/shifts — 枠はイベントの設定から作る。参加者は自分で入る／外れると、入ったシフトの中で出られない時間を決める */
@@ -112,9 +153,14 @@ export const eventShiftsRoute = new Hono<AppEnv>()
       .innerJoin(eventShifts, eq(eventShifts.id, eventShiftMembers.shiftId))
       .where(and(eq(eventShifts.eventId, event.id), eq(eventShiftMembers.userId, userId)))
     const slots = new Set(mine.flatMap(shiftHours))
-    const unavailable = [...new Set(c.req.valid('json').unavailable)].filter((slot) => slots.has(slot)).sort()
+    const unavailable = [...new Set(c.req.valid('json').unavailable)]
+      .filter((slot) => slots.has(slot))
+      .sort()
 
-    const target = and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, userId))
+    const target = and(
+      eq(eventParticipants.eventId, event.id),
+      eq(eventParticipants.userId, userId),
+    )
     await db.update(eventParticipants).set({ unavailable }).where(target)
     return c.json({ ok: true })
   })
@@ -128,7 +174,9 @@ export const eventShiftsRoute = new Hono<AppEnv>()
     const shift = await findShift(db, event.id, c.req.param('shiftId'))
 
     if (!joined) {
-      await db.delete(eventShiftMembers).where(and(eq(eventShiftMembers.shiftId, shift.id), eq(eventShiftMembers.userId, userId)))
+      await db
+        .delete(eventShiftMembers)
+        .where(and(eq(eventShiftMembers.shiftId, shift.id), eq(eventShiftMembers.userId, userId)))
       return c.json({ ok: true })
     }
 
@@ -163,7 +211,13 @@ export function leaveAllShifts(db: Db, eventId: string, userId: string) {
     .where(
       and(
         eq(eventShiftMembers.userId, userId),
-        inArray(eventShiftMembers.shiftId, db.select({ id: eventShifts.id }).from(eventShifts).where(eq(eventShifts.eventId, eventId))),
+        inArray(
+          eventShiftMembers.shiftId,
+          db
+            .select({ id: eventShifts.id })
+            .from(eventShifts)
+            .where(eq(eventShifts.eventId, eventId)),
+        ),
       ),
     )
 }

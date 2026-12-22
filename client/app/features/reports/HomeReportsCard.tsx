@@ -39,7 +39,15 @@ type Row = {
 }
 
 /** ホーム用: 自分が出す活動報告書・まとめ報告書・年間報告書（まだ出していないもの。年間報告書は年度が変わっても残る） */
-export function HomeReportsCard({ targets, summaries, annual }: { targets: ReportTarget[]; summaries: SummaryTarget[]; annual: AnnualTarget[] }) {
+export function HomeReportsCard({
+  targets,
+  summaries,
+  annual,
+}: {
+  targets: ReportTarget[]
+  summaries: SummaryTarget[]
+  annual: AnnualTarget[]
+}) {
   const rows: Row[] = [
     ...annual
       .filter((a) => needsAction(a.reportStatus))
@@ -55,7 +63,9 @@ export function HomeReportsCard({ targets, summaries, annual }: { targets: Repor
       .filter((s) => needsAction(s.reportStatus))
       .map((s) => ({
         key: `summary-${s.eventId}`,
-        to: s.reportId ? `/reports/${s.reportId}` : `/reports/summaries/new?eventId=${encodeURIComponent(s.eventId)}`,
+        to: s.reportId
+          ? `/reports/${s.reportId}`
+          : `/reports/summaries/new?eventId=${encodeURIComponent(s.eventId)}`,
         startsAt: s.startsAt,
         title: s.eventTitle,
         status: s.reportStatus,
@@ -65,7 +75,9 @@ export function HomeReportsCard({ targets, summaries, annual }: { targets: Repor
       .filter((t) => needsAction(t.reportStatus))
       .map((t) => ({
         key: `activity-${t.eventId}`,
-        to: t.reportId ? `/reports/${t.reportId}` : `/reports/new?eventId=${encodeURIComponent(t.eventId)}`,
+        to: t.reportId
+          ? `/reports/${t.reportId}`
+          : `/reports/new?eventId=${encodeURIComponent(t.eventId)}`,
         startsAt: t.startsAt,
         title: t.eventTitle,
         status: t.reportStatus,
@@ -73,7 +85,15 @@ export function HomeReportsCard({ targets, summaries, annual }: { targets: Repor
   ].sort((a, b) => b.startsAt.localeCompare(a.startsAt))
 
   return (
-    <Card title="自分が出す報告書" action={<Link to="/reports" className={css({ fontSize: 'sm' })}>すべて見る</Link>} padded={false}>
+    <Card
+      title="自分が出す報告書"
+      action={
+        <Link to="/reports" className={css({ fontSize: 'sm' })}>
+          すべて見る
+        </Link>
+      }
+      padded={false}
+    >
       {rows.length === 0 ? (
         <EmptyState icon={<FileTextIcon size={28} />} title="出す報告書はありません" />
       ) : (
@@ -82,19 +102,31 @@ export function HomeReportsCard({ targets, summaries, annual }: { targets: Repor
             <li key={row.key}>
               <Link to={row.to} className={rowLink}>
                 <span className={css({ flex: 1, minW: 0 })}>
-                  <span className={css({ display: 'flex', alignItems: 'center', gap: 'xs', fontWeight: '500' })}>
+                  <span
+                    className={css({
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'xs',
+                      fontWeight: '500',
+                    })}
+                  >
                     {row.summary && <Badge tone="accent">まとめ</Badge>}
                     {row.annual && <Badge tone="accent">年間</Badge>}
                     <span className={css({ truncate: true })}>{row.title}</span>
                   </span>
                   {row.annual ? (
                     <span className={css({ display: 'block', mt: '2px' })}>
-                      <DeadlineBadge fiscalYear={row.annual.fiscalYear} deadline={row.annual.deadline} status={row.annual.reportStatus} />
+                      <DeadlineBadge
+                        fiscalYear={row.annual.fiscalYear}
+                        deadline={row.annual.deadline}
+                        status={row.annual.reportStatus}
+                      />
                     </span>
                   ) : (
                     <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.muted' })}>
                       {formatDateTime(row.startsAt)}
-                      {row.summary && `・活動報告書 ${row.summary.submitted} / ${row.summary.total}`}
+                      {row.summary &&
+                        `・活動報告書 ${row.summary.submitted} / ${row.summary.total}`}
                     </span>
                   )}
                 </span>
@@ -109,7 +141,13 @@ export function HomeReportsCard({ targets, summaries, annual }: { targets: Repor
 }
 
 /** ホーム用: 自分が確認する（承認待ちの）報告書。承認する立場の人だけに出す */
-export function HomeReviewCard({ reports, annual }: { reports: ReviewItem[]; annual: AnnualReviewItem[] }) {
+export function HomeReviewCard({
+  reports,
+  annual,
+}: {
+  reports: ReviewItem[]
+  annual: AnnualReviewItem[]
+}) {
   const rows = [
     ...annual.map((report) => ({
       key: `annual-${report.id}`,
@@ -129,7 +167,15 @@ export function HomeReviewCard({ reports, annual }: { reports: ReviewItem[]; ann
     })),
   ].sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''))
   return (
-    <Card title="承認待ちの報告書" action={<Link to="/reports?tab=review" className={css({ fontSize: 'sm' })}>すべて見る</Link>} padded={false}>
+    <Card
+      title="承認待ちの報告書"
+      action={
+        <Link to="/reports?tab=review" className={css({ fontSize: 'sm' })}>
+          すべて見る
+        </Link>
+      }
+      padded={false}
+    >
       {rows.length === 0 ? (
         <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" />
       ) : (
@@ -139,12 +185,26 @@ export function HomeReviewCard({ reports, annual }: { reports: ReviewItem[]; ann
               <Link to={report.to} className={rowLink}>
                 <Avatar user={report.author} size={24} />
                 <span className={css({ flex: 1, minW: 0 })}>
-                  <span className={css({ display: 'flex', alignItems: 'center', gap: 'xs', fontWeight: '500' })}>
+                  <span
+                    className={css({
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'xs',
+                      fontWeight: '500',
+                    })}
+                  >
                     {report.kind === 'summary' && <Badge tone="accent">まとめ</Badge>}
                     {report.kind === 'annual' && <Badge tone="accent">年間</Badge>}
                     <span className={css({ truncate: true })}>{report.title}</span>
                   </span>
-                  <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.muted', truncate: true })}>
+                  <span
+                    className={css({
+                      display: 'block',
+                      fontSize: 'xs',
+                      color: 'fg.muted',
+                      truncate: true,
+                    })}
+                  >
                     {fullName(report.author)}
                     {report.submittedAt && `・${formatTimestamp(report.submittedAt)} 提出`}
                   </span>

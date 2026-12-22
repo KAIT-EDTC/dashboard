@@ -3,7 +3,13 @@ import { Center } from 'styled-system/jsx'
 
 const sizes = { sm: '14px', md: '20px', lg: '36px' }
 
-export function Spinner({ size = 'md', className }: { size?: keyof typeof sizes; className?: string }) {
+export function Spinner({
+  size = 'md',
+  className,
+}: {
+  size?: keyof typeof sizes
+  className?: string
+}) {
   return (
     <span
       role="status"

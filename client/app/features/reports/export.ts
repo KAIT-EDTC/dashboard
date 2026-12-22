@@ -6,7 +6,19 @@ import { loadSummaryPhoto } from './photo'
 import { fillSummaryTemplate, summaryFileName } from './summary-export'
 import activityTemplateUrl from './template/activity-report.xlsx?url'
 import summaryTemplateUrl from './template/summary-report.xlsx?url'
-import { checkRadio, download, jstDate, readXml, recalcOnLoad, setCell, setFormulaResult, slashDate, writeXml, XLSX_TYPE, type XlsxFiles } from './xlsx'
+import {
+  checkRadio,
+  download,
+  jstDate,
+  readXml,
+  recalcOnLoad,
+  setCell,
+  setFormulaResult,
+  slashDate,
+  writeXml,
+  XLSX_TYPE,
+  type XlsxFiles,
+} from './xlsx'
 
 type ExportedReport = InferResponseType<typeof api.reports.export.$get, 200>['reports'][number]
 
@@ -60,7 +72,11 @@ function fillTemplate(template: XlsxFiles, report: ExportedReport): Uint8Array {
   // 事後報告の文字数（LEN は UTF-16 の長さ）
   sheet = setFormulaResult(sheet, 'M34', report.reflection.length)
   writeXml(files, SHEET, sheet)
-  writeXml(files, SIGNATURE_SHEET, setFormulaResult(readXml(files, SIGNATURE_SHEET), 'D6', author.lastName))
+  writeXml(
+    files,
+    SIGNATURE_SHEET,
+    setFormulaResult(readXml(files, SIGNATURE_SHEET), 'D6', author.lastName),
+  )
 
   checkRadio(files, RATING_CONTROLS, VML, report.rating)
   // 文字数（LEN）と署名欄の式を、開いたときに計算し直させる
@@ -77,7 +93,10 @@ const loadTemplate = (url: string) =>
  * 承認済みの活動報告書・まとめ報告書を、それぞれの様式で書き出す。1件なら .xlsx、複数なら1件1ファイルにまとめた .zip。
  * 書き出した件数を返す
  */
-export async function exportReports(target: { eventId?: string; reportId?: string }, zipName: string): Promise<number> {
+export async function exportReports(
+  target: { eventId?: string; reportId?: string },
+  zipName: string,
+): Promise<number> {
   const [{ reports }, { summaries }] = await Promise.all([
     unwrap(api.reports.export.$get({ query: target })),
     unwrap(api.reports.summaries.export.$get({ query: target })),
@@ -87,10 +106,24 @@ export async function exportReports(target: { eventId?: string; reportId?: strin
     summaries.length > 0 ? loadTemplate(summaryTemplateUrl) : null,
   ])
   // まとめ報告書の活動写真（Excelの枠に貼る）
-  const summaryPhotos = await Promise.all(summaries.map((summary) => Promise.all(summary.photos.map((fileName) => loadSummaryPhoto(summary.id, fileName)))))
+  const summaryPhotos = await Promise.all(
+    summaries.map((summary) =>
+      Promise.all(summary.photos.map((fileName) => loadSummaryPhoto(summary.id, fileName))),
+    ),
+  )
   const files = [
-    ...(summaryTemplate ? summaries.map((summary, index) => ({ name: summaryFileName(summary), build: () => fillSummaryTemplate(summaryTemplate, summary, summaryPhotos[index]) })) : []),
-    ...(activityTemplate ? reports.map((report) => ({ name: reportFileName(report), build: () => fillTemplate(activityTemplate, report) })) : []),
+    ...(summaryTemplate
+      ? summaries.map((summary, index) => ({
+          name: summaryFileName(summary),
+          build: () => fillSummaryTemplate(summaryTemplate, summary, summaryPhotos[index]),
+        }))
+      : []),
+    ...(activityTemplate
+      ? reports.map((report) => ({
+          name: reportFileName(report),
+          build: () => fillTemplate(activityTemplate, report),
+        }))
+      : []),
   ]
   if (files.length === 0) return 0
 

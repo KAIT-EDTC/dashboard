@@ -19,11 +19,25 @@ function Row({ icon, label, children }: { icon: ReactNode; label: string; childr
   )
 }
 
-export function EventInfo({ event, userId, canManage }: { event: EventDetail; userId: string; canManage: boolean }) {
+export function EventInfo({
+  event,
+  userId,
+  canManage,
+}: {
+  event: EventDetail
+  userId: string
+  canManage: boolean
+}) {
   const goingCount = event.participants.filter((p) => p.status === 'going').length
   return (
     <Card title="概要">
-      <dl className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', sm: '1fr 1fr' }, gap: 'md' })}>
+      <dl
+        className={css({
+          display: 'grid',
+          gridTemplateColumns: { base: '1fr', sm: '1fr 1fr' },
+          gap: 'md',
+        })}
+      >
         <Row icon={<ClockIcon size={16} />} label="日時">
           {formatRange(event.startsAt, event.endsAt)}
         </Row>
@@ -32,7 +46,11 @@ export function EventInfo({ event, userId, canManage }: { event: EventDetail; us
         </Row>
         <Row icon={<UsersIcon size={16} />} label="参加者">
           {goingCount}人{event.capacity ? ` / 定員 ${event.capacity}人` : ''}
-          {event.rsvpDeadline && <span className={css({ display: 'block', color: 'fg.muted', fontSize: 'xs' })}>回答期限: {formatDateTime(event.rsvpDeadline)}</span>}
+          {event.rsvpDeadline && (
+            <span className={css({ display: 'block', color: 'fg.muted', fontSize: 'xs' })}>
+              回答期限: {formatDateTime(event.rsvpDeadline)}
+            </span>
+          )}
         </Row>
         <Row icon={<WalletIcon size={16} />} label="参加費">
           {event.fee ? formatYen(event.fee) : 'なし'}
@@ -40,12 +58,27 @@ export function EventInfo({ event, userId, canManage }: { event: EventDetail; us
         <Row icon={<UserIcon size={16} />} label="対象">
           {event.targetDivisions.length === 0 && event.targetUsers.length === 0
             ? '全員'
-            : [...event.targetDivisions, ...event.targetUsers.map((user) => fullName(user))].join('、')}
+            : [...event.targetDivisions, ...event.targetUsers.map((user) => fullName(user))].join(
+                '、',
+              )}
         </Row>
       </dl>
-      {event.description && <p className={css({ mt: 'lg', whiteSpace: 'pre-wrap', lineHeight: '1.8' })}>{event.description}</p>}
+      {event.description && (
+        <p className={css({ mt: 'lg', whiteSpace: 'pre-wrap', lineHeight: '1.8' })}>
+          {event.description}
+        </p>
+      )}
       <AttachmentList event={event} userId={userId} canManage={canManage} />
-      <div className={css({ mt: 'lg', display: 'flex', alignItems: 'center', gap: 'sm', fontSize: 'sm', color: 'fg.muted' })}>
+      <div
+        className={css({
+          mt: 'lg',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'sm',
+          fontSize: 'sm',
+          color: 'fg.muted',
+        })}
+      >
         <Avatar user={event.creator} size={24} />
         主催: {fullName(event.creator)}
       </div>

@@ -1,4 +1,9 @@
-import { REPORT_LIMITS, type CommentableField, type InlineCommentInput, type ReportReviewInput } from '@edtc/shared'
+import {
+  REPORT_LIMITS,
+  type CommentableField,
+  type InlineCommentInput,
+  type ReportReviewInput,
+} from '@edtc/shared'
 import { useState } from 'react'
 import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
@@ -38,24 +43,54 @@ export function useReviewWorkspace(report: ReviewedReport) {
   // 修正依頼を書いている間（範囲コメントがある・書きかけがある）は承認を選べない
   const writingRequests = requests.length > 0 || draft !== null
   const decision: Decision | null = writingRequests ? 'reject' : chosen
-  const canSubmit = decision === 'approve' || (decision === 'reject' && (comment.trim().length > 0 || requests.length > 0))
+  const canSubmit =
+    decision === 'approve' ||
+    (decision === 'reject' && (comment.trim().length > 0 || requests.length > 0))
 
   // 番号は項目の順・本文の位置の順。書いている途中のものも並びに入れる
   const ordered = [...requests, ...(draft ? [{ ...draft, key: 'draft' }] : [])].sort(byPosition)
   const numberOf = (key: string) => ordered.findIndex((r) => r.key === key) + 1
 
-  const send = (review: ReportReviewInput) => fetcher.submit({ intent: 'review', review }, { method: 'post', encType: 'application/json' })
+  const send = (review: ReportReviewInput) =>
+    fetcher.submit({ intent: 'review', review }, { method: 'post', encType: 'application/json' })
   const strip = (list: PendingRequest[]): InlineCommentInput[] =>
-    list.map(({ field, start, end, quote, body, suggestion }) => ({ field, start, end, quote, body, suggestion }))
+    list.map(({ field, start, end, quote, body, suggestion }) => ({
+      field,
+      start,
+      end,
+      quote,
+      body,
+      suggestion,
+    }))
 
   const marksFor = (field: CommentableField): Mark[] => [
-    ...requests.filter((r) => r.field === field).map((r) => ({ start: r.start, end: r.end, tone: 'request' as const, number: numberOf(r.key) })),
-    ...(draft?.field === field ? [{ start: draft.start, end: draft.end, tone: 'selecting' as const, number: numberOf('draft') }] : []),
+    ...requests
+      .filter((r) => r.field === field)
+      .map((r) => ({
+        start: r.start,
+        end: r.end,
+        tone: 'request' as const,
+        number: numberOf(r.key),
+      })),
+    ...(draft?.field === field
+      ? [
+          {
+            start: draft.start,
+            end: draft.end,
+            tone: 'selecting' as const,
+            number: numberOf('draft'),
+          },
+        ]
+      : []),
   ]
 
   const viewProps = {
     renderText: (field: CommentableField, text: string) => (
-      <CommentableText text={text} marks={marksFor(field)} onRequest={(range, mode) => setDraft({ field, mode, ...range })} />
+      <CommentableText
+        text={text}
+        marks={marksFor(field)}
+        onRequest={(range, mode) => setDraft({ field, mode, ...range })}
+      />
     ),
     renderAfter: (field: CommentableField) => {
       const list = requests.filter((r) => r.field === field).sort(byPosition)
@@ -70,7 +105,11 @@ export function useReviewWorkspace(report: ReviewedReport) {
               suggestion={r.suggestion}
               body={r.body}
               actions={
-                <Button size="sm" variant="ghost" onClick={() => setRequests((prev) => prev.filter((p) => p.key !== r.key))}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setRequests((prev) => prev.filter((p) => p.key !== r.key))}
+                >
                   <TrashIcon size={14} />
                   取り消す
                 </Button>
@@ -86,7 +125,10 @@ export function useReviewWorkspace(report: ReviewedReport) {
               onCancel={() => setDraft(null)}
               onAdd={({ body, suggestion }) => {
                 const { field, start, end, quote } = draft
-                setRequests((prev) => [...prev, { field, start, end, quote, body, suggestion, key: crypto.randomUUID() }])
+                setRequests((prev) => [
+                  ...prev,
+                  { field, start, end, quote, body, suggestion, key: crypto.randomUUID() },
+                ])
                 setDraft(null)
               }}
             />
@@ -97,7 +139,9 @@ export function useReviewWorkspace(report: ReviewedReport) {
     aside: (
       <>
         <Card title="確認">
-          <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md', fontSize: 'sm' })}>
+          <div
+            className={css({ display: 'flex', flexDirection: 'column', gap: 'md', fontSize: 'sm' })}
+          >
             {data && 'error' in data && data.error && <Alert>{data.error}</Alert>}
             {/* 先にどちらにするかを選んでから送る（修正依頼を書いたまま承認してしまわないように） */}
             <fieldset className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}>
@@ -105,8 +149,18 @@ export function useReviewWorkspace(report: ReviewedReport) {
               <div className={css({ display: 'flex', gap: 'sm' })}>
                 {(
                   [
-                    { value: 'reject', label: '修正を依頼', icon: <XIcon size={16} />, disabled: false },
-                    { value: 'approve', label: '承認', icon: <CheckIcon size={16} />, disabled: writingRequests },
+                    {
+                      value: 'reject',
+                      label: '修正を依頼',
+                      icon: <XIcon size={16} />,
+                      disabled: false,
+                    },
+                    {
+                      value: 'approve',
+                      label: '承認',
+                      icon: <CheckIcon size={16} />,
+                      disabled: writingRequests,
+                    },
                   ] as const
                 ).map((option) => (
                   <label key={option.value} className={choiceStyle}>
@@ -119,14 +173,25 @@ export function useReviewWorkspace(report: ReviewedReport) {
                       onChange={() => setChosen(option.value)}
                       className={css({ srOnly: true })}
                     />
-                    <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs', fontSize: 'sm' })}>
+                    <span
+                      className={css({
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 'xs',
+                        fontSize: 'sm',
+                      })}
+                    >
                       {option.icon}
                       {option.label}
                     </span>
                   </label>
                 ))}
               </div>
-              {writingRequests && <p className={css({ fontSize: 'xs', color: 'fg.subtle' })}>修正依頼を付けている間は承認できません</p>}
+              {writingRequests && (
+                <p className={css({ fontSize: 'xs', color: 'fg.subtle' })}>
+                  修正依頼を付けている間は承認できません
+                </p>
+              )}
             </fieldset>
             <TextareaField
               label={decision === 'approve' ? 'コメント（任意）' : '全体へのコメント'}
@@ -141,7 +206,13 @@ export function useReviewWorkspace(report: ReviewedReport) {
               block
               loading={sending}
               disabled={!canSubmit}
-              onClick={() => send(decision === 'approve' ? { decision: 'approve', comment } : { decision: 'reject', comment, comments: strip(requests) })}
+              onClick={() =>
+                send(
+                  decision === 'approve'
+                    ? { decision: 'approve', comment }
+                    : { decision: 'reject', comment, comments: strip(requests) },
+                )
+              }
             >
               {decision === 'approve' ? (
                 <>
@@ -167,7 +238,11 @@ export function useReviewWorkspace(report: ReviewedReport) {
 }
 
 /** 活動報告書・まとめ報告書を確認する人の画面 */
-export function ReviewWorkspace({ report, members, photos }: Pick<ReportDetailResponse, 'report' | 'members' | 'photos'>) {
+export function ReviewWorkspace({
+  report,
+  members,
+  photos,
+}: Pick<ReportDetailResponse, 'report' | 'members' | 'photos'>) {
   const viewProps = useReviewWorkspace(report)
   return report.kind === 'summary' ? (
     <SummaryView report={report} members={members} photos={photos} {...viewProps} />
@@ -186,7 +261,10 @@ function WithdrawButton() {
       {data && 'error' in data && data.error && <Alert>{data.error}</Alert>}
       <Button
         loading={fetcher.state !== 'idle'}
-        onClick={() => confirm(message) && fetcher.submit({ intent: 'withdraw' }, { method: 'post', encType: 'application/json' })}
+        onClick={() =>
+          confirm(message) &&
+          fetcher.submit({ intent: 'withdraw' }, { method: 'post', encType: 'application/json' })
+        }
       >
         <EditIcon size={16} />
         提出を取り消して編集する
@@ -196,12 +274,20 @@ function WithdrawButton() {
 }
 
 /** 確認する権限がない人・本人向けの右側の列 */
-export function ReviewStatus({ report, canWithdraw }: { report: ReviewedReport; canWithdraw: boolean }) {
+export function ReviewStatus({
+  report,
+  canWithdraw,
+}: {
+  report: ReviewedReport
+  canWithdraw: boolean
+}) {
   const step = report.approvalSteps[report.currentStep]
   return (
     <>
       <Card title="状態">
-        <div className={css({ display: 'flex', flexDirection: 'column', gap: 'sm', fontSize: 'sm' })}>
+        <div
+          className={css({ display: 'flex', flexDirection: 'column', gap: 'sm', fontSize: 'sm' })}
+        >
           <div>
             <ReportStatusBadge status={report.status} step={step} />
           </div>

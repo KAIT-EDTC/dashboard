@@ -1,4 +1,8 @@
-import { AuthorizationError, CimdFetchError, type ConsentDescription } from '@cloudflare/workers-oauth-provider'
+import {
+  AuthorizationError,
+  CimdFetchError,
+  type ConsentDescription,
+} from '@cloudflare/workers-oauth-provider'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { html } from 'hono/html'
@@ -26,7 +30,9 @@ export const authorizeRoute = new Hono<AppEnv>()
       const details = await oauth.describeConsent(request)
       const consent = await oauth.beginConsent(request)
       consent.headers.set('Content-Type', 'text/html; charset=utf-8')
-      return new Response(String(consentPage(details, consent.handle, member.name)), { headers: consent.headers })
+      return new Response(String(consentPage(details, consent.handle, member.name)), {
+        headers: consent.headers,
+      })
     } catch (error) {
       return authorizeError(error)
     }
@@ -34,7 +40,8 @@ export const authorizeRoute = new Hono<AppEnv>()
 
   .post('/', async (c) => {
     const member = await signedInMember(c.env, await readSessionUserId(c))
-    if (!member) return messagePage('ログインの有効期限が切れました。接続をやり直してください。', 401)
+    if (!member)
+      return messagePage('ログインの有効期限が切れました。接続をやり直してください。', 401)
     try {
       const oauth = c.env.OAUTH_PROVIDER
       const form = await c.req.formData()
@@ -79,14 +86,18 @@ function consentPage(details: ConsentDescription, handle: string, memberName: st
     html`<h1>${details.clientName} に接続を許可しますか</h1>
       <p>許可すると、${details.clientName} が <strong>${memberName}</strong> さんとしてダッシュボードを操作できるようになります（イベントの確認・出欠の回答・イベントの登録など）。</p>
       <p>
-        ${details.clientDomain
-          ? html`提供元: <strong>${details.clientDomain}</strong>`
-          : 'このアプリは自分で名前を登録しているため、名前が本物かは確認できていません。'}<br />
+        ${
+          details.clientDomain
+            ? html`提供元: <strong>${details.clientDomain}</strong>`
+            : 'このアプリは自分で名前を登録しているため、名前が本物かは確認できていません。'
+        }<br />
         接続先: <strong>${details.redirectHost}</strong>
       </p>
-      ${details.redirectIsLoopback
-        ? html`<p class="warn">接続先はこのパソコンの中のアプリです。自分で接続を始めたときだけ許可してください。</p>`
-        : ''}
+      ${
+        details.redirectIsLoopback
+          ? html`<p class="warn">接続先はこのパソコンの中のアプリです。自分で接続を始めたときだけ許可してください。</p>`
+          : ''
+      }
       <form method="post">
         <input type="hidden" name="handle" value="${handle}" />
         <button name="decision" value="approve">許可する</button>
@@ -125,8 +136,14 @@ function layout(title: string, body: unknown) {
 
 /** 接続の要求が正しくないとき。クライアントへ戻してよいと確かめられたときだけリダイレクトする */
 function authorizeError(error: unknown) {
-  if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302)
-  if (error instanceof AuthorizationError) return messagePage(`接続できませんでした（${error.description}）。接続をやり直してください。`, 400)
-  if (error instanceof CimdFetchError) return messagePage('接続しようとしているアプリの情報を確認できませんでした。', 400)
+  if (error instanceof AuthorizationError && error.redirectTo)
+    return Response.redirect(error.redirectTo, 302)
+  if (error instanceof AuthorizationError)
+    return messagePage(
+      `接続できませんでした（${error.description}）。接続をやり直してください。`,
+      400,
+    )
+  if (error instanceof CimdFetchError)
+    return messagePage('接続しようとしているアプリの情報を確認できませんでした。', 400)
   throw error
 }

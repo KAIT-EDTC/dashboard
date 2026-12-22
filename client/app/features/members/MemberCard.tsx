@@ -28,13 +28,23 @@ export function MemberCard({ member }: { member: MemberListItem }) {
         <div className={css({ minW: 0 })}>
           <p className={css({ fontWeight: '600', truncate: true })}>
             {fullName(member)}
-            {member.nickname && <span className={css({ ml: 'xs', fontSize: 'sm', color: 'fg.muted' })}>（{member.nickname}）</span>}
+            {member.nickname && (
+              <span className={css({ ml: 'xs', fontSize: 'sm', color: 'fg.muted' })}>
+                （{member.nickname}）
+              </span>
+            )}
           </p>
-          <p className={css({ fontSize: 'xs', color: 'fg.subtle', truncate: true })}>{member.department}</p>
+          <p className={css({ fontSize: 'xs', color: 'fg.subtle', truncate: true })}>
+            {member.department}
+          </p>
         </div>
       </div>
       <MemberBadges member={member} />
-      {member.headline && <p className={css({ fontSize: 'sm', color: 'fg.muted', lineClamp: 2 })}>{member.headline}</p>}
+      {member.headline && (
+        <p className={css({ fontSize: 'sm', color: 'fg.muted', lineClamp: 2 })}>
+          {member.headline}
+        </p>
+      )}
       {member.interests.length > 0 && (
         <p className={css({ fontSize: 'xs', color: 'fg.subtle', truncate: true })}>
           {member.interests.map((interest) => `#${interest}`).join(' ')}

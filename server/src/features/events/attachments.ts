@@ -19,8 +19,13 @@ export const eventAttachmentsRoute = new Hono<AppEnv>()
     // zod の File 型は Workers の型と合わないため、実行時の実体（Workers の File）として扱う
     const file = c.req.valid('form').file as unknown as File
 
-    const existing = await db.select({ n: count() }).from(eventAttachments).where(eq(eventAttachments.eventId, event.id)).get()
-    if ((existing?.n ?? 0) >= ATTACHMENT_MAX_COUNT) throw badRequest(`添付ファイルは1イベントにつき${ATTACHMENT_MAX_COUNT}個までです`)
+    const existing = await db
+      .select({ n: count() })
+      .from(eventAttachments)
+      .where(eq(eventAttachments.eventId, event.id))
+      .get()
+    if ((existing?.n ?? 0) >= ATTACHMENT_MAX_COUNT)
+      throw badRequest(`添付ファイルは1イベントにつき${ATTACHMENT_MAX_COUNT}個までです`)
 
     await assertStorageAvailable(db, file.size)
 
@@ -50,7 +55,12 @@ export const eventAttachmentsRoute = new Hono<AppEnv>()
     const attachment = await db
       .select()
       .from(eventAttachments)
-      .where(and(eq(eventAttachments.id, c.req.param('attachmentId')), eq(eventAttachments.eventId, c.req.param('id')!)))
+      .where(
+        and(
+          eq(eventAttachments.id, c.req.param('attachmentId')),
+          eq(eventAttachments.eventId, c.req.param('id')!),
+        ),
+      )
       .get()
     const object = attachment && (await c.env.FILES.get(attachment.r2Key))
     if (!attachment || !object) throw notFound('ファイルが見つかりません')
@@ -75,7 +85,12 @@ export const eventAttachmentsRoute = new Hono<AppEnv>()
     const attachment = await db
       .select()
       .from(eventAttachments)
-      .where(and(eq(eventAttachments.id, c.req.param('attachmentId')), eq(eventAttachments.eventId, event.id)))
+      .where(
+        and(
+          eq(eventAttachments.id, c.req.param('attachmentId')),
+          eq(eventAttachments.eventId, event.id),
+        ),
+      )
       .get()
     if (!attachment) throw notFound('ファイルが見つかりません')
     if (attachment.uploadedBy !== session.userId) assertCanManage(session, event.createdBy)

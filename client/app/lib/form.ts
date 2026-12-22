@@ -16,11 +16,14 @@ export function zodErrors(error: z.ZodError): FormErrors {
 }
 
 /** API呼び出しのエラーをフォームに表示できる形にする（リダイレクトなどのResponseはそのまま投げる） */
-export async function catchApiError<T>(fn: () => Promise<T>): Promise<{ data: T; errors?: undefined } | { errors: FormErrors }> {
+export async function catchApiError<T>(
+  fn: () => Promise<T>,
+): Promise<{ data: T; errors?: undefined } | { errors: FormErrors }> {
   try {
     return { data: await fn() }
   } catch (error) {
-    if (error instanceof ApiError) return { errors: { error: error.message, fieldErrors: error.fieldErrors } }
+    if (error instanceof ApiError)
+      return { errors: { error: error.message, fieldErrors: error.fieldErrors } }
     throw error
   }
 }

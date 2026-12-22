@@ -30,7 +30,8 @@ function providerFor(origin: string) {
 }
 
 export default {
-  fetch: (request: Request, env: Bindings, ctx: ExecutionContext) => providerFor(new URL(request.url).origin).fetch(request, env, ctx),
+  fetch: (request: Request, env: Bindings, ctx: ExecutionContext) =>
+    providerFor(new URL(request.url).origin).fetch(request, env, ctx),
   scheduled: async (_controller: unknown, env: Bindings) => {
     await deleteExpiredFiles(env)
   },

@@ -31,7 +31,12 @@ const PARAGRAPHS = {
 const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g
 
 const escapeXml = (value: string) =>
-  value.replace(INVALID_XML_CHARS, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  value
+    .replace(INVALID_XML_CHARS, '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 
 /** 文字列を段落の中身（改行は <w:br/>）にする。文字の大きさは様式の欄に合わせて 11pt */
 function runsOf(value: string): string {
@@ -39,41 +44,63 @@ function runsOf(value: string): string {
   return value
     .replace(/\r\n?|\v|\f/g, '\n')
     .split('\n')
-    .map((line, i) => `<w:r>${rPr}${i > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`)
+    .map(
+      (line, i) =>
+        `<w:r>${rPr}${i > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`,
+    )
     .join('')
 }
 
 /** 空欄の段落に文字を入れる。center なら中央に寄せる（上の表の欄） */
-function fillParagraph(xml: string, paraId: string, value: string | null, { center = false } = {}): string {
+function fillParagraph(
+  xml: string,
+  paraId: string,
+  value: string | null,
+  { center = false } = {},
+): string {
   if (!value) return xml
-  const pattern = new RegExp(`(<w:p w14:paraId="${paraId}"[^>]*>)(<w:pPr>[\\s\\S]*?</w:pPr>)?(</w:p>)`)
+  const pattern = new RegExp(
+    `(<w:p w14:paraId="${paraId}"[^>]*>)(<w:pPr>[\\s\\S]*?</w:pPr>)?(</w:p>)`,
+  )
   return xml.replace(pattern, (_m, open: string, pPr: string | undefined, close: string) => {
-    const props = center ? (pPr ?? '<w:pPr></w:pPr>').replace('<w:pPr>', '<w:pPr><w:jc w:val="center"/>') : (pPr ?? '')
+    const props = center
+      ? (pPr ?? '<w:pPr></w:pPr>').replace('<w:pPr>', '<w:pPr><w:jc w:val="center"/>')
+      : (pPr ?? '')
     return `${open}${props}${runsOf(value)}${close}`
   })
 }
 
 /** 見出しの年度（様式では「(2」「02」「6」「年度)」に分かれている）を書き換える */
 function setTitleYear(xml: string, fiscalYear: number): string {
-  return xml.replace(new RegExp(`<w:p w14:paraId="${PARAGRAPHS.title}"[\\s\\S]*?</w:p>`), (paragraph) => {
-    let first = true
-    return paragraph.replace(/<w:t>(\(2|02|6)<\/w:t>/g, () => {
-      const text = first ? `(${fiscalYear}` : ''
-      first = false
-      return `<w:t>${text}</w:t>`
-    })
-  })
+  return xml.replace(
+    new RegExp(`<w:p w14:paraId="${PARAGRAPHS.title}"[\\s\\S]*?</w:p>`),
+    (paragraph) => {
+      let first = true
+      return paragraph.replace(/<w:t>(\(2|02|6)<\/w:t>/g, () => {
+        const text = first ? `(${fiscalYear}` : ''
+        first = false
+        return `<w:t>${text}</w:t>`
+      })
+    },
+  )
 }
 
-function fillTemplate(template: Record<string, Uint8Array>, report: AnnualReportExport): Uint8Array {
+function fillTemplate(
+  template: Record<string, Uint8Array>,
+  report: AnnualReportExport,
+): Uint8Array {
   const files = { ...template }
   const { author } = report
   let xml = strFromU8(files[DOCUMENT])
   xml = setTitleYear(xml, report.fiscalYear)
-  xml = fillParagraph(xml, PARAGRAPHS.faculty, `${author.faculty} ${author.department}`.trim(), { center: true })
+  xml = fillParagraph(xml, PARAGRAPHS.faculty, `${author.faculty} ${author.department}`.trim(), {
+    center: true,
+  })
   xml = fillParagraph(xml, PARAGRAPHS.studentId, author.studentId, { center: true })
   xml = fillParagraph(xml, PARAGRAPHS.division, report.division, { center: true })
-  xml = fillParagraph(xml, PARAGRAPHS.name, `${author.lastName} ${author.firstName}`, { center: true })
+  xml = fillParagraph(xml, PARAGRAPHS.name, `${author.lastName} ${author.firstName}`, {
+    center: true,
+  })
   xml = fillParagraph(xml, PARAGRAPHS.activities, report.activities)
   xml = fillParagraph(xml, PARAGRAPHS.learnings, report.learnings)
   xml = fillParagraph(xml, PARAGRAPHS.outlook, report.outlook)
@@ -89,7 +116,10 @@ const fileNameOf = (report: AnnualReportExport) =>
  * 承認済みの年間報告書を Word 様式で書き出す。1件なら .docx、複数なら1人1ファイルにまとめた .zip。
  * 書き出した件数を返す
  */
-export async function exportAnnualReports(target: { fiscalYear?: number; reportId?: string }, zipName: string): Promise<number> {
+export async function exportAnnualReports(
+  target: { fiscalYear?: number; reportId?: string },
+  zipName: string,
+): Promise<number> {
   const query = {
     ...(target.fiscalYear !== undefined && { fiscalYear: String(target.fiscalYear) }),
     ...(target.reportId && { reportId: target.reportId }),

@@ -1,4 +1,10 @@
-import { CATEGORY_LABEL_MAX, CATEGORY_TONES, CATEGORY_TONE_LABELS, isPresetTone, type CategoryTone } from '@edtc/shared'
+import {
+  CATEGORY_LABEL_MAX,
+  CATEGORY_TONES,
+  CATEGORY_TONE_LABELS,
+  isPresetTone,
+  type CategoryTone,
+} from '@edtc/shared'
 import { useId, useRef, useState } from 'react'
 import { Navigate } from 'react-router'
 import { css, cx } from 'styled-system/css'
@@ -17,9 +23,15 @@ export async function clientLoader() {
 }
 
 /** 編集画面から { categories: [{ id?, label, tone }] } が JSON で送られてくる。上から順に並べて一括で保存する */
-export async function clientAction({ request }: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
-  const { categories } = (await request.json()) as { categories: ({ id?: string; label: string } & CategoryRules)[] }
-  const result = await catchApiError(() => unwrap(api.events.categories.$put({ json: { categories } })))
+export async function clientAction({
+  request,
+}: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
+  const { categories } = (await request.json()) as {
+    categories: ({ id?: string; label: string } & CategoryRules)[]
+  }
+  const result = await catchApiError(() =>
+    unwrap(api.events.categories.$put({ json: { categories } })),
+  )
   return result.errors ?? { ok: true }
 }
 
@@ -36,7 +48,13 @@ type CategoryRules = { tone: CategoryTone }
 type Category = { id: string; label: string; eventCount: number } & CategoryRules
 
 // 白に近い色でも丸が見えるよう、内側に薄い線を引く
-const dotStyle = css({ display: 'block', w: '16px', h: '16px', borderRadius: 'full', shadow: 'inset 0 0 0 1px rgba(0, 0, 0, 0.12)' })
+const dotStyle = css({
+  display: 'block',
+  w: '16px',
+  h: '16px',
+  borderRadius: 'full',
+  shadow: 'inset 0 0 0 1px rgba(0, 0, 0, 0.12)',
+})
 const swatchButtonStyle = css({
   display: 'inline-flex',
   alignItems: 'center',
@@ -55,7 +73,10 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
 
   return (
     <>
-      <PageHeader title="イベント設定" description="イベントを作るときに選ぶ種類を管理します。色はバッジとカレンダーに使われます。" />
+      <PageHeader
+        title="イベント設定"
+        description="イベントを作るときに選ぶ種類を管理します。色はバッジとカレンダーに使われます。"
+      />
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '560px' })}>
         <UnsavedAlert blocker={blocker} />
         {/* 保存して一覧が変わったら編集中の状態を作り直す */}
@@ -75,11 +96,19 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
             })),
           })}
           undeletableReason={(row) =>
-            row.eventCount > 0 ? `この種類のイベントが${row.eventCount}件あるため削除できません` : undefined
+            row.eventCount > 0
+              ? `この種類のイベントが${row.eventCount}件あるため削除できません`
+              : undefined
           }
           before={{
             header: '色',
-            render: (row, patch) => <TonePicker label={row.label || '新しい種類'} tone={row.tone} onChange={(tone) => patch({ tone })} />,
+            render: (row, patch) => (
+              <TonePicker
+                label={row.label || '新しい種類'}
+                tone={row.tone}
+                onChange={(tone) => patch({ tone })}
+              />
+            ),
           }}
           onDirtyChange={setDirty}
         />
@@ -89,12 +118,22 @@ function EventSettingsView({ categories }: { categories: Category[] }) {
 }
 
 /** 色の丸を押すと色見本が開く。見本のほか、最後のマスで自由に色を選べる。popover なのでカードの外にはみ出しても切れない */
-function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTone; onChange: (tone: CategoryTone) => void }) {
+function TonePicker({
+  label,
+  tone,
+  onChange,
+}: {
+  label: string
+  tone: CategoryTone
+  onChange: (tone: CategoryTone) => void
+}) {
   const id = useId()
   const panel = useRef<HTMLDivElement>(null)
   const custom = !isPresetTone(tone)
   const toneLabel = isPresetTone(tone) ? CATEGORY_TONE_LABELS[tone] : tone
-  const selected = css({ '&[aria-pressed=true], &:has(input[data-selected=true])': { bg: 'surface.selected' } })
+  const selected = css({
+    '&[aria-pressed=true], &:has(input[data-selected=true])': { bg: 'surface.selected' },
+  })
   return (
     <>
       <button
@@ -146,7 +185,14 @@ function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTo
           </button>
         ))}
         {/* ブラウザの色選択を開く。選んでいるあいだも色が変わるよう、閉じずに input のたびに反映する */}
-        <label title="自由に選ぶ" className={cx(swatchButtonStyle, selected, css({ position: 'relative', '&:has(input:focus-visible)': { shadow: 'focus' } }))}>
+        <label
+          title="自由に選ぶ"
+          className={cx(
+            swatchButtonStyle,
+            selected,
+            css({ position: 'relative', '&:has(input:focus-visible)': { shadow: 'focus' } }),
+          )}
+        >
           <input
             type="color"
             aria-label="自由に選ぶ"
@@ -157,7 +203,11 @@ function TonePicker({ label, tone, onChange }: { label: string; tone: CategoryTo
           />
           <span
             className={dotStyle}
-            style={{ background: custom ? tone : 'conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)' }}
+            style={{
+              background: custom
+                ? tone
+                : 'conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444)',
+            }}
           />
         </label>
       </div>

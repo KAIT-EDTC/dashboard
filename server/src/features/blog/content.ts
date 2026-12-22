@@ -21,7 +21,13 @@ export function imagesOf(content: BlogPostContent | null | undefined): string[] 
   return content ? referencedImages(content) : []
 }
 
-type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & { category?: string; series?: string; pickup?: boolean; slug?: string; tags?: string[] }
+type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & {
+  category?: string
+  series?: string
+  pickup?: boolean
+  slug?: string
+  tags?: string[]
+}
 
 /**
  * 古い形式で提出した内容を今の形に揃える。
@@ -29,7 +35,14 @@ type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & { category?
  * - タグとイベント種別が別だった形式（tags があり pickup がない。種別 outreach は学外イベントに、event / other は未選択に）
  */
 export function normalizeSnapshot(snapshot: BlogPostContent): BlogPostContent {
-  const { slug: _legacySlug, tags, series, category = series ?? '', pickup, ...rest } = snapshot as LegacySnapshot
+  const {
+    slug: _legacySlug,
+    tags,
+    series,
+    category = series ?? '',
+    pickup,
+    ...rest
+  } = snapshot as LegacySnapshot
   const migrated = category === 'outreach' ? 'offcampus' : category
   return contentOf({
     ...rest,
@@ -39,5 +52,8 @@ export function normalizeSnapshot(snapshot: BlogPostContent): BlogPostContent {
 }
 
 export function hasUnsubmittedChanges(post: PostRow): boolean {
-  return !!post.submittedContent && JSON.stringify(contentOf(post)) !== JSON.stringify(normalizeSnapshot(post.submittedContent))
+  return (
+    !!post.submittedContent &&
+    JSON.stringify(contentOf(post)) !== JSON.stringify(normalizeSnapshot(post.submittedContent))
+  )
 }

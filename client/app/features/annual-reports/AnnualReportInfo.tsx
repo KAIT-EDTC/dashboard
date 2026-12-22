@@ -7,10 +7,19 @@ import { formatDate, formatTimestamp, fullName } from '~/lib/format'
 import type { AnnualReportContext } from './types'
 
 /** 提出期限。提出前に期限を過ぎていたら「期限切れ」（それでも提出はできる） */
-export function DeadlineBadge({ fiscalYear, deadline, status }: { fiscalYear: number; deadline: string; status: ReportStatus | null }) {
+export function DeadlineBadge({
+  fiscalYear,
+  deadline,
+  status,
+}: {
+  fiscalYear: number
+  deadline: string
+  status: ReportStatus | null
+}) {
   const label = formatDate(deadline, { withYear: true })
   const submitted = status === 'submitted' || status === 'approved'
-  if (!submitted && isPastAnnualReportDeadline(fiscalYear)) return <Badge tone="danger">期限切れ（{label}）</Badge>
+  if (!submitted && isPastAnnualReportDeadline(fiscalYear))
+    return <Badge tone="danger">期限切れ（{label}）</Badge>
   return <Badge tone={submitted ? 'neutral' : 'warning'}>期限 {label}</Badge>
 }
 
@@ -40,7 +49,9 @@ export function AnnualReportInfo({ context }: { context: AnnualReportContext }) 
         {author.studentId && <Row label="学籍番号">{author.studentId}</Row>}
         <Row label="提出日">{submittedAt ? formatTimestamp(submittedAt) : '未提出'}</Row>
       </dl>
-      <p className={css({ mt: 'md', fontSize: 'xs', color: 'fg.subtle' })}>学部学科・学籍番号・氏名はプロフィールから入ります。</p>
+      <p className={css({ mt: 'md', fontSize: 'xs', color: 'fg.subtle' })}>
+        学部学科・学籍番号・氏名はプロフィールから入ります。
+      </p>
     </Card>
   )
 }

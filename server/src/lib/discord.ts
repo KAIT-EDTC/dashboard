@@ -56,13 +56,18 @@ export async function exchangeCode(env: Bindings, code: string): Promise<string>
 }
 
 export async function fetchCurrentUser(accessToken: string): Promise<DiscordUser> {
-  const res = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${accessToken}` } })
+  const res = await fetch(`${API}/users/@me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
   if (!res.ok) throw new Error(`Discord /users/@me failed: ${res.status}`)
   return res.json()
 }
 
 /** サーバーに参加していなければ null */
-export async function fetchGuildMember(accessToken: string, guildId: string): Promise<DiscordGuildMember | null> {
+export async function fetchGuildMember(
+  accessToken: string,
+  guildId: string,
+): Promise<DiscordGuildMember | null> {
   const res = await fetch(`${API}/users/@me/guilds/${guildId}/member`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -99,7 +104,10 @@ export type NotificationMessage = {
   mentionUserIds?: string[]
 }
 
-const botHeaders = (token: string) => ({ Authorization: `Bot ${token}`, 'Content-Type': 'application/json' })
+const botHeaders = (token: string) => ({
+  Authorization: `Bot ${token}`,
+  'Content-Type': 'application/json',
+})
 
 /** Botでチャンネルに1件送る。失敗したら理由を返す（例外は投げない） */
 export async function sendChannelMessage(
@@ -118,7 +126,8 @@ export async function sendChannelMessage(
         allowed_mentions: { users: message.mentionUserIds ?? [] },
       }),
     })
-    if (!res.ok) return { ok: false, error: `Discordが ${res.status} を返しました: ${await res.text()}` }
+    if (!res.ok)
+      return { ok: false, error: `Discordが ${res.status} を返しました: ${await res.text()}` }
     return { ok: true }
   } catch (error) {
     return { ok: false, error: String(error) }
@@ -128,13 +137,20 @@ export async function sendChannelMessage(
 export type GuildChannel = { id: string; name: string }
 
 /** 通知先に選べるチャンネル（サーバーのテキスト・アナウンスチャンネル）を、並び順どおりに返す */
-export async function fetchGuildTextChannels(env: Bindings): Promise<{ ok: true; channels: GuildChannel[] } | { ok: false; error: string }> {
+export async function fetchGuildTextChannels(
+  env: Bindings,
+): Promise<{ ok: true; channels: GuildChannel[] } | { ok: false; error: string }> {
   if (!env.DISCORD_BOT_TOKEN) return { ok: false, error: 'Botのトークンが設定されていません' }
   try {
-    const res = await fetch(`${API}/guilds/${env.DISCORD_GUILD_ID}/channels`, { headers: botHeaders(env.DISCORD_BOT_TOKEN) })
-    if (!res.ok) return { ok: false, error: `Discordが ${res.status} を返しました: ${await res.text()}` }
+    const res = await fetch(`${API}/guilds/${env.DISCORD_GUILD_ID}/channels`, {
+      headers: botHeaders(env.DISCORD_BOT_TOKEN),
+    })
+    if (!res.ok)
+      return { ok: false, error: `Discordが ${res.status} を返しました: ${await res.text()}` }
     // type 0: テキスト、5: アナウンス
-    const channels = ((await res.json()) as { id: string; name: string; type: number; position: number }[])
+    const channels = (
+      (await res.json()) as { id: string; name: string; type: number; position: number }[]
+    )
       .filter((channel) => channel.type === 0 || channel.type === 5)
       .sort((a, b) => a.position - b.position)
       .map(({ id, name }) => ({ id, name }))
@@ -148,7 +164,12 @@ export async function fetchGuildTextChannels(env: Bindings): Promise<{ ok: true;
  * 設定で有効な通知だけを、種類に応じた通知先（イベント用・ブログ用）のチャンネルに送る。
  * 通知の失敗で本来の処理を失敗させないよう、例外は握りつぶしてログだけ残す
  */
-export async function notify(env: Bindings, db: Db, kind: NotificationKind, message: NotificationMessage): Promise<void> {
+export async function notify(
+  env: Bindings,
+  db: Db,
+  kind: NotificationKind,
+  message: NotificationMessage,
+): Promise<void> {
   try {
     const settings = await getNotificationSettings(db)
     const channelId = settings.channels[targetOf(kind)]
@@ -185,7 +206,12 @@ export async function sendDirectMessage(
       body: JSON.stringify({ recipient_id: userId }),
     })
     if (!channelRes.ok) {
-      console.error('DMチャンネルを開けませんでした', userId, channelRes.status, await channelRes.text())
+      console.error(
+        'DMチャンネルを開けませんでした',
+        userId,
+        channelRes.status,
+        await channelRes.text(),
+      )
       return
     }
     const channel = (await channelRes.json()) as { id: string }
@@ -197,6 +223,10 @@ export async function sendDirectMessage(
 }
 
 /** 複数人に同じDMを送る（人数は承認者数人程度なので順番に送る） */
-export async function sendDirectMessages(env: Bindings, userIds: string[], message: { content: string; embeds?: DiscordEmbed[] }) {
+export async function sendDirectMessages(
+  env: Bindings,
+  userIds: string[],
+  message: { content: string; embeds?: DiscordEmbed[] },
+) {
   for (const userId of new Set(userIds)) await sendDirectMessage(env, userId, message)
 }

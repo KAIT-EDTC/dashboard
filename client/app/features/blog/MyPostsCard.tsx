@@ -11,7 +11,15 @@ import type { PostListItem } from './types'
 export function MyPostsCard({ posts }: { posts: PostListItem[] }) {
   const active = posts.filter((post) => post.status !== 'published').slice(0, 5)
   return (
-    <Card title="書きかけの記事" action={<Link to="/blog?scope=mine" className={css({ fontSize: 'sm' })}>すべて見る</Link>} padded={false}>
+    <Card
+      title="書きかけの記事"
+      action={
+        <Link to="/blog?scope=mine" className={css({ fontSize: 'sm' })}>
+          すべて見る
+        </Link>
+      }
+      padded={false}
+    >
       {active.length === 0 ? (
         <EmptyState icon={<PenIcon size={28} />} title="書きかけの記事はありません" />
       ) : (
@@ -20,11 +28,24 @@ export function MyPostsCard({ posts }: { posts: PostListItem[] }) {
             <li key={post.id}>
               <Link
                 to={`/blog/${post.id}`}
-                className={css({ display: 'flex', alignItems: 'center', gap: 'sm', px: 'lg', py: '12px', color: 'fg', borderTopWidth: '1px', _hover: { bg: 'surface.subtle', color: 'fg' } })}
+                className={css({
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 'sm',
+                  px: 'lg',
+                  py: '12px',
+                  color: 'fg',
+                  borderTopWidth: '1px',
+                  _hover: { bg: 'surface.subtle', color: 'fg' },
+                })}
               >
                 <PostStatusBadge status={post.status} />
-                <span className={css({ flex: 1, minW: 0, fontWeight: '500', truncate: true })}>{post.title || '無題の記事'}</span>
-                <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatTimestamp(post.updatedAt)}</span>
+                <span className={css({ flex: 1, minW: 0, fontWeight: '500', truncate: true })}>
+                  {post.title || '無題の記事'}
+                </span>
+                <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>
+                  {formatTimestamp(post.updatedAt)}
+                </span>
               </Link>
             </li>
           ))}

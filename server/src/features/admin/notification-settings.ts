@@ -24,7 +24,8 @@ const CHANNEL_COLUMNS = {
 } as const satisfies Record<NotificationTarget, keyof typeof notificationSettings.$inferSelect>
 
 /** 通知の種類ごとの送り先。イベント以外（ブログ関連）はブログ用 */
-export const targetOf = (kind: NotificationKind): NotificationTarget => (kind === 'eventCreated' ? 'event' : 'blog')
+export const targetOf = (kind: NotificationKind): NotificationTarget =>
+  kind === 'eventCreated' ? 'event' : 'blog'
 
 export type NotificationSettings = {
   enabled: Record<NotificationKind, boolean>
@@ -34,7 +35,11 @@ export type NotificationSettings = {
 
 /** 保存された通知設定。行が無ければ「すべてオン・送り先なし」 */
 export async function getNotificationSettings(db: Db): Promise<NotificationSettings> {
-  const row = await db.select().from(notificationSettings).where(eq(notificationSettings.id, SETTINGS_ID)).get()
+  const row = await db
+    .select()
+    .from(notificationSettings)
+    .where(eq(notificationSettings.id, SETTINGS_ID))
+    .get()
   const enabled = Object.fromEntries(
     Object.entries(ENABLED_COLUMNS).map(([kind, column]) => [kind, row ? row[column] : true]),
   ) as Record<NotificationKind, boolean>
@@ -48,16 +53,28 @@ export async function getNotificationSettings(db: Db): Promise<NotificationSetti
 /** 送られた項目だけ保存する（enabled は種類ごと、チャンネルは null で解除、undefined なら変更なし） */
 export async function saveNotificationSettings(
   db: Db,
-  input: { enabled?: Record<NotificationKind, boolean>; eventChannelId?: string | null; blogChannelId?: string | null },
+  input: {
+    enabled?: Record<NotificationKind, boolean>
+    eventChannelId?: string | null
+    blogChannelId?: string | null
+  },
 ) {
   const { enabled, eventChannelId, blogChannelId } = input
   const values = {
-    ...Object.fromEntries(Object.entries(ENABLED_COLUMNS).map(([kind, column]) => [column, enabled?.[kind as NotificationKind]])),
+    ...Object.fromEntries(
+      Object.entries(ENABLED_COLUMNS).map(([kind, column]) => [
+        column,
+        enabled?.[kind as NotificationKind],
+      ]),
+    ),
     eventChannelId,
     blogChannelId,
   }
   await db
     .insert(notificationSettings)
     .values({ id: SETTINGS_ID, ...values })
-    .onConflictDoUpdate({ target: notificationSettings.id, set: { ...values, updatedAt: new Date().toISOString() } })
+    .onConflictDoUpdate({
+      target: notificationSettings.id,
+      set: { ...values, updatedAt: new Date().toISOString() },
+    })
 }

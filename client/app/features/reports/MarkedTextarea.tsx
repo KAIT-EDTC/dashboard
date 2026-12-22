@@ -76,7 +76,18 @@ type Props = {
 }
 
 /** 修正依頼の箇所に赤い印が付く入力欄（印は入力欄の後ろに重ねたレイヤーに描く） */
-export function MarkedTextarea({ label, value, onChange, marks, rows, placeholder, required, error, hint, textareaRef }: Props) {
+export function MarkedTextarea({
+  label,
+  value,
+  onChange,
+  marks,
+  rows,
+  placeholder,
+  required,
+  error,
+  hint,
+  textareaRef,
+}: Props) {
   const backdrop = useRef<HTMLDivElement>(null)
   const syncScroll = (el: HTMLTextAreaElement) => {
     if (backdrop.current) backdrop.current.scrollTop = el.scrollTop
@@ -86,7 +97,10 @@ export function MarkedTextarea({ label, value, onChange, marks, rows, placeholde
       {(a11y) => (
         <div className={frameStyle}>
           <div ref={backdrop} aria-hidden="true" className={backdropStyle}>
-            {segmentsOf(value, marks.map((m) => ({ ...m, tone: 'request' as const }))).map((segment) =>
+            {segmentsOf(
+              value,
+              marks.map((m) => ({ ...m, tone: 'request' as const })),
+            ).map((segment) =>
               segment.tone ? (
                 <mark key={segment.start} className={markStyle}>
                   {value.slice(segment.start, segment.end)}

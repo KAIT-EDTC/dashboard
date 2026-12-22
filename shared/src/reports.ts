@@ -32,7 +32,14 @@ export const isEditableStatus = (status: ReportStatus) => EDITABLE_REPORT_STATUS
 export const REPORT_ROLE_MAX = 30
 
 /** 本人が書く項目 */
-export const REPORT_FIELDS = ['division', 'role', 'content', 'reflection', 'rating', 'notes'] as const
+export const REPORT_FIELDS = [
+  'division',
+  'role',
+  'content',
+  'reflection',
+  'rating',
+  'notes',
+] as const
 export type ReportField = (typeof REPORT_FIELDS)[number]
 export const REPORT_FIELD_LABELS: Record<ReportField, string> = {
   division: '所属部署',
@@ -44,7 +51,16 @@ export const REPORT_FIELD_LABELS: Record<ReportField, string> = {
 }
 
 /** まとめ報告書で担当者が書く項目 */
-export const SUMMARY_FIELDS = ['division', 'content', 'hosting', 'analyses', 'overview', 'impressions', 'rating', 'notes'] as const
+export const SUMMARY_FIELDS = [
+  'division',
+  'content',
+  'hosting',
+  'analyses',
+  'overview',
+  'impressions',
+  'rating',
+  'notes',
+] as const
 export type SummaryField = (typeof SUMMARY_FIELDS)[number]
 export const SUMMARY_FIELD_LABELS: Record<SummaryField, string> = {
   division: '所属部署',
@@ -63,7 +79,16 @@ export type Hosting = (typeof HOSTINGS)[number]
 export const HOSTING_LABELS: Record<Hosting, string> = { host: '主催', guest: '参加' }
 
 /** 範囲を選んでコメントできる文章の項目（番号はこの順に振る）。activities 以降は年間報告書の項目 */
-export const COMMENTABLE_FIELDS = ['content', 'reflection', 'overview', 'impressions', 'notes', 'activities', 'learnings', 'outlook'] as const
+export const COMMENTABLE_FIELDS = [
+  'content',
+  'reflection',
+  'overview',
+  'impressions',
+  'notes',
+  'activities',
+  'learnings',
+  'outlook',
+] as const
 export type CommentableField = (typeof COMMENTABLE_FIELDS)[number]
 /** 種類ごとの、範囲コメントできる項目 */
 export const COMMENTABLE_FIELDS_OF: Record<ReportKind, readonly CommentableField[]> = {
@@ -136,7 +161,10 @@ export const divisionHeadLabel = (division: Division) => `${division}長`
 
 /** 役職の表示（代表・本部長・営業部長 など） */
 export function positionLabels(user: Position): string[] {
-  return [...(user.officer ? [OFFICER_LABELS[user.officer]] : []), ...user.headOf.map(divisionHeadLabel)]
+  return [
+    ...(user.officer ? [OFFICER_LABELS[user.officer]] : []),
+    ...user.headOf.map(divisionHeadLabel),
+  ]
 }
 
 /**

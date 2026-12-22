@@ -20,7 +20,13 @@ import {
   todayInJst,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
-import { annualReportComments, annualReportReviews, annualReports, userDivisions, users } from '../../db/schema'
+import {
+  annualReportComments,
+  annualReportReviews,
+  annualReports,
+  userDivisions,
+  users,
+} from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
@@ -92,13 +98,19 @@ const joinedOnOf = (createdAt: string) => todayInJst(new Date(createdAt))
 
 /** その年度の年間報告書を新しく書けるか（出し始めた年度で、その期限までに入部していた） */
 async function assertCanWrite(db: Db, userId: string, fiscalYear: number) {
-  const user = await db.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, userId)).get()
+  const user = await db
+    .select({ createdAt: users.createdAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get()
   if (!user || !annualReportYearsFor(joinedOnOf(user.createdAt)).includes(fiscalYear)) {
     throw badRequest(`${fiscalYear}年度の年間報告書は書けません`)
   }
 }
 
-const fiscalYearQuery = z.object({ fiscalYear: z.coerce.number().int().min(2000).max(2100).optional() })
+const fiscalYearQuery = z.object({
+  fiscalYear: z.coerce.number().int().min(2000).max(2100).optional(),
+})
 
 export const annualReportsRoute = new Hono<AppEnv>()
   .use(requireAuth)
@@ -124,7 +136,10 @@ export const annualReportsRoute = new Hono<AppEnv>()
         .where(eq(annualReports.authorId, userId)),
     ])
     // 書く年度でなくても、書いた報告書があれば入れる
-    const years = new Set([...(user ? annualReportYearsFor(joinedOnOf(user.createdAt)) : []), ...reports.map((r) => r.fiscalYear)])
+    const years = new Set([
+      ...(user ? annualReportYearsFor(joinedOnOf(user.createdAt)) : []),
+      ...reports.map((r) => r.fiscalYear),
+    ])
     const targets = [...years]
       .sort((a, b) => b - a)
       .map((fiscalYear) => {
@@ -147,7 +162,17 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const session = c.get('session')
     if (!isLeader(session)) return c.json({ reports: [] })
     const submitted = await createDb(c.env).query.annualReports.findMany({
-      columns: { id: true, fiscalYear: true, authorId: true, status: true, division: true, approverId: true, submittedAt: true, approvalSteps: true, currentStep: true },
+      columns: {
+        id: true,
+        fiscalYear: true,
+        authorId: true,
+        status: true,
+        division: true,
+        approverId: true,
+        submittedAt: true,
+        approvalSteps: true,
+        currentStep: true,
+      },
       with: { author: { columns: memberSummaryColumns } },
       where: eq(annualReports.status, 'submitted'),
       orderBy: asc(annualReports.submittedAt),
@@ -183,11 +208,15 @@ export const annualReportsRoute = new Hono<AppEnv>()
 
     return c.json({
       years: years.map((fiscalYear) => {
-        const reportOf = new Map(reports.filter((r) => r.fiscalYear === fiscalYear).map((r) => [r.authorId, r]))
+        const reportOf = new Map(
+          reports.filter((r) => r.fiscalYear === fiscalYear).map((r) => [r.authorId, r]),
+        )
         return {
           ...yearInfo(fiscalYear),
           members: members
-            .filter((m) => writesAnnualReport(joinedOnOf(m.createdAt), fiscalYear) || reportOf.has(m.id))
+            .filter(
+              (m) => writesAnnualReport(joinedOnOf(m.createdAt), fiscalYear) || reportOf.has(m.id),
+            )
             .map(({ createdAt: _, ...user }) => {
               const report = reportOf.get(user.id)
               const shown = report && report.status !== 'draft' ? report : undefined
@@ -196,7 +225,10 @@ export const annualReportsRoute = new Hono<AppEnv>()
                 status: shown?.status ?? null,
                 submittedAt: shown?.submittedAt ?? null,
                 // 開けるのは承認済みと自分の報告書だけ
-                reportId: report && (report.status === 'approved' || report.authorId === userId) ? report.id : null,
+                reportId:
+                  report && (report.status === 'approved' || report.authorId === userId)
+                    ? report.id
+                    : null,
               }
             }),
         }
@@ -212,9 +244,28 @@ export const annualReportsRoute = new Hono<AppEnv>()
       const { fiscalYear, reportId } = c.req.valid('query')
       const session = c.get('session')
       const rows = await createDb(c.env).query.annualReports.findMany({
-        columns: { id: true, fiscalYear: true, authorId: true, division: true, activities: true, learnings: true, outlook: true, submittedAt: true },
+        columns: {
+          id: true,
+          fiscalYear: true,
+          authorId: true,
+          division: true,
+          activities: true,
+          learnings: true,
+          outlook: true,
+          submittedAt: true,
+        },
         with: {
-          author: { columns: { lastName: true, firstName: true, lastNameKana: true, firstNameKana: true, studentId: true, faculty: true, department: true } },
+          author: {
+            columns: {
+              lastName: true,
+              firstName: true,
+              lastNameKana: true,
+              firstNameKana: true,
+              studentId: true,
+              faculty: true,
+              department: true,
+            },
+          },
         },
         where: and(
           eq(annualReports.status, 'approved'),
@@ -226,9 +277,16 @@ export const annualReportsRoute = new Hono<AppEnv>()
       const reports = rows
         .map(({ author: { studentId, ...author }, ...report }) => ({
           ...report,
-          author: { ...author, studentId: privileged || report.authorId === session.userId ? studentId : null },
+          author: {
+            ...author,
+            studentId: privileged || report.authorId === session.userId ? studentId : null,
+          },
         }))
-        .sort((a, b) => b.fiscalYear - a.fiscalYear || a.author.lastNameKana.localeCompare(b.author.lastNameKana, 'ja'))
+        .sort(
+          (a, b) =>
+            b.fiscalYear - a.fiscalYear ||
+            a.author.lastNameKana.localeCompare(b.author.lastNameKana, 'ja'),
+        )
       return c.json({ reports })
     },
   )
@@ -243,8 +301,14 @@ export const annualReportsRoute = new Hono<AppEnv>()
     await assertCanWrite(db, userId, fiscalYear)
 
     const [author, divisions] = await Promise.all([
-      db.query.users.findFirst({ columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true }, where: eq(users.id, userId) }),
-      db.select({ division: userDivisions.division }).from(userDivisions).where(eq(userDivisions.userId, userId)),
+      db.query.users.findFirst({
+        columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true },
+        where: eq(users.id, userId),
+      }),
+      db
+        .select({ division: userDivisions.division })
+        .from(userDivisions)
+        .where(eq(userDivisions.userId, userId)),
     ])
     if (!author) throw notFound('ユーザーが見つかりません')
     return c.json({
@@ -263,7 +327,10 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const { fiscalYear, ...content } = c.req.valid('json')
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    if (await myReportOf(db, userId, fiscalYear)) throw conflict(`${fiscalYear}年度の年間報告書はすでにあります。ページを再読み込みしてください。`)
+    if (await myReportOf(db, userId, fiscalYear))
+      throw conflict(
+        `${fiscalYear}年度の年間報告書はすでにあります。ページを再読み込みしてください。`,
+      )
     await assertCanWrite(db, userId, fiscalYear)
     await assertOwnDivision(db, userId, content.division)
     await assertApprover(db, userId, content.approverId)
@@ -279,12 +346,16 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const row = await db.query.annualReports.findFirst({
       where: eq(annualReports.id, c.req.param('id')),
       with: {
-        author: { columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true } },
+        author: {
+          columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true },
+        },
         approver: { columns: memberSummaryColumns },
         reviews: {
           with: {
             reviewer: { columns: memberSummaryColumns },
-            comments: { orderBy: [asc(annualReportComments.field), asc(annualReportComments.start)] },
+            comments: {
+              orderBy: [asc(annualReportComments.field), asc(annualReportComments.start)],
+            },
           },
           orderBy: asc(annualReportReviews.createdAt),
         },
@@ -342,7 +413,13 @@ export const annualReportsRoute = new Hono<AppEnv>()
 
   .post('/:id/review', validate('json', reportReviewSchema), async (c) => {
     const db = createDb(c.env)
-    await reviewReport(c, db, annualReportStore, await findAnnualReport(db, c.req.param('id')), c.req.valid('json'))
+    await reviewReport(
+      c,
+      db,
+      annualReportStore,
+      await findAnnualReport(db, c.req.param('id')),
+      c.req.valid('json'),
+    )
     return c.json({ ok: true })
   })
 
@@ -352,6 +429,8 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const report = await findAnnualReport(db, c.req.param('id'))
     if (report.authorId !== session.userId) throw forbidden()
     if (report.status !== 'draft') throw conflict('削除できるのは下書きだけです')
-    await db.delete(annualReports).where(and(eq(annualReports.id, report.id), eq(annualReports.status, 'draft')))
+    await db
+      .delete(annualReports)
+      .where(and(eq(annualReports.id, report.id), eq(annualReports.status, 'draft')))
     return c.json({ ok: true })
   })

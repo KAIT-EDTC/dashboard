@@ -1,7 +1,17 @@
 import { HOSTING_LABELS, romanizedName, SUMMARY_LIMITS } from '@edtc/shared'
 import { zipSync } from 'fflate'
 import type { SummaryExport } from './types'
-import { appendRows, checkRadio, jstDate, readXml, recalcOnLoad, setCell, slashDate, writeXml, type XlsxFiles } from './xlsx'
+import {
+  appendRows,
+  checkRadio,
+  jstDate,
+  readXml,
+  recalcOnLoad,
+  setCell,
+  slashDate,
+  writeXml,
+  type XlsxFiles,
+} from './xlsx'
 
 /** まとめ報告書の様式（シン・まとめ報告書 ver1.3.9）のセル */
 const SHEET = 'xl/worksheets/sheet1.xml'
@@ -99,24 +109,39 @@ function placePhotos(files: XlsxFiles, photos: PhotoForExcel[]) {
   // r:embed を使うので、ルート要素に r の名前空間を宣言する（様式では中の図形ごとにしか宣言されていない）
   const root = drawing.match(/<xdr:wsDr[^>]*>/)?.[0] ?? ''
   if (!root.includes('xmlns:r=')) {
-    drawing = drawing.replace('<xdr:wsDr ', '<xdr:wsDr xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ')
+    drawing = drawing.replace(
+      '<xdr:wsDr ',
+      '<xdr:wsDr xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ',
+    )
   }
   writeXml(files, DRAWING, drawing.replace('</xdr:wsDr>', `${anchors}</xdr:wsDr>`))
-  writeXml(files, DRAWING_RELS, readXml(files, DRAWING_RELS).replace('</Relationships>', `${rels}</Relationships>`))
+  writeXml(
+    files,
+    DRAWING_RELS,
+    readXml(files, DRAWING_RELS).replace('</Relationships>', `${rels}</Relationships>`),
+  )
   const types = readXml(files, CONTENT_TYPES)
   if (!types.includes('Extension="jpeg"')) {
-    writeXml(files, CONTENT_TYPES, types.replace('<Default ', '<Default Extension="jpeg" ContentType="image/jpeg"/><Default '))
+    writeXml(
+      files,
+      CONTENT_TYPES,
+      types.replace('<Default ', '<Default Extension="jpeg" ContentType="image/jpeg"/><Default '),
+    )
   }
 
   // 写真を置いたら枠の中の注意書きは消す
   let sheet = readXml(files, SHEET)
   for (const ref of PHOTO_AREA.guideCells) {
-    sheet = sheet.replace(new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`), (_m, attrs: string) => `<c r="${ref}"${attrs.match(/ s="\d+"/)?.[0] ?? ''}/>`)
+    sheet = sheet.replace(
+      new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`),
+      (_m, attrs: string) => `<c r="${ref}"${attrs.match(/ s="\d+"/)?.[0] ?? ''}/>`,
+    )
   }
   writeXml(files, SHEET, sheet)
 }
 
-const nameOf = (person: { lastName: string; firstName: string }) => `${person.lastName} ${person.firstName}`
+const nameOf = (person: { lastName: string; firstName: string }) =>
+  `${person.lastName} ${person.firstName}`
 
 /** ファイル名: イベントの実施日 + 担当者のローマ字名 + _まとめ（20260912TanakaTaro_まとめ） */
 export function summaryFileName(summary: SummaryExport): string {
@@ -131,7 +156,9 @@ function fillRatingChart(files: XlsxFiles, counts: number[]) {
   })
   writeXml(files, EXTRA_SHEET, extra)
 
-  const points = counts.map((count, index) => `<c:pt idx="${index}"><c:v>${count}</c:v></c:pt>`).join('')
+  const points = counts
+    .map((count, index) => `<c:pt idx="${index}"><c:v>${count}</c:v></c:pt>`)
+    .join('')
   writeXml(
     files,
     CHART,
@@ -143,7 +170,11 @@ function fillRatingChart(files: XlsxFiles, counts: number[]) {
 }
 
 /** まとめ報告書1件分を様式に入れた .xlsx を作る */
-export function fillSummaryTemplate(template: XlsxFiles, summary: SummaryExport, photos: PhotoForExcel[] = []): Uint8Array {
+export function fillSummaryTemplate(
+  template: XlsxFiles,
+  summary: SummaryExport,
+  photos: PhotoForExcel[] = [],
+): Uint8Array {
   const files = { ...template }
   const { event, author, members } = summary
   const contentLines = summary.content.split('\n').slice(0, SUMMARY_LIMITS.content.lines)
@@ -158,13 +189,27 @@ export function fillSummaryTemplate(template: XlsxFiles, summary: SummaryExport,
     ['C11', event.title],
     ...PARTICIPANT_ROWS.flatMap((row, index): [string, string | null][] => {
       const member = members[index]
-      return member ? [[`C${row}`, member.studentId], [`E${row}`, nameOf(member)]] : []
+      return member
+        ? [
+            [`C${row}`, member.studentId],
+            [`E${row}`, nameOf(member)],
+          ]
+        : []
     }),
-    ...CONTENT_ROWS.map((row, index): [string, string | null] => [`C${row}`, contentLines[index] ? `・ ${contentLines[index]}` : null]),
+    ...CONTENT_ROWS.map((row, index): [string, string | null] => [
+      `C${row}`,
+      contentLines[index] ? `・ ${contentLines[index]}` : null,
+    ]),
     ['C27', detail],
     ...ANALYSIS_ROWS.flatMap((row, index): [string, string | number | null][] => {
       const member = members[index]
-      return member ? [[`D${row}`, nameOf(member)], [`G${row}`, member.rating], [`C${row + 1}`, member.analysis]] : []
+      return member
+        ? [
+            [`D${row}`, nameOf(member)],
+            [`G${row}`, member.rating],
+            [`C${row + 1}`, member.analysis],
+          ]
+        : []
     }),
     ['B111', summary.overview],
     ['C120', summary.impressions],
@@ -179,14 +224,27 @@ export function fillSummaryTemplate(template: XlsxFiles, summary: SummaryExport,
   const overflowParticipants = members.slice(PARTICIPANT_ROWS.length)
   if (overflowParticipants.length > 0) {
     extraRows.push({ row: row++, cells: [['B', '参加者（続き）']] })
-    for (const member of overflowParticipants) extraRows.push({ row: row++, cells: [['B', member.studentId ?? ''], ['D', nameOf(member)]] })
+    for (const member of overflowParticipants)
+      extraRows.push({
+        row: row++,
+        cells: [
+          ['B', member.studentId ?? ''],
+          ['D', nameOf(member)],
+        ],
+      })
     row++
   }
   const overflowAnalyses = members.slice(ANALYSIS_ROWS.length)
   if (overflowAnalyses.length > 0) {
     extraRows.push({ row: row++, cells: [['B', '自己分析（続き）']] })
     for (const member of overflowAnalyses) {
-      extraRows.push({ row: row++, cells: [['B', `氏名：${nameOf(member)}`], ['G', `評価：${member.rating ?? ''}`]] })
+      extraRows.push({
+        row: row++,
+        cells: [
+          ['B', `氏名：${nameOf(member)}`],
+          ['G', `評価：${member.rating ?? ''}`],
+        ],
+      })
       extraRows.push({ row: row++, cells: [['B', member.analysis]] })
     }
   }

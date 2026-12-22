@@ -13,18 +13,27 @@ import { catchApiError, zodErrors } from '~/lib/form'
 import { fullName } from '~/lib/format'
 import type { Route } from './+types/post'
 
-export const meta: Route.MetaFunction = ({ loaderData: data }) => [{ title: `${data?.post.title || 'ブログ記事'} | EDTC ダッシュボード` }]
+export const meta: Route.MetaFunction = ({ loaderData: data }) => [
+  { title: `${data?.post.title || 'ブログ記事'} | EDTC ダッシュボード` },
+]
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   return unwrap(api.blog.posts[':id'].$get({ param: { id: params.postId } }))
 }
 
 /** タブ（?step=）を切り替えただけなら記事を取り直さない */
-export const shouldRevalidate: ShouldRevalidateFunction = ({ currentUrl, nextUrl, formMethod, defaultShouldRevalidate }) =>
-  !formMethod && currentUrl.pathname === nextUrl.pathname ? false : defaultShouldRevalidate
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}) => (!formMethod && currentUrl.pathname === nextUrl.pathname ? false : defaultShouldRevalidate)
 
 /** エディタから JSON で { intent, content } が送られてくる */
-export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<EditorActionData | Response> {
+export async function clientAction({
+  request,
+  params,
+}: Route.ClientActionArgs): Promise<EditorActionData | Response> {
   const { intent, content } = (await request.json()) as { intent: EditorIntent; content?: unknown }
   const param = { id: params.postId }
 
@@ -35,7 +44,9 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
 
   const parsed = blogPostInputSchema.safeParse(content)
   if (!parsed.success) return { ...zodErrors(parsed.error), intent }
-  const saved = await catchApiError(() => unwrap(api.blog.posts[':id'].$put({ param, json: parsed.data })))
+  const saved = await catchApiError(() =>
+    unwrap(api.blog.posts[':id'].$put({ param, json: parsed.data })),
+  )
   if (saved.errors) return { ...saved.errors, intent }
   if (intent === 'save') return { ok: true, intent }
 
@@ -63,13 +74,30 @@ export default function BlogPostPage({ loaderData }: Route.ComponentProps) {
       {canEdit ? (
         <BlogEditor key={post.id} {...loaderData} />
       ) : (
-        <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', lg: '3fr 1fr' }, gap: 'lg', alignItems: 'start' })}>
+        <div
+          className={css({
+            display: 'grid',
+            gridTemplateColumns: { base: '1fr', lg: '3fr 1fr' },
+            gap: 'lg',
+            alignItems: 'start',
+          })}
+        >
           <Card title="記事">
             <ArticlePreview postId={post.id} content={contentOf(post)} articleId={post.articleId} />
           </Card>
           {post.prUrl && (
             <Card title="レビュー">
-              <a href={post.prUrl} target="_blank" rel="noopener noreferrer" className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs', fontSize: 'sm' })}>
+              <a
+                href={post.prUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={css({
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 'xs',
+                  fontSize: 'sm',
+                })}
+              >
                 <ExternalLinkIcon size={14} />
                 GitHubでレビューの状況を見る
               </a>

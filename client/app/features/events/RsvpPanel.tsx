@@ -26,7 +26,17 @@ const optionStyle = css({
   '&:has(input:focus-visible)': { shadow: 'focus' },
 })
 
-export function RsvpPanel({ event, userId, canManage, isTarget }: { event: EventDetail; userId: string; canManage: boolean; isTarget: boolean }) {
+export function RsvpPanel({
+  event,
+  userId,
+  canManage,
+  isTarget,
+}: {
+  event: EventDetail
+  userId: string
+  canManage: boolean
+  isTarget: boolean
+}) {
   const fetcher = useFetcher<FormErrors | { ok: true }>()
   const mine = event.participants.find((p) => p.userId === userId)
   const now = nowInJst()
@@ -38,27 +48,62 @@ export function RsvpPanel({ event, userId, canManage, isTarget }: { event: Event
 
   return (
     <Card title="出欠">
-      <fetcher.Form method="post" className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}>
+      <fetcher.Form
+        method="post"
+        className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}
+      >
         <input type="hidden" name="intent" value="rsvp" />
-        {closed && <Alert tone="warning">回答期限を過ぎています。変更したい場合は主催者に回答期限を延長するように依頼してください。</Alert>}
-        {lateAnswer && <Alert tone="warning">回答期限を過ぎていますが、未回答のため回答できます。回答は一度だけで、後から変更したい場合は主催者に回答期限を延長するように依頼してください。</Alert>}
+        {closed && (
+          <Alert tone="warning">
+            回答期限を過ぎています。変更したい場合は主催者に回答期限を延長するように依頼してください。
+          </Alert>
+        )}
+        {lateAnswer && (
+          <Alert tone="warning">
+            回答期限を過ぎていますが、未回答のため回答できます。回答は一度だけで、後から変更したい場合は主催者に回答期限を延長するように依頼してください。
+          </Alert>
+        )}
         {error && <Alert>{error}</Alert>}
         {!isTarget && !mine && (
           <p className={css({ fontSize: 'sm', color: 'fg.muted' })}>
-            このイベントは{event.targetDivisions.length > 0 ? `${event.targetDivisions.join('・')}向け` : '対象者限定'}ですが、参加する場合は回答できます。
+            このイベントは
+            {event.targetDivisions.length > 0
+              ? `${event.targetDivisions.join('・')}向け`
+              : '対象者限定'}
+            ですが、参加する場合は回答できます。
           </p>
         )}
         <fieldset disabled={closed} className={css({ display: 'flex', gap: 'sm' })}>
           <legend className={css({ srOnly: true })}>出欠</legend>
           {RSVP_STATUSES.map((status: RsvpStatus) => (
             <label key={status} className={cx(optionStyle)}>
-              <input type="radio" name="status" value={status} defaultChecked={mine?.status === status} required className={css({ srOnly: true })} />
+              <input
+                type="radio"
+                name="status"
+                value={status}
+                defaultChecked={mine?.status === status}
+                required
+                className={css({ srOnly: true })}
+              />
               {RSVP_STATUS_LABELS[status]}
             </label>
           ))}
         </fieldset>
-        <input name="comment" defaultValue={mine?.comment} placeholder="コメント（遅れて参加します など）" maxLength={200} disabled={closed} className={inputStyle} aria-label="コメント" />
-        <Button type="submit" variant="primary" loading={fetcher.state !== 'idle'} disabled={closed}>
+        <input
+          name="comment"
+          defaultValue={mine?.comment}
+          placeholder="コメント（遅れて参加します など）"
+          maxLength={200}
+          disabled={closed}
+          className={inputStyle}
+          aria-label="コメント"
+        />
+        <Button
+          type="submit"
+          variant="primary"
+          loading={fetcher.state !== 'idle'}
+          disabled={closed}
+        >
           {mine ? '回答を更新' : '回答する'}
         </Button>
       </fetcher.Form>

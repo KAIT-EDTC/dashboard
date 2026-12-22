@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, getTableColumns, gte, inArray, lte, or, sql, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -59,7 +71,8 @@ const td = eventTargetDivisions
 const tu = eventTargetUsers
 
 /** 部署は表示順（DIVISIONS の順）にそろえる */
-const sortDivisions = (divisions: string[]) => DIVISIONS.filter((division) => divisions.includes(division))
+const sortDivisions = (divisions: string[]) =>
+  DIVISIONS.filter((division) => divisions.includes(division))
 
 /** 一覧で、そのユーザーがイベントの対象か（対象の指定が無ければ全員が対象） */
 const isTargetOf = (userId: string) =>
@@ -89,7 +102,12 @@ function findTargetMembers(db: Db, eventId: string) {
           db
             .select({ id: userDivisions.userId })
             .from(userDivisions)
-            .where(inArray(userDivisions.division, db.select({ division: td.division }).from(td).where(eq(td.eventId, eventId)))),
+            .where(
+              inArray(
+                userDivisions.division,
+                db.select({ division: td.division }).from(td).where(eq(td.eventId, eventId)),
+              ),
+            ),
         ),
       ),
     )
@@ -116,7 +134,8 @@ async function findCategory(db: Db, id: string) {
 async function assertUsersExist(db: Db, userIds: string[]) {
   if (userIds.length === 0) return
   const found = await db.select({ id: users.id }).from(users).where(inArray(users.id, userIds))
-  if (found.length !== userIds.length) throw badRequest('対象のメンバーが見つかりません。画面を読み込み直してください')
+  if (found.length !== userIds.length)
+    throw badRequest('対象のメンバーが見つかりません。画面を読み込み直してください')
 }
 
 /** 対象の指定を送られた内容に置き換える文（イベントの保存と同じ batch で実行する） */
@@ -124,8 +143,12 @@ function replaceTargets(db: Db, eventId: string, divisions: Division[], userIds:
   return [
     db.delete(td).where(eq(td.eventId, eventId)),
     db.delete(tu).where(eq(tu.eventId, eventId)),
-    ...(divisions.length > 0 ? [db.insert(td).values(divisions.map((division) => ({ eventId, division })))] : []),
-    ...(userIds.length > 0 ? [db.insert(tu).values(userIds.map((userId) => ({ eventId, userId })))] : []),
+    ...(divisions.length > 0
+      ? [db.insert(td).values(divisions.map((division) => ({ eventId, division })))]
+      : []),
+    ...(userIds.length > 0
+      ? [db.insert(tu).values(userIds.map((userId) => ({ eventId, userId })))]
+      : []),
   ]
 }
 
@@ -159,10 +182,14 @@ export const eventsRoute = new Hono<AppEnv>()
         goingCount: sql<number>`count(case when ${p.status} = 'going' then 1 end)`.mapWith(Number),
         maybeCount: sql<number>`count(case when ${p.status} = 'maybe' then 1 end)`.mapWith(Number),
         myStatus: sql<RsvpStatus | null>`max(case when ${p.userId} = ${userId} then ${p.status} end)`,
-        targetDivisions: sql<string>`(select json_group_array(${td.division}) from ${td} where ${td.eventId} = ${events.id})`.mapWith(
-          (value: string) => sortDivisions(JSON.parse(value)),
-        ),
-        targetUserCount: sql<number>`(select count(*) from ${tu} where ${tu.eventId} = ${events.id})`.mapWith(Number),
+        targetDivisions:
+          sql<string>`(select json_group_array(${td.division}) from ${td} where ${td.eventId} = ${events.id})`.mapWith(
+            (value: string) => sortDivisions(JSON.parse(value)),
+          ),
+        targetUserCount:
+          sql<number>`(select count(*) from ${tu} where ${tu.eventId} = ${events.id})`.mapWith(
+            Number,
+          ),
         isTarget: isTargetOf(userId),
         categoryLabel: categoryLabelSql,
         categoryTone: categoryToneSql,
@@ -191,7 +218,12 @@ export const eventsRoute = new Hono<AppEnv>()
       })
       .from(eventItems)
       .innerJoin(events, eq(events.id, eventItems.eventId))
-      .where(and(eq(eventItems.assigneeId, c.get('session').userId), sql`${effectiveEnd} >= ${nowInJst()}`))
+      .where(
+        and(
+          eq(eventItems.assigneeId, c.get('session').userId),
+          sql`${effectiveEnd} >= ${nowInJst()}`,
+        ),
+      )
       .orderBy(asc(events.startsAt))
     return c.json({ items })
   })
@@ -225,13 +257,21 @@ export const eventsRoute = new Hono<AppEnv>()
       .where(eq(users.id, userId))
       .get()
     const label = targetLabel(targetDivisions, targetUserIds.length)
-    const mentionIds = label ? (await findTargetMembers(db, id)).map((m) => m.id).filter((memberId) => memberId !== userId) : []
+    const mentionIds = label
+      ? (await findTargetMembers(db, id)).map((m) => m.id).filter((memberId) => memberId !== userId)
+      : []
     runInBackground(
       c,
-      notifyEventCreated(c.env, db, { id, ...input, categoryLabel: category.label }, organizer ? `${organizer.lastName} ${organizer.firstName}` : '', {
-        label,
-        mentionIds,
-      }),
+      notifyEventCreated(
+        c.env,
+        db,
+        { id, ...input, categoryLabel: category.label },
+        organizer ? `${organizer.lastName} ${organizer.firstName}` : '',
+        {
+          label,
+          mentionIds,
+        },
+      ),
     )
 
     return c.json({ id }, 201)
@@ -255,7 +295,14 @@ export const eventsRoute = new Hono<AppEnv>()
           orderBy: [asc(eventItems.kind), asc(eventItems.createdAt)],
         },
         attachments: {
-          columns: { id: true, name: true, size: true, contentType: true, uploadedBy: true, createdAt: true },
+          columns: {
+            id: true,
+            name: true,
+            size: true,
+            contentType: true,
+            uploadedBy: true,
+            createdAt: true,
+          },
           orderBy: asc(eventAttachments.createdAt),
         },
         shifts: {
@@ -273,7 +320,11 @@ export const eventsRoute = new Hono<AppEnv>()
     if (!found) throw notFound('イベントが見つかりません')
 
     const { targetDivisions, targetUsers, ...event } = found
-    const category = await db.select().from(eventCategories).where(eq(eventCategories.id, event.category)).get()
+    const category = await db
+      .select()
+      .from(eventCategories)
+      .where(eq(eventCategories.id, event.category))
+      .get()
     const [reportSection, lightReports] = await Promise.all([
       reportSectionOf(db, event, event.reportMode === 'full', userId),
       lightReportsOf(db, event.id),
@@ -325,7 +376,10 @@ export const eventsRoute = new Hono<AppEnv>()
     assertCanManage(c.get('session'), event.createdBy)
     // 添付ファイルとまとめ報告書の写真は、D1の行はイベントと一緒に消えるので、R2の実体を先に集めておく
     const [files, photoKeys] = await Promise.all([
-      db.select({ r2Key: eventAttachments.r2Key }).from(eventAttachments).where(eq(eventAttachments.eventId, event.id)),
+      db
+        .select({ r2Key: eventAttachments.r2Key })
+        .from(eventAttachments)
+        .where(eq(eventAttachments.eventId, event.id)),
       summaryPhotoKeysOf(db, event.id),
     ])
     await db.delete(events).where(eq(events.id, event.id))
@@ -351,4 +405,3 @@ export const eventsRoute = new Hono<AppEnv>()
   // --- 簡易報告書 -----------------------------------------------------------
 
   .route('/:id/light-report', eventLightReportsRoute)
-

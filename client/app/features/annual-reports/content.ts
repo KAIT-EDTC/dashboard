@@ -14,12 +14,19 @@ export function annualContentOf(report: AnnualReportDetail): AnnualReportContent
 }
 
 export function annualContextOf(report: AnnualReportDetail): AnnualReportContext {
-  return { fiscalYear: report.fiscalYear, deadline: report.deadline, author: report.author, submittedAt: report.submittedAt }
+  return {
+    fiscalYear: report.fiscalYear,
+    deadline: report.deadline,
+    author: report.author,
+    submittedAt: report.submittedAt,
+  }
 }
 
 /** 書く・続きを書く・見るのリンク先（未作成なら、その年度の作成ページ） */
 export const annualReportPath = (reportId: string | null, fiscalYear?: number) =>
-  reportId ? `/reports/annual/${reportId}` : `/reports/annual/new${fiscalYear ? `?fiscalYear=${fiscalYear}` : ''}`
+  reportId
+    ? `/reports/annual/${reportId}`
+    : `/reports/annual/new${fiscalYear ? `?fiscalYear=${fiscalYear}` : ''}`
 
 export const annualReportTitle = (fiscalYear: number) => `${fiscalYear}年度 年間報告書`
 
@@ -27,10 +34,14 @@ export const annualReportTitle = (fiscalYear: number) => `${fiscalYear}年度 �
 export const saveAnnualDraft =
   (reportId: string): Autosave<AnnualReportContent> =>
   (content) =>
-    attemptSave(annualReportDraftSchema, content, (json) => unwrap(api['annual-reports'][':id'].$put({ param: { id: reportId }, json })))
+    attemptSave(annualReportDraftSchema, content, (json) =>
+      unwrap(api['annual-reports'][':id'].$put({ param: { id: reportId }, json })),
+    )
 
 /** 作成ページ: 初めての保存で作る */
 export const createAnnualDraft =
   (fiscalYear: number): Autosave<AnnualReportContent> =>
   (content) =>
-    attemptSave(annualReportDraftSchema, content, (json) => unwrap(api['annual-reports'].$post({ json: { ...json, fiscalYear } })))
+    attemptSave(annualReportDraftSchema, content, (json) =>
+      unwrap(api['annual-reports'].$post({ json: { ...json, fiscalYear } })),
+    )

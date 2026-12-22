@@ -16,10 +16,26 @@ const countStyle = cva({
 export function CharCount({ value, min, max }: { value: string; min?: number; max: number }) {
   const count = countChars(value)
   const state = count > max ? 'over' : min !== undefined && count < min ? 'short' : 'ok'
-  const warning = count > max ? '文字が多すぎます！' : min !== undefined && count > 0 && count < min ? '文字が足りません！' : null
+  const warning =
+    count > max
+      ? '文字が多すぎます！'
+      : min !== undefined && count > 0 && count < min
+        ? '文字が足りません！'
+        : null
   return (
-    <span className={css({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 'sm' })}>
-      {warning && <span className={css({ fontSize: 'xs', fontWeight: '600', color: 'danger.fg' })}>{warning}</span>}
+    <span
+      className={css({
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: 'sm',
+      })}
+    >
+      {warning && (
+        <span className={css({ fontSize: 'xs', fontWeight: '600', color: 'danger.fg' })}>
+          {warning}
+        </span>
+      )}
       <span className={countStyle({ state })}>
         {count} / {max}字{min !== undefined && `（${min}字以上）`}
       </span>

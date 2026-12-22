@@ -13,10 +13,17 @@ const STORAGE_MAX_BYTES = 8 * 1024 * 1024 * 1024
 /** R2 に bytes を足しても上限に収まるか確かめる。大きさは D1 に記録したもの（イベントの添付ファイルとまとめ報告書の写真）から数える */
 export async function assertStorageAvailable(db: Db, bytes: number) {
   const [attachments, photos] = await Promise.all([
-    db.select({ n: sum(eventAttachments.size) }).from(eventAttachments).get(),
-    db.select({ n: sum(reportPhotos.size) }).from(reportPhotos).get(),
+    db
+      .select({ n: sum(eventAttachments.size) })
+      .from(eventAttachments)
+      .get(),
+    db
+      .select({ n: sum(reportPhotos.size) })
+      .from(reportPhotos)
+      .get(),
   ])
-  if (Number(attachments?.n ?? 0) + Number(photos?.n ?? 0) + bytes > STORAGE_MAX_BYTES) throw badRequest('ストレージの上限に達しているため、これ以上ファイルを追加できません')
+  if (Number(attachments?.n ?? 0) + Number(photos?.n ?? 0) + bytes > STORAGE_MAX_BYTES)
+    throw badRequest('ストレージの上限に達しているため、これ以上ファイルを追加できません')
 }
 
 /** アップロードから2年経ったファイルは消す */
@@ -41,7 +48,10 @@ export async function deleteExpiredFiles(env: Pick<Bindings, 'DB' | 'FILES'>) {
       .where(lt(reportPhotos.createdAt, cutoff))
       .limit(EXPIRE_BATCH),
   ])
-  const keys = [...attachments.map((a) => a.r2Key), ...photos.map((p) => photoKey(p.reportId, p.fileName))]
+  const keys = [
+    ...attachments.map((a) => a.r2Key),
+    ...photos.map((p) => photoKey(p.reportId, p.fileName)),
+  ]
   if (keys.length === 0) return
   // 先に R2 から消す。行の削除に失敗しても翌日やり直せる
   await env.FILES.delete(keys)
@@ -54,6 +64,8 @@ export async function deleteExpiredFiles(env: Pick<Bindings, 'DB' | 'FILES'>) {
     )
   }
   for (const p of photos) {
-    await db.delete(reportPhotos).where(and(eq(reportPhotos.reportId, p.reportId), eq(reportPhotos.fileName, p.fileName)))
+    await db
+      .delete(reportPhotos)
+      .where(and(eq(reportPhotos.reportId, p.reportId), eq(reportPhotos.fileName, p.fileName)))
   }
 }

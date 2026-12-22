@@ -1,4 +1,10 @@
-import { ANNUAL_REPORT_FIELD_LABELS, ANNUAL_REPORT_FIELD_PROMPTS, ANNUAL_REPORT_FIELDS, countChars, type CommentableField } from '@edtc/shared'
+import {
+  ANNUAL_REPORT_FIELD_LABELS,
+  ANNUAL_REPORT_FIELD_PROMPTS,
+  ANNUAL_REPORT_FIELDS,
+  countChars,
+  type CommentableField,
+} from '@edtc/shared'
 import type { ReactNode } from 'react'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
@@ -22,7 +28,14 @@ type Props = {
 /** 年間報告書の読み取り表示（Word様式と同じ並び） */
 export function AnnualReportView({ report, aside, renderText, renderAfter }: Props) {
   return (
-    <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', xl: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 'lg', alignItems: 'start' })}>
+    <div
+      className={css({
+        display: 'grid',
+        gridTemplateColumns: { base: '1fr', xl: 'minmax(0, 3fr) minmax(0, 2fr)' },
+        gap: 'lg',
+        alignItems: 'start',
+      })}
+    >
       <Card title="報告内容">
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
           <section className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}>
@@ -32,14 +45,27 @@ export function AnnualReportView({ report, aside, renderText, renderAfter }: Pro
           {ANNUAL_REPORT_FIELDS.map((field) => {
             const value = report[field]
             return (
-              <section key={field} className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}>
+              <section
+                key={field}
+                className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}
+              >
                 <h3 className={css({ display: 'flex', alignItems: 'baseline', gap: 'sm' })}>
                   <span className={headingStyle}>{ANNUAL_REPORT_FIELD_LABELS[field]}</span>
-                  <span className={css({ fontSize: 'xs', color: 'fg.subtle', ml: 'auto' })}>{countChars(value)}字</span>
+                  <span className={css({ fontSize: 'xs', color: 'fg.subtle', ml: 'auto' })}>
+                    {countChars(value)}字
+                  </span>
                 </h3>
-                <p className={css({ fontSize: 'xs', color: 'fg.muted' })}>{ANNUAL_REPORT_FIELD_PROMPTS[field]}</p>
+                <p className={css({ fontSize: 'xs', color: 'fg.muted' })}>
+                  {ANNUAL_REPORT_FIELD_PROMPTS[field]}
+                </p>
                 <div className={css({ fontSize: 'sm', lineHeight: '1.8' })}>
-                  {!value ? '—' : renderText ? renderText(field, value) : <CommentableText text={value} />}
+                  {!value ? (
+                    '—'
+                  ) : renderText ? (
+                    renderText(field, value)
+                  ) : (
+                    <CommentableText text={value} />
+                  )}
                 </div>
                 {renderAfter?.(field)}
               </section>

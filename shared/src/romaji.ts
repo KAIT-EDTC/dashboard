@@ -2,6 +2,7 @@
  * カタカナの読みをローマ字（パスポートと同じヘボン式）にする。
  * 長音は書かない（タロウ → taro、オオノ → ono、ユウト → yuto）。ンは b・m・p の前で m（ホンマ → homma）
  */
+// prettier-ignore
 const DIGRAPHS: Record<string, string> = {
   キャ: 'kya', キュ: 'kyu', キョ: 'kyo', シャ: 'sha', シュ: 'shu', ショ: 'sho', チャ: 'cha', チュ: 'chu', チョ: 'cho',
   ニャ: 'nya', ニュ: 'nyu', ニョ: 'nyo', ヒャ: 'hya', ヒュ: 'hyu', ヒョ: 'hyo', ミャ: 'mya', ミュ: 'myu', ミョ: 'myo',
@@ -9,6 +10,7 @@ const DIGRAPHS: Record<string, string> = {
   ヂャ: 'ja', ヂュ: 'ju', ヂョ: 'jo', ビャ: 'bya', ビュ: 'byu', ビョ: 'byo', ピャ: 'pya', ピュ: 'pyu', ピョ: 'pyo',
   シェ: 'she', ジェ: 'je', チェ: 'che', ティ: 'ti', ディ: 'di', ファ: 'fa', フィ: 'fi', フェ: 'fe', フォ: 'fo', ウィ: 'wi', ウェ: 'we', ウォ: 'wo', ヴァ: 'va', ヴィ: 'vi', ヴェ: 've', ヴォ: 'vo',
 }
+// prettier-ignore
 const SINGLES: Record<string, string> = {
   ア: 'a', イ: 'i', ウ: 'u', エ: 'e', オ: 'o', カ: 'ka', キ: 'ki', ク: 'ku', ケ: 'ke', コ: 'ko',
   サ: 'sa', シ: 'shi', ス: 'su', セ: 'se', ソ: 'so', タ: 'ta', チ: 'chi', ツ: 'tsu', テ: 'te', ト: 'to',

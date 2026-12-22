@@ -18,7 +18,17 @@ type Summary = EventDetailResponse['summary']
  * イベント詳細の上部のボタン: 担当者は「まとめ報告書を書く／続きを書く／見る」、
  * ほかの人は見られるとき（承認済み・承認する立場）だけ「まとめ報告書を見る」
  */
-export function SummaryButton({ eventId, summary, userId, started }: { eventId: string; summary: Summary; userId: string; started: boolean }) {
+export function SummaryButton({
+  eventId,
+  summary,
+  userId,
+  started,
+}: {
+  eventId: string
+  summary: Summary
+  userId: string
+  started: boolean
+}) {
   const { report } = summary
   if (summary.writer?.id === userId && !summary.started) {
     if (!started) return null
@@ -34,25 +44,45 @@ export function SummaryButton({ eventId, summary, userId, started }: { eventId: 
   return (
     <ButtonLink to={`/reports/${report.id}`}>
       <ListIcon size={16} />
-      {editable && summary.writer?.id === userId ? 'まとめ報告書の続きを書く' : 'まとめ報告書を見る'}
+      {editable && summary.writer?.id === userId
+        ? 'まとめ報告書の続きを書く'
+        : 'まとめ報告書を見る'}
     </ButtonLink>
   )
 }
 
 /** イベント詳細: まとめ報告書の担当者（主催者が指名できる）と状況 */
-export function EventSummary({ event, summary, canManage, started }: { event: EventDetail; summary: Summary; canManage: boolean; started: boolean }) {
+export function EventSummary({
+  event,
+  summary,
+  canManage,
+  started,
+}: {
+  event: EventDetail
+  summary: Summary
+  canManage: boolean
+  started: boolean
+}) {
   const fetcher = useFetcher<FormErrors | { ok: true }>()
-  const error = fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
+  const error =
+    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
+      ? fetcher.data.error
+      : undefined
   const { writer, report } = summary
   const locked = report?.status === 'submitted' || report?.status === 'approved'
   // 担当者に選べるのは参加者（参加と回答した人・出席した人）
   const candidates = event.participants.filter((p) => p.status === 'going' || p.attended)
 
   return (
-    <Card title="まとめ報告書" action={report?.status === 'approved' && <ExportButton size="sm" reportId={report.id} />}>
+    <Card
+      title="まとめ報告書"
+      action={report?.status === 'approved' && <ExportButton size="sm" reportId={report.id} />}
+    >
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md', fontSize: 'sm' })}>
         {error && <Alert>{error}</Alert>}
-        <div className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}>
+        <div
+          className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}
+        >
           {writer ? (
             <>
               <Avatar user={writer} size={28} />
@@ -62,7 +92,11 @@ export function EventSummary({ event, summary, canManage, started }: { event: Ev
             <span className={css({ color: 'fg.subtle' })}>担当者未定</span>
           )}
           {started && (
-            <Badge tone={summary.submitted === summary.total && summary.total > 0 ? 'success' : 'neutral'}>
+            <Badge
+              tone={
+                summary.submitted === summary.total && summary.total > 0 ? 'success' : 'neutral'
+              }
+            >
               活動報告書 {summary.submitted} / {summary.total}
             </Badge>
           )}
@@ -73,7 +107,10 @@ export function EventSummary({ event, summary, canManage, started }: { event: Ev
             value={summary.assignedId ?? ''}
             disabled={fetcher.state !== 'idle'}
             onChange={(e) =>
-              fetcher.submit({ intent: 'summary-writer', userId: e.currentTarget.value }, { method: 'post' })
+              fetcher.submit(
+                { intent: 'summary-writer', userId: e.currentTarget.value },
+                { method: 'post' },
+              )
             }
             className={css({ maxW: '280px' })}
           >

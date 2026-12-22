@@ -32,7 +32,8 @@ export function lightReportBlocker(
   participant: Pick<typeof eventParticipants.$inferSelect, 'status' | 'attended'> | undefined,
 ): string | null {
   if (event.reportMode !== 'light') return 'このイベントは簡易報告書を書きません'
-  if (!participant || !isReportTarget(participant)) return 'このイベントに参加した人だけが簡易報告書を書けます'
+  if (!participant || !isReportTarget(participant))
+    return 'このイベントに参加した人だけが簡易報告書を書けます'
   if (event.startsAt > nowInJst()) return '簡易報告書はイベントが始まってから書けます'
   return null
 }
@@ -44,7 +45,11 @@ export const eventLightReportsRoute = new Hono<AppEnv>()
     const { body } = c.req.valid('json')
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    const event = await db.select({ id: events.id, startsAt: events.startsAt, reportMode: events.reportMode }).from(events).where(eq(events.id, c.req.param('id')!)).get()
+    const event = await db
+      .select({ id: events.id, startsAt: events.startsAt, reportMode: events.reportMode })
+      .from(events)
+      .where(eq(events.id, c.req.param('id')!))
+      .get()
     if (!event) throw notFound('イベントが見つかりません')
 
     const participant = await db
@@ -70,6 +75,11 @@ export const eventLightReportsRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     await createDb(c.env)
       .delete(eventLightReports)
-      .where(and(eq(eventLightReports.eventId, c.req.param('id')!), eq(eventLightReports.userId, userId)))
+      .where(
+        and(
+          eq(eventLightReports.eventId, c.req.param('id')!),
+          eq(eventLightReports.userId, userId),
+        ),
+      )
     return c.json({ ok: true })
   })

@@ -33,13 +33,21 @@ export async function clientAction({ request, params }: Route.ClientActionArgs) 
 
   const parsed = parseEventForm(form)
   if (!parsed.success) return zodErrors(parsed.error)
-  const result = await catchApiError(() => unwrap(api.events[':id'].$put({ param, json: parsed.data })))
+  const result = await catchApiError(() =>
+    unwrap(api.events[':id'].$put({ param, json: parsed.data })),
+  )
   if (result.errors) return result.errors
 
   // 削除を先に済ませてから追加する（個数の上限に収まるように）。失敗しても保存は取り消さず、詳細ページで知らせる
   let failed = 0
   for (const attachmentId of texts(form, 'removeAttachmentIds')) {
-    const removal = await catchApiError(() => unwrap(api.events[':id'].attachments[':attachmentId'].$delete({ param: { ...param, attachmentId } })))
+    const removal = await catchApiError(() =>
+      unwrap(
+        api.events[':id'].attachments[':attachmentId'].$delete({
+          param: { ...param, attachmentId },
+        }),
+      ),
+    )
     if (removal.errors) failed++
   }
   failed += (await uploadAttachments(params.eventId, filesFrom(form, 'files'))).length

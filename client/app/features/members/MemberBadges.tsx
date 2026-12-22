@@ -2,7 +2,13 @@ import { positionLabels, type Division, type Officer } from '@edtc/shared'
 import { css } from 'styled-system/css'
 import { Badge } from '~/components/ui/Badge'
 
-type BadgeMember = { grade: number; divisions: Division[]; role: 'member' | 'admin'; headOf?: Division[]; officer?: Officer | null }
+type BadgeMember = {
+  grade: number
+  divisions: Division[]
+  role: 'member' | 'admin'
+  headOf?: Division[]
+  officer?: Officer | null
+}
 
 export function MemberBadges({ member }: { member: BadgeMember }) {
   return (
@@ -13,11 +19,13 @@ export function MemberBadges({ member }: { member: BadgeMember }) {
           {division}
         </Badge>
       ))}
-      {positionLabels({ officer: member.officer ?? null, headOf: member.headOf ?? [] }).map((label) => (
-        <Badge key={label} tone="warning">
-          {label}
-        </Badge>
-      ))}
+      {positionLabels({ officer: member.officer ?? null, headOf: member.headOf ?? [] }).map(
+        (label) => (
+          <Badge key={label} tone="warning">
+            {label}
+          </Badge>
+        ),
+      )}
       {member.role === 'admin' && <Badge tone="discord">管理者</Badge>}
     </div>
   )

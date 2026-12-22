@@ -17,11 +17,20 @@ const lineStyle = cva({
     lineHeight: '1.7',
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
-    '& > span:first-child': { flexShrink: 0, fontFamily: 'mono', fontWeight: '700', userSelect: 'none' },
+    '& > span:first-child': {
+      flexShrink: 0,
+      fontFamily: 'mono',
+      fontWeight: '700',
+      userSelect: 'none',
+    },
   },
   variants: {
     kind: {
-      removed: { bg: 'danger.subtle', color: 'danger.fg', '& > span:last-child': { textDecoration: 'line-through' } },
+      removed: {
+        bg: 'danger.subtle',
+        color: 'danger.fg',
+        '& > span:last-child': { textDecoration: 'line-through' },
+      },
       added: { bg: 'success.subtle', color: 'success.fg' },
       quoted: { bg: 'danger.subtle', color: 'fg' },
     },
@@ -32,7 +41,15 @@ const lineStyle = cva({
  * 書き直し案があれば 元の文（赤・取り消し線）→ 書き直し案（緑）。
  * コメントだけなら、指摘された箇所をそのまま引用する
  */
-function Diff({ quote, suggestion, rewriting = suggestion !== null }: { quote: string; suggestion: string | null; rewriting?: boolean }) {
+function Diff({
+  quote,
+  suggestion,
+  rewriting = suggestion !== null,
+}: {
+  quote: string
+  suggestion: string | null
+  rewriting?: boolean
+}) {
   return (
     <div className={css({ borderRadius: 'md', overflow: 'hidden', borderWidth: '1px' })}>
       {rewriting ? (
@@ -57,9 +74,21 @@ function Diff({ quote, suggestion, rewriting = suggestion !== null }: { quote: s
 }
 
 const cardStyle = cva({
-  base: { display: 'flex', flexDirection: 'column', gap: 'sm', p: 'md', bg: 'surface', borderWidth: '1px', borderRadius: 'md', borderLeftWidth: '3px' },
+  base: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 'sm',
+    p: 'md',
+    bg: 'surface',
+    borderWidth: '1px',
+    borderRadius: 'md',
+    borderLeftWidth: '3px',
+  },
   variants: {
-    done: { true: { opacity: 0.6, borderLeftColor: 'border' }, false: { borderLeftColor: 'danger' } },
+    done: {
+      true: { opacity: 0.6, borderLeftColor: 'border' },
+      false: { borderLeftColor: 'danger' },
+    },
   },
 })
 
@@ -74,7 +103,14 @@ type CardProps = {
 }
 
 /** 修正依頼1件（PRの変更依頼のように、元の文・書き直し案・コメントを並べる） */
-export function RequestCard({ number, quote, suggestion, body, state = 'open', actions }: CardProps) {
+export function RequestCard({
+  number,
+  quote,
+  suggestion,
+  body,
+  state = 'open',
+  actions,
+}: CardProps) {
   return (
     <div className={cardStyle({ done: state !== 'open' })}>
       <div className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
@@ -83,14 +119,30 @@ export function RequestCard({ number, quote, suggestion, body, state = 'open', a
         {state === 'outdated' && <Badge>書き換え済み</Badge>}
       </div>
       <Diff quote={quote} suggestion={suggestion} />
-      {body && <p className={css({ fontSize: 'sm', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })}>{body}</p>}
-      {actions && <div className={css({ display: 'flex', justifyContent: 'flex-end', gap: 'sm' })}>{actions}</div>}
+      {body && (
+        <p className={css({ fontSize: 'sm', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })}>
+          {body}
+        </p>
+      )}
+      {actions && (
+        <div className={css({ display: 'flex', justifyContent: 'flex-end', gap: 'sm' })}>
+          {actions}
+        </div>
+      )}
     </div>
   )
 }
 
 const modeButton = cva({
-  base: { px: '10px', h: '28px', fontSize: 'xs', fontWeight: '600', borderRadius: 'md', cursor: 'pointer', color: 'fg.muted' },
+  base: {
+    px: '10px',
+    h: '28px',
+    fontSize: 'xs',
+    fontWeight: '600',
+    borderRadius: 'md',
+    cursor: 'pointer',
+    color: 'fg.muted',
+  },
   variants: { active: { true: { bg: 'surface', color: 'fg', shadow: 'card' } } },
 })
 
@@ -103,23 +155,59 @@ type ComposerProps = {
 }
 
 /** 選んだ範囲への修正依頼を書く欄。書き直しを提案するときは、選んだ文を下書きとして入れておく */
-export function RequestComposer({ number, quote, mode: initialMode, onAdd, onCancel }: ComposerProps) {
+export function RequestComposer({
+  number,
+  quote,
+  mode: initialMode,
+  onAdd,
+  onCancel,
+}: ComposerProps) {
   const [mode, setMode] = useState<RequestMode>(initialMode)
   const [suggestion, setSuggestion] = useState(quote)
   const [body, setBody] = useState('')
   const trimmedBody = body.trim()
   const tooLong = countChars(body) > REPORT_LIMITS.reviewComment.max
-  const canAdd = !tooLong && (mode === 'suggest' ? suggestion !== quote || trimmedBody.length > 0 : trimmedBody.length > 0)
+  const canAdd =
+    !tooLong &&
+    (mode === 'suggest' ? suggestion !== quote || trimmedBody.length > 0 : trimmedBody.length > 0)
 
   return (
-    <div className={css({ display: 'flex', flexDirection: 'column', gap: 'sm', p: 'md', bg: 'surface', borderWidth: '1px', borderColor: 'accent', borderRadius: 'md', shadow: 'card' })}>
+    <div
+      className={css({
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'sm',
+        p: 'md',
+        bg: 'surface',
+        borderWidth: '1px',
+        borderColor: 'accent',
+        borderRadius: 'md',
+        shadow: 'card',
+      })}
+    >
       <div className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
         <span className={numberBadgeStyle}>{number}</span>
-        <div className={css({ display: 'inline-flex', gap: '2px', p: '2px', bg: 'surface.muted', borderRadius: 'lg' })}>
-          <button type="button" className={modeButton({ active: mode === 'comment' })} onClick={() => setMode('comment')}>
+        <div
+          className={css({
+            display: 'inline-flex',
+            gap: '2px',
+            p: '2px',
+            bg: 'surface.muted',
+            borderRadius: 'lg',
+          })}
+        >
+          <button
+            type="button"
+            className={modeButton({ active: mode === 'comment' })}
+            onClick={() => setMode('comment')}
+          >
             コメント
           </button>
-          <button type="button" className={modeButton({ active: mode === 'suggest' })} onClick={() => setMode('suggest')}>
+          <button
+            type="button"
+            className={modeButton({ active: mode === 'suggest' })}
+            onClick={() => setMode('suggest')}
+          >
             書き直しを提案
           </button>
         </div>
@@ -128,7 +216,16 @@ export function RequestComposer({ number, quote, mode: initialMode, onAdd, onCan
         <>
           <Diff quote={quote} suggestion={null} rewriting />
           <div className={css({ display: 'flex', gap: 'sm', alignItems: 'flex-start' })}>
-            <span className={css({ pt: '8px', fontFamily: 'mono', fontWeight: '700', color: 'success.fg' })}>＋</span>
+            <span
+              className={css({
+                pt: '8px',
+                fontFamily: 'mono',
+                fontWeight: '700',
+                color: 'success.fg',
+              })}
+            >
+              ＋
+            </span>
             <textarea
               aria-label="書き直し案"
               value={suggestion}
@@ -170,7 +267,9 @@ export function RequestComposer({ number, quote, mode: initialMode, onAdd, onCan
           size="sm"
           variant="primary"
           disabled={!canAdd}
-          onClick={() => onAdd({ body: trimmedBody, suggestion: mode === 'suggest' ? suggestion : null })}
+          onClick={() =>
+            onAdd({ body: trimmedBody, suggestion: mode === 'suggest' ? suggestion : null })
+          }
         >
           追加
         </Button>
