@@ -12,7 +12,7 @@ EDTC メンバー専用ダッシュボード。イベント・出欠、活動報
 npm install                 # 依存関係 + pre-commit フック（secretlint）+ client の Panda codegen
 npm run dev                 # client (http://localhost:5173) と server (wrangler dev, http://localhost:8787) を同時に起動
 npm run typecheck           # 全ワークスペース。client は react-router typegen のあと tsc
-npm run lint                # ESLint（client のみ）
+npm run lint                # ESLint
 npm run build               # client のビルド（server は wrangler がバンドルする）
 npm run typecheck -w server # ワークスペース単位で実行する場合
 ```
@@ -65,7 +65,7 @@ npm workspaces のモノレポ。
 
 - 名前だけで役割がわかるようにする。関数は動詞で始める（`reportOf` ではなく `findReport`、`buildSummary`）。`p`・`r`・`m` のような 1 文字の引数は使わず、`participants.map((participant) => …)` と書く。Hono の `c` とイベントハンドラーの `e` は慣例なので使ってよい。
 - DB の問い合わせには、何を取る（変える）のかをコメントで 1 行書く。取る列は 1 行に 1 つずつ並べる。
-- 三項演算子を入れ子にしない。`if` で分けるか、名前を付けた変数にする。
+- 三項演算子を入れ子にしない（ESLint で止まる）。`if` で分けるか、名前を付けた変数にする。前からある分は `eslint-suppressions.json` に記録してある。直したら `npx eslint . --prune-suppressions` で記録も消す。
 - 1 つの関数には 1 つの仕事だけをさせる。`return` の中で計算せず、先に名前を付けた変数に入れてから返す。
 - コメントは、このコードを知らない人の言葉で書く。「枠」「kind」のような内輪の言葉は避けるか、最初に説明する。条件が並ぶところには、何のための条件かを書く。
 - GitHub や Discord など外部とのやり取りは、どんな手順で何をするのかを関数の先頭に書く。
