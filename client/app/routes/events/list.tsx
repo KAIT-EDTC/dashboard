@@ -14,18 +14,26 @@ import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: 'イベント | EDTC ダッシュボード' }]
 
+/** 画面の見せ方。イベントを並べたリストか、月ごとのカレンダー */
 type View = { kind: 'list'; scope: 'upcoming' | 'past' } | { kind: 'calendar'; month: string }
 
+/** URL の ?view= ・ ?scope= ・ ?month= から、どの見せ方にするかを決める */
 function parseView(url: URL): View {
   const params = url.searchParams
   if (params.get('view') === 'calendar') {
     const month = params.get('month')
-    return {
-      kind: 'calendar',
-      month: month && /^\d{4}-\d{2}$/.test(month) ? month : getTodayInJst().slice(0, 7),
-    }
+    const thisMonth = getTodayInJst().slice(0, 7)
+    const isValidMonth = month !== null && /^\d{4}-\d{2}$/.test(month)
+    return { kind: 'calendar', month: isValidMonth ? month : thisMonth }
   }
   return { kind: 'list', scope: params.get('scope') === 'past' ? 'past' : 'upcoming' }
+}
+
+/** API に、どの期間のイベントを頼むか。カレンダーは画面に出る 6 週間分、リストはこれからか終了したものだけ */
+function buildPeriodQuery(view: View) {
+  if (view.kind === 'list') return { scope: view.scope }
+  const { from, to } = getCalendarRange(view.month)
+  return { from, to }
 }
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
@@ -34,10 +42,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const category = url.searchParams.get('category') || undefined
   const mineParam = url.searchParams.get('mine')
   const mine = MY_RSVP_FILTERS.find((value) => value === mineParam)
-  const { from, to } =
-    view.kind === 'calendar' ? getCalendarRange(view.month) : { from: undefined, to: undefined }
-  const query =
-    view.kind === 'calendar' ? { from, to, category, mine } : { scope: view.scope, category, mine }
+  const query = { ...buildPeriodQuery(view), category, mine }
   const [{ events }, { categories }] = await Promise.all([
     unwrap(api.events.$get({ query })),
     unwrap(api.events.categories.$get()),
@@ -47,13 +52,22 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
+/** 1 件もないときに出す文 */
+function buildEmptyTitle(view: View, isFiltered: boolean): string {
+  if (isFiltered) return '該当するイベントはありません'
+  if (view.kind === 'list' && view.scope === 'past') return '終了したイベントはありません'
+  return '予定されているイベントはありません'
+}
+
 export default function EventsPage({ loaderData }: Route.ComponentProps) {
   const { view, filter, events, categories } = loaderData
   const [, setParams] = useSearchParams()
   // 表示を切り替えても絞り込みは残す
   const filterQuery = Object.fromEntries(Object.entries(filter).filter(([, value]) => value))
+  const isFiltered = Object.keys(filterQuery).length > 0
   const buildHref = (query: Record<string, string>) =>
     `?${new URLSearchParams({ ...query, ...filterQuery })}`
+  /** 絞り込みを URL に反映する。空（「すべて」）なら URL から消す */
   const setFilter = (key: keyof typeof filter, value: string) => {
     setParams(
       (params) => {
@@ -135,24 +149,17 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
         </div>
       </div>
 
-      {view.kind === 'calendar' ? (
+      {view.kind === 'calendar' && (
         <EventCalendar
           month={view.month}
           events={events}
           monthHref={(month) => buildHref({ view: 'calendar', month })}
         />
-      ) : events.length === 0 ? (
-        <EmptyState
-          icon={<CalendarIcon size={32} />}
-          title={
-            Object.keys(filterQuery).length > 0
-              ? '該当するイベントはありません'
-              : view.scope === 'upcoming'
-                ? '予定されているイベントはありません'
-                : '終了したイベントはありません'
-          }
-        />
-      ) : (
+      )}
+      {view.kind === 'list' && events.length === 0 && (
+        <EmptyState icon={<CalendarIcon size={32} />} title={buildEmptyTitle(view, isFiltered)} />
+      )}
+      {view.kind === 'list' && events.length > 0 && (
         <div
           className={css({
             display: 'grid',

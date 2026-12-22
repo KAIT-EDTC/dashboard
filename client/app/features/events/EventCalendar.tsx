@@ -3,12 +3,17 @@ import { Link } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { buttonStyle } from '~/components/ui/Button'
 import { ChevronLeftIcon, ChevronRightIcon } from '~/components/ui/Icons'
+import { WEEKDAYS } from '~/lib/format'
 import { buildCategoryStyle } from './EventBadges'
 import type { EventListItem } from './types'
 
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
+function padTwoDigits(value: number): string {
+  return String(value).padStart(2, '0')
+}
 
-const padTwoDigits = (value: number) => String(value).padStart(2, '0')
+function formatIsoDate(date: Date): string {
+  return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`
+}
 
 /** YYYY-MM の前後の月 */
 export function addMonths(month: string, diff: number): string {
@@ -21,10 +26,12 @@ export function addMonths(month: string, diff: number): string {
 export function getCalendarRange(month: string): { from: string; to: string; days: string[] } {
   const [year, monthNumber] = month.split('-').map(Number)
   const first = new Date(year, monthNumber - 1, 1)
+  // 左上のマスは、1 日を含む週の日曜日（前の月になることが多い。Date は 0 日や負の日も前の月として数える）
   const start = new Date(year, monthNumber - 1, 1 - first.getDay())
+  // 7 日 × 6 週間 = 42 日分の日付を、左上から順に作る
   const days = Array.from({ length: 42 }, (_, index) => {
     const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index)
-    return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())}`
+    return formatIsoDate(date)
   })
   return { from: days[0], to: days[days.length - 1], days }
 }
@@ -90,78 +97,102 @@ export function EventCalendar({
         {WEEKDAYS.map((weekday, index) => (
           <div
             key={weekday}
-            className={css({
-              py: 'xs',
-              textAlign: 'center',
-              fontSize: 'xs',
-              fontWeight: '600',
-              bg: 'surface.muted',
-              color: index === 0 ? 'danger.fg' : index === 6 ? 'accent.fg' : 'fg.muted',
-            })}
+            className={css(
+              {
+                py: 'xs',
+                textAlign: 'center',
+                fontSize: 'xs',
+                fontWeight: '600',
+                bg: 'surface.muted',
+                color: 'fg.muted',
+              },
+              index === 0 && { color: 'danger.fg' }, // 日曜
+              index === 6 && { color: 'accent.fg' }, // 土曜
+            )}
           >
             {weekday}
           </div>
         ))}
-        {days.map((day) => {
-          const inMonth = day.startsWith(month)
-          return (
-            <div
-              key={day}
-              className={cx(
-                css({
-                  minH: { base: '64px', md: '104px' },
-                  p: '4px',
-                  borderTopWidth: '1px',
-                  borderLeftWidth: '1px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '2px',
-                  minW: 0,
-                }),
-                !inMonth && css({ bg: 'surface.subtle' }),
-              )}
-            >
-              <span
-                className={css(
-                  {
-                    fontSize: 'xs',
-                    fontWeight: '600',
-                    w: '22px',
-                    h: '22px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: 'full',
-                    color: inMonth ? 'fg' : 'fg.subtle',
-                  },
-                  day === today && { bg: 'accent', color: 'fg.inverted' },
-                )}
-              >
-                {Number(day.slice(8))}
-              </span>
-              {eventsByDay.get(day)?.map((event) => (
-                <Link
-                  key={event.id}
-                  to={`/events/${event.id}`}
-                  title={event.title}
-                  className={css({
-                    display: 'block',
-                    px: '4px',
-                    fontSize: '11px',
-                    fontWeight: '600',
-                    borderRadius: 'sm',
-                    truncate: true,
-                    _hover: { opacity: 0.8 },
-                  })}
-                  style={buildCategoryStyle(event.categoryTone)}
-                >
-                  {event.startsAt.slice(11)} {event.title}
-                </Link>
-              ))}
-            </div>
-          )
-        })}
+        {days.map((day) => (
+          <DayCell
+            key={day}
+            day={day}
+            inMonth={day.startsWith(month)}
+            isToday={day === today}
+            events={eventsByDay.get(day) ?? []}
+          />
+        ))}
       </div>
+    </div>
+  )
+}
+
+/** カレンダーの 1 日分。日付と、その日に始まるイベントを並べる */
+function DayCell({
+  day,
+  inMonth,
+  isToday,
+  events,
+}: {
+  day: string
+  /** 表示している月の日か（前後の月の日は色を薄くする） */
+  inMonth: boolean
+  isToday: boolean
+  events: EventListItem[]
+}) {
+  return (
+    <div
+      className={cx(
+        css({
+          minH: { base: '64px', md: '104px' },
+          p: '4px',
+          borderTopWidth: '1px',
+          borderLeftWidth: '1px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '2px',
+          minW: 0,
+        }),
+        !inMonth && css({ bg: 'surface.subtle' }),
+      )}
+    >
+      <span
+        className={css(
+          {
+            fontSize: 'xs',
+            fontWeight: '600',
+            w: '22px',
+            h: '22px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 'full',
+            color: inMonth ? 'fg' : 'fg.subtle',
+          },
+          isToday && { bg: 'accent', color: 'fg.inverted' },
+        )}
+      >
+        {Number(day.slice(8))}
+      </span>
+      {events.map((event) => (
+        <Link
+          key={event.id}
+          to={`/events/${event.id}`}
+          title={event.title}
+          className={css({
+            display: 'block',
+            px: '4px',
+            fontSize: '11px',
+            fontWeight: '600',
+            borderRadius: 'sm',
+            truncate: true,
+            _hover: { opacity: 0.8 },
+          })}
+          style={buildCategoryStyle(event.categoryTone)}
+        >
+          {event.startsAt.slice(11)} {event.title}
+        </Link>
+      ))}
     </div>
   )
 }

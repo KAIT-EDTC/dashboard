@@ -14,11 +14,6 @@
       "count": 1
     }
   },
-  "client/app/features/events/EventCalendar.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
   "client/app/features/events/ItemList.tsx": {
     "no-nested-ternary": {
       "count": 3
@@ -57,11 +52,6 @@
   "client/app/features/reports/form-parts.tsx": {
     "no-nested-ternary": {
       "count": 1
-    }
-  },
-  "client/app/routes/events/list.tsx": {
-    "no-nested-ternary": {
-      "count": 2
     }
   },
   "client/app/routes/reports/annual/detail.tsx": {

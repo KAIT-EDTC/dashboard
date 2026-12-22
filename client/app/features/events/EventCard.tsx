@@ -1,14 +1,13 @@
 import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 import { ClockIcon, MapPinIcon, UsersIcon } from '~/components/ui/Icons'
-import { formatRange } from '~/lib/format'
+import { formatRange, WEEKDAYS } from '~/lib/format'
 import { CategoryBadge, RsvpBadge, TargetBadge } from './EventBadges'
 import type { EventListItem } from './types'
 
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
-
 function DateBlock({ startsAt }: { startsAt: string }) {
   const [year, month, day] = startsAt.slice(0, 10).split('-').map(Number)
+  const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()]
   return (
     <div
       className={css({
@@ -23,7 +22,7 @@ function DateBlock({ startsAt }: { startsAt: string }) {
     >
       <p className={css({ fontSize: 'xs', fontWeight: '600' })}>{month}月</p>
       <p className={css({ fontSize: '2xl', fontWeight: '700', lineHeight: '1.1' })}>{day}</p>
-      <p className={css({ fontSize: 'xs' })}>{WEEKDAYS[new Date(year, month - 1, day).getDay()]}</p>
+      <p className={css({ fontSize: 'xs' })}>{weekday}</p>
     </div>
   )
 }
