@@ -46,14 +46,22 @@ export const eventLightReportsRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     const db = createDb(c.env)
     const event = await db
-      .select({ id: events.id, startsAt: events.startsAt, reportMode: events.reportMode })
+      .select({
+        id: events.id,
+        startsAt: events.startsAt,
+        reportMode: events.reportMode,
+      })
       .from(events)
       .where(eq(events.id, c.req.param('id')!))
       .get()
     if (!event) throw notFound('イベントが見つかりません')
 
+    // 自分の出欠の回答
     const participant = await db
-      .select({ status: eventParticipants.status, attended: eventParticipants.attended })
+      .select({
+        status: eventParticipants.status,
+        attended: eventParticipants.attended,
+      })
       .from(eventParticipants)
       .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, userId)))
       .get()
