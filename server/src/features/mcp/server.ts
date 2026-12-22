@@ -475,31 +475,41 @@ async function buildToolResult(response: {
 }) {
   const body: unknown = await response.json()
   if (!response.ok) {
-    // 入力の誤りは項目ごと(fieldErrors)見せて、AI がわかりやすいようにする。
-    const { error, fieldErrors } = body as { error?: string; fieldErrors?: Record<string, string> }
-    const text = [
-      error ?? `API がエラーを返しました (${response.status})`,
-      ...Object.entries(fieldErrors ?? {}).map(([field, message]) => `- ${field}: ${message}`),
-    ].join('\n')
-    return { isError: true, content: [{ type: 'text' as const, text: text }] }
+    const text = formatApiError(body, response.status)
+    return { isError: true, content: [{ type: 'text' as const, text }] }
   }
-  return { content: [{ type: 'text' as const, text: JSON.stringify(body, pickMemberBasics) }] }
+
+  // JSON.stringify の 2 つ目に関数を渡すと、値を 1 つずつその関数に通してから文字列にする
+  const text = JSON.stringify(body, pickMemberBasics)
+  return { content: [{ type: 'text' as const, text }] }
+}
+
+/** API のエラーを文章にする。入力の誤りは、AI がどこを直せばよいかわかるように、項目ごと(fieldErrors)に並べる */
+function formatApiError(body: unknown, status: number): string {
+  const { error, fieldErrors = {} } = body as {
+    error?: string
+    fieldErrors?: Record<string, string>
+  }
+  const lines = [error ?? `API がエラーを返しました (${status})`]
+  for (const [field, message] of Object.entries(fieldErrors)) {
+    lines.push(`- ${field}: ${message}`)
+  }
+  return lines.join('\n')
 }
 
 /** MCP で AI に渡してよいメンバーの項目。Discord のユーザー ID・姓名・部署だけにする */
 const MEMBER_KEYS = ['id', 'lastName', 'firstName', 'divisions']
 
 /**
- * JSON.stringify の replacer。メンバーの情報（姓名を持つオブジェクト）は MEMBER_KEYS だけ残す。
+ * メンバーの情報（姓名を持つオブジェクト）は MEMBER_KEYS の項目だけ残し、ほかの値はそのまま返す。
  * レスポンスは AI のプロバイダーに送られるので、他のメンバーのニックネーム・Discord の名前・学籍番号・プロフィールなどは出さない
  */
 function pickMemberBasics(_key: string, value: unknown) {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('lastName' in value) ||
-    !('firstName' in value)
-  )
-    return value
-  return Object.fromEntries(Object.entries(value).filter(([key]) => MEMBER_KEYS.includes(key)))
+  if (typeof value !== 'object' || value === null) return value
+
+  const isMember = 'lastName' in value && 'firstName' in value
+  if (!isMember) return value
+
+  const basics = Object.entries(value).filter(([key]) => MEMBER_KEYS.includes(key))
+  return Object.fromEntries(basics)
 }
