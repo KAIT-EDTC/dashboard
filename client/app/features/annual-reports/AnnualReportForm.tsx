@@ -4,7 +4,7 @@ import {
   ANNUAL_REPORT_FIELDS,
   ANNUAL_REPORT_LIMITS,
   annualReportSubmitSchema,
-  isLeader,
+  isDivisionHead,
   isPastAnnualReportDeadline,
   type AnnualReportField,
   type ReportStatus,
@@ -44,7 +44,7 @@ type Props = {
   rejection?: ReportReview
   /** 右側の列に追加で出すもの（承認の流れ・履歴） */
   aside?: ReactNode
-  /** 承認者の候補（自分以外の本部長・代表）。役職者だけが使う */
+  /** 承認者の候補（自分以外の本部長・代表）。部署長だけが使う */
   approvers: ApproverCandidate[]
   /** ほかのページへ移るときに、未保存の変更を保存する */
   autosave: Autosave<AnnualReportContent>
@@ -72,8 +72,8 @@ export function AnnualReportForm({
   approvers,
   autosave,
 }: Props) {
-  // 役職者（部署長・本部長・代表）なら承認者を選ぶ
-  const needsApprover = isLeader(useCurrentUser())
+  // 部署長なら承認者（本部長・代表）を選ぶ。ほかの人は所属部署の部署長が承認する
+  const needsApprover = isDivisionHead(useCurrentUser())
   const [content, setContent] = useState<AnnualReportContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
   const idle = fetcher.state === 'idle'
