@@ -14,7 +14,7 @@ import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { activityReports, events, reportPhotos, users } from '../../db/schema'
 import type { AppEnv, Session } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
-import { assertStorageAvailable, buildPhotoKey } from '../../lib/storage'
+import { assertStorageAvailable, buildPhotoKey, createFileName } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { canSeeAllStudentIds, canView, isApprover } from './access'
 import {
@@ -95,16 +95,6 @@ async function assertSummaryWriter(db: Db, eventId: string, userId: string) {
 /** 送られてきたファイルが JPEG 画像か。JPEG は、先頭の 3 バイトが FF D8 FF と決まっている */
 function isJpeg(bytes: Uint8Array): boolean {
   return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-}
-
-const PHOTO_FILE_PATTERN = /^photo-[a-z0-9]{8}\.jpg$/
-
-/** photo-xxxxxxxx.jpg */
-function createPhotoFileName(): string {
-  const randomBytes = [...crypto.getRandomValues(new Uint8Array(8))]
-  // 0〜35 の数を 36 進数にすると、0〜9 と a〜z の 1 文字になる
-  const randomName = randomBytes.map((byte) => (byte % 36).toString(36)).join('')
-  return `photo-${randomName}.jpg`
 }
 
 /** まとめ報告書の写真のファイル名（追加した順） */
@@ -362,7 +352,7 @@ export const summariesRoute = new Hono<AppEnv>()
       throw badRequest(`写真は${SUMMARY_LIMITS.photos.max}枚までです`)
     }
     await assertStorageAvailable(db, bytes.length)
-    const fileName = createPhotoFileName()
+    const fileName = createFileName('photo', 'jpg')
     await c.env.FILES.put(buildPhotoKey(report.id, fileName), bytes, {
       httpMetadata: { contentType: 'image/jpeg' },
     })
@@ -385,7 +375,6 @@ export const summariesRoute = new Hono<AppEnv>()
   // まとめ報告書を見られる人だけが写真も見られる
   .get('/:id/photos/:fileName', async (c) => {
     const { id, fileName } = c.req.param()
-    if (!PHOTO_FILE_PATTERN.test(fileName)) throw notFound('写真が見つかりません')
     const db = createDb(c.env)
     const report = await findReport(db, id, 'summary')
     if (!canView(c.get('session'), report)) throw notFound('写真が見つかりません')
