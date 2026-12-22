@@ -119,7 +119,7 @@ export function countChars(value: string): number {
 // 承認の流れ
 // ---------------------------------------------------------------------------
 
-/** 部署をまたぐ役職（Discordロールで判定） */
+/** 部署をまたぐ役職（管理者が「ユーザー管理」で決める） */
 export const OFFICERS = ['representative', 'general_manager'] as const
 export type Officer = (typeof OFFICERS)[number]
 export const OFFICER_LABELS: Record<Officer, string> = {

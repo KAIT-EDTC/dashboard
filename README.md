@@ -232,7 +232,7 @@ client は Hono RPC で API を呼び出してます。
 .
 ├── shared/   # client と server で共有する定数・zodスキーマ・学籍番号の解析・ブログ生成
 ├── server/   # Cloudflare Workers + Hono + Drizzle (D1)
-└── client/   # React Router v7 (SPA) + Panda CSS
+└── client/   # React Router v8 (SPA) + Panda CSS
 ```
 
 ### server/src

@@ -62,8 +62,9 @@ function createServer(api: Api) {
       description:
         'EDTC のイベントの一覧。' + 
         '日時は日本時間の YYYY-MM-DDTHH:mm。' +
-        'myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）' +
-        'isTarget は自分が対象か。',
+        'myStatus は自分の出欠（going: 参加 / maybe: 未定 / declined: 不参加 / null: 未回答）。' +
+        'isTarget は自分が対象か。' +
+        '最大 200 件（past は 50 件）。scope も from・to も渡さないと古い順に 200 件までなので、最近のものは scope か from で絞る。',
       inputSchema: z.object({
         scope: z.enum(['upcoming', 'past']).optional().describe('upcoming: これから（終了していない）/ past: 終了した直近 50 件'),
         from: z.iso.date().optional().describe('開始日がこの日以降（YYYY-MM-DD）'),
@@ -81,6 +82,7 @@ function createServer(api: Api) {
       description:
         'イベント 1 件の詳細。' +
         '参加者と出欠、未回答の対象者(pending)、持ち物、シフト、報告書(簡易/個人/まとめ)の状況を含む。' +
+        'pending が入るのは対象者を絞ったイベントだけで、全員向けのイベントでは常に空（未回答の人は分からない）。' +
         'canManage は自分が編集できるか。',
       inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
       annotations: { readOnlyHint: true },
@@ -126,7 +128,7 @@ function createServer(api: Api) {
         '- capacity（定員）・fee（参加費、円）: 無ければ null',
         '- reportMode: full（活動報告書とまとめ報告書）/ light（簡易報告書）/ none（書かない）',
         '- targetDivisions・targetUserIds: 対象の部署・メンバー ID。どちらも空なら全員向け',
-        '- hasShifts と shift*Hour: 文化祭の店番などのシフト。普段は false のまま',
+        '- hasShifts と shift*Hour: 文化祭の店番などのシフト。普段は false のまま。true なら shiftStartHour・shiftEndHour（0〜24 の時）が必須で、shiftSplitHour を入れると午前・午後の枠に分かれる（null なら 1 日 1 枠）。組めるのは 7 日まで',
         '登録できたら id が返る。get_event で中身を確かめられる。',
       ].join('\n'),
       inputSchema: eventInputSchema,
@@ -183,12 +185,12 @@ function createServer(api: Api) {
       title: '出欠を回答',
       description: [
         '自分の出欠を回答する（回答し直しも同じ）。status は going: 参加 / maybe: 未定 / declined: 不参加。',
-        '回答期限（rsvpDeadline）を過ぎると、主催者・管理者以外は回答できない。定員に達していると参加にはできない。',
-        'declined にすると、そのイベントで担当していた持ち物・シフト・まとめ報告書の担当から外れる。',
+        '回答期限（rsvpDeadline）を過ぎると、主催者・管理者以外は回答できない。ただし、まだ一度も回答していない人は、イベントが始まった後なら回答できる（後から報告書を書けるようにするため）。定員に達していると参加にはできない。',
+        'declined にすると、そのイベントで担当していた持ち物・シフトと、まとめ報告書の指名から外れる（まとめ報告書を書き始めていれば担当のまま）。',
       ].join('\n'),
       inputSchema: rsvpSchema.extend({
         eventId: z.string().min(1).describe('list_events の id'),
-        comment: rsvpSchema.shape.comment.default('').describe('主催者へのひとこと（200 文字まで）'),
+        comment: rsvpSchema.shape.comment.default('').describe('主催者へのひとこと（200 文字まで）。省略すると空になり、前に書いたコメントも消える'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -240,7 +242,7 @@ function createServer(api: Api) {
       description: [
         '持ち物を直す。変えたい項目だけを渡す。',
         'イベントを作った人と管理者は全項目を変えられる。それ以外のメンバーは、shared の持ち物を自分が担当する（assigneeId に自分の ID）・やめる（null）と、自分の担当分の prepared（準備済み）だけ変えられる。',
-        '自分の ID は list_members で調べる。',
+        '自分の ID は list_members から本人の姓名で探す（どれが自分かは返らないので、姓名が分からなければユーザーに聞く）。',
       ].join('\n'),
       inputSchema: itemUpdateSchema.extend(itemIds),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -294,7 +296,7 @@ function createServer(api: Api) {
       description: [
         '自分が入っているシフトの中で、出られない時間を 1 時間ごとに指定する。今の指定は丸ごと置き換わる（全部出られるなら空配列）。',
         'unavailable の各要素はその 1 時間の開始で、日本時間の YYYY-MM-DDTHH:00。入っていないシフトの時間は無視される。',
-        '今の指定は get_event の participants の自分の行の unavailable で見られる。',
+        '今の指定は get_event の participants のうち、userId が自分の行の unavailable で見られる（自分の ID は list_members から本人の姓名で探す）。',
       ].join('\n'),
       inputSchema: availabilitySchema.extend({ eventId: z.string().min(1).describe('list_events の id') }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -318,7 +320,7 @@ function createServer(api: Api) {
     {
       title: 'まとめ報告書の担当者を指名',
       description: [
-        'イベントのまとめ報告書を書く人を指名する（userId に null で未定に戻す）。指名できるのはイベントを作った人と管理者だけ。',
+        'イベントのまとめ報告書を書く人を指名する（userId に null で未定に戻す。すでに書き始めた人がいれば、その人が担当のまま）。指名できるのはイベントを作った人と管理者だけ。',
         '選べるのは出欠が参加（going）か、出席の記録がある参加者だけ（get_event の participants の userId）。',
         '書きかけのまとめ報告書は新しい担当者に引き継がれる（所属部署と承認者は選び直しになる）。提出済みなら変更できない。',
         '今の担当者は get_event の summary.writer（指名は summary.assignedId）で見られる。',
@@ -335,8 +337,8 @@ function createServer(api: Api) {
       title: '報告書を読む',
       description: [
         '活動報告書・まとめ報告書の中身（kind が activity か summary）と、承認の流れ・確認者のコメント。',
-        'id は get_event の reports[].id（承認済みの活動報告書）・summary.report.id（まとめ報告書）・myReport、または list_my_reports の id。',
-        '承認済みはメンバー全員、それ以外は書いた本人と承認する役職者だけが読める。写真は読めない。',
+        'id は get_event の reports[].id（承認済みの活動報告書）・summary.report.id（まとめ報告書）・myReport.id、list_my_reports の id、list_report_status の reportId。',
+        '承認済みはメンバー全員、それ以外は書いた本人と承認する役職者だけが読める（下書きは本人だけ）。読めない報告書は「見つかりません」のエラーになる。写真と年間報告書は読めない。簡易報告書は get_event の lightReports にある。',
       ].join('\n'),
       inputSchema: z.object({ reportId: z.string().min(1).describe('報告書の id') }),
       annotations: { readOnlyHint: true },
@@ -348,7 +350,7 @@ function createServer(api: Api) {
     'list_my_reports',
     {
       title: '自分の報告書の一覧',
-      description: '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。中身は get_report で読む。',
+      description: '自分が書いた活動報告書・まとめ報告書の一覧（下書き・提出済み・差し戻し・承認済み）。年間報告書と簡易報告書は含まない。中身は get_report で読む。',
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
@@ -360,7 +362,7 @@ function createServer(api: Api) {
     {
       title: '報告書の提出状況',
       description: [
-        '始まったイベント（報告書を書く種類のもの、新しい順に 20 件）ごとの、報告書の提出状況。画面の「提出状況」と同じ内容。',
+        '始まったイベント（reportMode が full のもの、新しい順に 20 件）ごとの、報告書の提出状況。画面の「提出状況」と同じ内容。',
         'members は対象の参加者 1 人ずつの活動報告書の status（submitted: 確認待ち / rejected: 差し戻し / approved: 承認済み / null: 未提出。下書きも null）。isSummaryWriter の人はまとめ報告書の担当者なので、活動報告書は書かなくてよい。',
         'summary はまとめ報告書の担当者と status。中身は reportId があれば get_report で読める（承認済みと自分のものだけ）。',
       ].join('\n'),

@@ -85,8 +85,7 @@ export function submissionProgress(members: SummaryMember[], writerId: string | 
 }
 
 /**
- * その段階を承認できるメンバー（DMの送り先）。役職はログイン時にDiscordロールから記録したものを使うので、
- * 役職に就いた人は一度ログインしておく必要がある
+ * その段階を承認できるメンバー（DMの送り先）
  */
 export async function approverIdsOf(
   db: Db,

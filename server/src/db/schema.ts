@@ -41,9 +41,9 @@ export const users = sqliteTable('users', {
   discordAvatar: text('discord_avatar'),
   /** 管理者がダッシュボードの「ユーザー管理」で変更する。最初に登録した人は管理者になる */
   role: text('role', { enum: ['member', 'admin'] }).notNull().default('member'),
-  /** 部長を務める部署。ログインのたびにDiscordの部長ロールから再計算される */
+  /** 部長を務める部署。管理者が「ユーザー管理」で決める */
   headOf: text('head_of', { mode: 'json' }).$type<Division[]>().notNull().default(sql`'[]'`),
-  /** 代表・本部長。ログインのたびにDiscordロールから再計算される */
+  /** 代表・本部長。管理者が「ユーザー管理」で決める */
   officer: text('officer', { enum: OFFICERS }),
 
   lastName: text('last_name').notNull(),
