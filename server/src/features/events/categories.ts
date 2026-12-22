@@ -49,33 +49,6 @@ async function assertUnused(db: Db, removedCategories: CategoryRow[]) {
   }
 }
 
-/**
- * 名前を変える種類を、先に仮の名前にしておく文。
- * 同じ名前の種類は 2 つ作れないので、2 つの名前を入れ替えるときなどに、途中で重なってエラーになるのを防ぐ
- */
-function buildRenameStatements(
-  db: Db,
-  sentCategories: SentCategory[],
-  currentCategories: CategoryRow[],
-): Statement[] {
-  const renamedCategories = sentCategories.filter((sent) => {
-    const current = currentCategories.find((category) => category.id === sent.id)
-    return current !== undefined && current.label !== sent.label
-  })
-  return renamedCategories.map((category) =>
-    db
-      .update(eventCategories)
-      .set({ label: `__renaming__${category.id}` })
-      .where(eq(eventCategories.id, category.id!)),
-  )
-}
-
-function buildDeleteStatements(db: Db, removedCategories: CategoryRow[]): Statement[] {
-  return removedCategories.map((category) =>
-    db.delete(eventCategories).where(eq(eventCategories.id, category.id)),
-  )
-}
-
 /** 送られた順番どおりに並ぶように、今ある種類は書き換え、新しい種類は追加する文 */
 function buildSaveStatements(db: Db, sentCategories: SentCategory[]): Statement[] {
   return sentCategories.map((category, index) => {
@@ -122,9 +95,20 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
     const removedCategories = currentCategories.filter((category) => !sentIds.includes(category.id))
     await assertUnused(db, removedCategories)
 
+    // 同じ名前の種類は 2 つ作れないので、2 つの名前を入れ替えるときなどに途中で重なってエラーになる。
+    // それを防ぐため、今ある種類をいったんすべて仮の名前にしてから、送られた名前にする
+    const renameStatements = currentCategories.map((category) =>
+      db
+        .update(eventCategories)
+        .set({ label: `__renaming__${category.id}` })
+        .where(eq(eventCategories.id, category.id)),
+    )
+    const deleteStatements = removedCategories.map((category) =>
+      db.delete(eventCategories).where(eq(eventCategories.id, category.id)),
+    )
     const statements = [
-      ...buildRenameStatements(db, sentCategories, currentCategories),
-      ...buildDeleteStatements(db, removedCategories),
+      ...renameStatements,
+      ...deleteStatements,
       ...buildSaveStatements(db, sentCategories),
     ]
     // batch は 1 件以上あることを型で求める。種類は必ず 1 つ以上送られてくる（スキーマで確かめている）

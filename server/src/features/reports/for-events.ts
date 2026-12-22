@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { getNowInJst } from '@edtc/shared'
+import { getNowInJst, type EventReportMode } from '@edtc/shared'
 import type { Db } from '../../db'
 import { activityReports, reportPhotos } from '../../db/schema'
 import { buildPhotoKey } from '../../lib/storage'
@@ -26,12 +26,11 @@ export async function buildReportSection<User>(
   db: Db,
   event: {
     id: string
-    category: string
     startsAt: string
+    reportMode: EventReportMode
     summaryWriterId: string | null
     participants: Participant<User>[]
   },
-  hasReport: boolean,
   userId: string,
 ) {
   const [reports, myReport, { summary, writerId }, members] = await Promise.all([
@@ -46,6 +45,7 @@ export async function buildReportSection<User>(
   // 参加した人は、イベントが始まったら活動報告書を書ける。まとめ報告書の担当者は書かなくてよい
   const hasParticipated = myAnswer !== undefined && isReportTarget(myAnswer)
   const hasStarted = event.startsAt <= getNowInJst()
+  const hasReport = event.reportMode === 'full'
   const canWriteReport = hasReport && hasParticipated && hasStarted && writerId !== userId
 
   // まとめ報告書の下書きは、担当者にだけ見せる

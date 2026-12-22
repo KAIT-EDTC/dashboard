@@ -71,10 +71,10 @@ export function ReviewHistory({ reviews }: { reviews: ReportReview[] }) {
                 {review.comment}
               </p>
             )}
-            {review.comments.map((comment, i) => (
+            {review.comments.map((comment, index) => (
               <RequestCard
                 key={comment.id}
-                number={i + 1}
+                number={index + 1}
                 quote={comment.quote}
                 suggestion={comment.suggestion}
                 body={comment.body}

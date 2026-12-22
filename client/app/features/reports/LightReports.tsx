@@ -8,7 +8,7 @@ import { EmptyState } from '~/components/ui/EmptyState'
 import { TextareaField } from '~/components/ui/Field'
 import { EditIcon, MessageIcon, SendIcon, TrashIcon } from '~/components/ui/Icons'
 import type { EventLightReport } from '~/features/events/types'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 import { formatTimestamp, formatFullName } from '~/lib/format'
 
 type Result = FormErrors | { ok: true }
@@ -19,17 +19,17 @@ function LightReportForm({
   onDone,
   onCancel,
 }: {
+  /** いまの本文。渡さなければ新しく書く */
   initial?: string
   onDone?: () => void
   onCancel?: () => void
 }) {
   const fetcher = useFetcher<Result>()
   const [body, setBody] = useState(initial ?? '')
+  const isNew = initial === undefined
   const saving = fetcher.state !== 'idle'
-  const error =
-    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-      ? fetcher.data.error
-      : undefined
+  const error = saving ? undefined : getErrorMessage(fetcher.data)
+  // 保存できたら入力欄を閉じる
   useEffect(() => {
     if (fetcher.state === 'idle' && fetcher.data && 'ok' in fetcher.data) onDone?.()
   }, [fetcher.state, fetcher.data, onDone])
@@ -48,7 +48,7 @@ function LightReportForm({
         rows={5}
         placeholder="やったこと、気づいたこと、次に活かしたいことなど"
         hint={
-          initial === undefined
+          isNew
             ? '文字数の制限はありません。承認はなく、投稿するとすぐにこのページに名前付きで載ります（あとから直す・消すこともできます）。'
             : undefined
         }
@@ -62,7 +62,7 @@ function LightReportForm({
         )}
         <Button type="submit" variant="primary" loading={saving} disabled={!body.trim()}>
           <SendIcon size={16} />
-          {initial === undefined ? '投稿する' : '保存する'}
+          {isNew ? '投稿する' : '保存する'}
         </Button>
       </div>
     </fetcher.Form>
@@ -81,10 +81,12 @@ function LightReportItem({
 }) {
   const [editing, setEditing] = useState(false)
   const deleter = useFetcher<Result>()
-  const deleteError =
-    deleter.state === 'idle' && deleter.data && 'error' in deleter.data
-      ? deleter.data.error
-      : undefined
+  const deleting = deleter.state !== 'idle'
+  const deleteError = deleting ? undefined : getErrorMessage(deleter.data)
+  const deleteReport = () => {
+    if (!confirm('自分の簡易報告書を削除しますか？')) return
+    deleter.submit({ intent: 'delete-light-report' }, { method: 'post' })
+  }
 
   return (
     <li
@@ -116,15 +118,7 @@ function LightReportItem({
                 編集
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={deleter.state !== 'idle'}
-              onClick={() =>
-                confirm('自分の簡易報告書を削除しますか？') &&
-                deleter.submit({ intent: 'delete-light-report' }, { method: 'post' })
-              }
-            >
+            <Button size="sm" variant="ghost" loading={deleting} onClick={deleteReport}>
               <TrashIcon size={14} />
               削除
             </Button>

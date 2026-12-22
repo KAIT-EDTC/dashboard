@@ -51,7 +51,10 @@ function findRecentEvents(db: Db) {
 /** イベントに参加した人（参加と回答したか、当日出席した人）を、回答した順に取得する */
 function findParticipants(db: Db, eventIds: string[]) {
   return db.query.eventParticipants.findMany({
-    columns: { eventId: true, userId: true },
+    columns: {
+      eventId: true,
+      userId: true,
+    },
     with: { user: { columns: memberSummaryColumns } },
     where: and(inArray(eventParticipants.eventId, eventIds), isTargetParticipant),
     orderBy: asc(eventParticipants.createdAt),

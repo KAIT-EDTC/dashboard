@@ -1,10 +1,5 @@
-import {
-  annualReportDraftSchema,
-  annualReportSubmitSchema,
-  isLeader,
-  reportReviewSchema,
-} from '@edtc/shared'
-import { useMemo } from 'react'
+import { annualReportDraftSchema, annualReportSubmitSchema, reportReviewSchema } from '@edtc/shared'
+import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { css } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
@@ -14,31 +9,34 @@ import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { AnnualExportButton } from '~/features/annual-reports/AnnualReportLists'
 import { AnnualReportView } from '~/features/annual-reports/AnnualReportView'
 import {
-  annualContentOf,
-  annualContextOf,
-  annualReportTitle,
+  pickAnnualContent,
+  pickAnnualContext,
+  formatAnnualReportTitle,
   saveAnnualDraft,
 } from '~/features/annual-reports/content'
-import type { AnnualReportDetail } from '~/features/annual-reports/types'
-import { latestRejection } from '~/features/reports/content'
+import type { AnnualReportContent, AnnualReportDetail } from '~/features/annual-reports/types'
+import { callReportApi, toActionErrors } from '~/features/reports/action'
+import { findLatestRejection } from '~/features/reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ReviewProgress } from '~/features/reports/ReviewHistory'
 import { ReviewStatus, useReviewWorkspace } from '~/features/reports/ReviewPanel'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, toFormErrors } from '~/lib/form'
 import { formatFullName } from '~/lib/format'
 import type { Route } from './+types/detail'
 
+/** 年間報告書 1 件の API（/api/annual-reports/:id） */
+const annualReportApi = api['annual-reports'][':id']
+
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
   {
-    title: `${data ? `${annualReportTitle(data.report.fiscalYear)}: ${formatFullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード`,
+    title: `${data ? `${formatAnnualReportTitle(data.report.fiscalYear)}: ${formatFullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード`,
   },
 ]
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   const [detail, { approvers }] = await Promise.all([
-    unwrap(api['annual-reports'][':id'].$get({ param: { id: params.reportId } })),
+    unwrap(annualReportApi.$get({ param: { id: params.reportId } })),
     unwrap(api.reports.approvers.$get()),
   ])
   return { ...detail, approvers }
@@ -54,37 +52,53 @@ export async function clientAction({
     content?: unknown
     review?: unknown
   }
-  const param = { id: params.reportId }
-  const reports = api['annual-reports'][':id']
-
-  const run = async (fn: () => Promise<unknown>): Promise<ReportActionData> => {
-    const result = await catchApiError(fn)
-    return result.errors ? { ...result.errors, intent } : { ok: true, intent }
-  }
+  const reportId = params.reportId
 
   switch (intent) {
+    case 'save':
+      return saveReport(reportId, content)
+    case 'submit':
+      return submitReport(reportId, content)
+    case 'review':
+      return reviewReport(reportId, review)
+    case 'withdraw':
+      return callReportApi('withdraw', () =>
+        unwrap(annualReportApi.withdraw.$post({ param: { id: reportId } })),
+      )
     case 'delete': {
-      const result = await run(() => unwrap(reports.$delete({ param })))
+      const result = await callReportApi('delete', () =>
+        unwrap(annualReportApi.$delete({ param: { id: reportId } })),
+      )
       return 'ok' in result ? redirect('/reports') : result
     }
-    case 'save': {
-      const parsed = annualReportDraftSchema.safeParse(content)
-      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
-      return run(() => unwrap(reports.$put({ param, json: parsed.data })))
-    }
-    case 'submit': {
-      const parsed = annualReportSubmitSchema.safeParse(content)
-      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
-      return run(() => unwrap(reports.submit.$post({ param, json: parsed.data })))
-    }
-    case 'withdraw':
-      return run(() => unwrap(reports.withdraw.$post({ param })))
-    case 'review': {
-      const parsed = reportReviewSchema.safeParse(review)
-      if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
-      return run(() => unwrap(reports.review.$post({ param, json: parsed.data })))
-    }
   }
+}
+
+/** 下書き保存する */
+async function saveReport(reportId: string, content: unknown): Promise<ReportActionData> {
+  const parsed = annualReportDraftSchema.safeParse(content)
+  if (!parsed.success) return toActionErrors('save', parsed.error)
+  return callReportApi('save', () =>
+    unwrap(annualReportApi.$put({ param: { id: reportId }, json: parsed.data })),
+  )
+}
+
+/** 提出する */
+async function submitReport(reportId: string, content: unknown): Promise<ReportActionData> {
+  const parsed = annualReportSubmitSchema.safeParse(content)
+  if (!parsed.success) return toActionErrors('submit', parsed.error)
+  return callReportApi('submit', () =>
+    unwrap(annualReportApi.submit.$post({ param: { id: reportId }, json: parsed.data })),
+  )
+}
+
+/** 承認・修正依頼を送る */
+async function reviewReport(reportId: string, review: unknown): Promise<ReportActionData> {
+  const parsed = reportReviewSchema.safeParse(review)
+  if (!parsed.success) return toActionErrors('review', parsed.error)
+  return callReportApi('review', () =>
+    unwrap(annualReportApi.review.$post({ param: { id: reportId }, json: parsed.data })),
+  )
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
@@ -95,16 +109,27 @@ function AnnualReviewWorkspace({ report }: { report: AnnualReportDetail }) {
   return <AnnualReportView report={report} {...viewProps} />
 }
 
+/** 左上の「戻る」の行き先。書いた人・確認する人・そのほかの人で変える */
+function buildBackLink(isAuthor: boolean, canReview: boolean) {
+  if (isAuthor) return { to: '/reports', label: '対象イベント' }
+  if (canReview) return { to: '/reports?tab=review', label: '承認待ち' }
+  return { to: '/reports?tab=status', label: '提出状況' }
+}
+
 export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
   const { report, canEdit, canDelete, canReview, canWithdraw, approvers } = loaderData
   const me = useCurrentUser()
   const isAuthor = report.authorId === me.id
-  const autosave = useMemo(() => saveAnnualDraft(report.id), [report.id])
+  // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
+  const autosave = useCallback(
+    (content: AnnualReportContent) => saveAnnualDraft(report.id, content),
+    [report.id],
+  )
 
   return (
     <>
       <PageHeader
-        title={annualReportTitle(report.fiscalYear)}
+        title={formatAnnualReportTitle(report.fiscalYear)}
         description={
           <span
             className={css({
@@ -127,31 +152,24 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
           </span>
         }
         actions={report.status === 'approved' && <AnnualExportButton reportId={report.id} />}
-        back={
-          isAuthor
-            ? { to: '/reports', label: '対象イベント' }
-            : canReview
-              ? { to: '/reports?tab=review', label: '承認待ち' }
-              : { to: '/reports?tab=status', label: '提出状況' }
-        }
+        back={buildBackLink(isAuthor, canReview)}
       />
-      {canEdit ? (
+      {canEdit && (
         <AnnualReportForm
+          // 保存すると updatedAt が変わるので、key に使って、保存した内容でフォームを作り直す
           key={report.updatedAt}
-          context={annualContextOf(report)}
-          initial={annualContentOf(report)}
+          context={pickAnnualContext(report)}
+          initial={pickAnnualContent(report)}
           status={report.status}
-          divisions={me.divisions}
           canDelete={canDelete}
-          rejection={latestRejection(report.reviews)}
-          isLeader={isLeader(me)}
+          rejection={findLatestRejection(report.reviews)}
           approvers={approvers}
           autosave={autosave}
           aside={<ReviewProgress report={report} />}
         />
-      ) : canReview ? (
-        <AnnualReviewWorkspace key={`${report.id}-${report.currentStep}`} report={report} />
-      ) : (
+      )}
+      {!canEdit && canReview && <AnnualReviewWorkspace key={report.id} report={report} />}
+      {!canEdit && !canReview && (
         <AnnualReportView
           report={report}
           aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />}

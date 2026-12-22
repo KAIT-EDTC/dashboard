@@ -9,7 +9,7 @@ import { DownloadIcon } from '~/components/ui/Icons'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ApiError } from '~/lib/api'
 import { formatDate, formatFullName } from '~/lib/format'
-import { annualReportPath, annualReportTitle } from './content'
+import { buildAnnualReportPath, formatAnnualReportTitle } from './content'
 import { exportAnnualReports } from './export'
 import type { AnnualStatusYear } from './types'
 
@@ -24,7 +24,7 @@ export function AnnualExportButton({
   size?: 'sm' | 'md'
 }) {
   const [busy, setBusy] = useState(false)
-  const run = async () => {
+  const exportFile = async () => {
     setBusy(true)
     try {
       const count = await exportAnnualReports(
@@ -39,7 +39,7 @@ export function AnnualExportButton({
     }
   }
   return (
-    <Button size={size} onClick={run} loading={busy}>
+    <Button size={size} onClick={exportFile} loading={busy}>
       <DownloadIcon size={size === 'sm' ? 14 : 16} />
       Wordで書き出す
     </Button>
@@ -57,11 +57,33 @@ const memberStyle = css({
   fontSize: 'sm',
 })
 
+const memberLinkStyle = css({ _hover: { bg: 'surface.subtle', color: 'fg' } })
+
+/** 1 人分の状況。報告書があれば、その報告書へのリンクにする */
+function MemberStatus({ member }: { member: AnnualStatusYear['members'][number] }) {
+  const body = (
+    <>
+      <Avatar user={member.user} size={24} />
+      <span className={css({ flex: 1, minW: 0, truncate: true })}>
+        {formatFullName(member.user)}
+      </span>
+      <ReportStatusBadge status={member.status} emptyLabel="未提出" />
+    </>
+  )
+  if (!member.reportId) return <div className={memberStyle}>{body}</div>
+  return (
+    <Link to={buildAnnualReportPath(member.reportId)} className={cx(memberStyle, memberLinkStyle)}>
+      {body}
+    </Link>
+  )
+}
+
 /** 提出状況: 1年度分の、書く人全員の年間報告書の状況（下書きは未提出として扱う）。イベントの提出状況と同じ形 */
 export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
   const { fiscalYear, deadline, members } = year
-  const count = (value: string | null) => members.filter((m) => m.status === value).length
-  const approved = count('approved')
+  const countByStatus = (status: string | null) =>
+    members.filter((member) => member.status === status).length
+  const approved = countByStatus('approved')
   return (
     <Card
       title={
@@ -70,7 +92,7 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
         >
           <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })}>
             <Badge tone="accent">年間</Badge>
-            {annualReportTitle(fiscalYear)}
+            {formatAnnualReportTitle(fiscalYear)}
           </span>
           <span className={css({ fontSize: 'xs', fontWeight: '400', color: 'fg.muted' })}>
             期限 {formatDate(deadline, { withYear: true })}
@@ -89,9 +111,13 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
           <Badge tone={approved === members.length && members.length > 0 ? 'success' : 'neutral'}>
             承認済み {approved} / {members.length}
           </Badge>
-          {count('submitted') > 0 && <Badge tone="warning">承認待ち {count('submitted')}</Badge>}
-          {count('rejected') > 0 && <Badge tone="danger">修正依頼 {count('rejected')}</Badge>}
-          {count(null) > 0 && <Badge>未提出 {count(null)}</Badge>}
+          {countByStatus('submitted') > 0 && (
+            <Badge tone="warning">承認待ち {countByStatus('submitted')}</Badge>
+          )}
+          {countByStatus('rejected') > 0 && (
+            <Badge tone="danger">修正依頼 {countByStatus('rejected')}</Badge>
+          )}
+          {countByStatus(null) > 0 && <Badge>未提出 {countByStatus(null)}</Badge>}
           {approved > 0 && <AnnualExportButton size="sm" fiscalYear={fiscalYear} />}
         </span>
       }
@@ -106,34 +132,11 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
             gap: 'xs',
           })}
         >
-          {members.map((member) => {
-            const body = (
-              <>
-                <Avatar user={member.user} size={24} />
-                <span className={css({ flex: 1, minW: 0, truncate: true })}>
-                  {formatFullName(member.user)}
-                </span>
-                <ReportStatusBadge status={member.status} emptyLabel="未提出" />
-              </>
-            )
-            return (
-              <li key={member.user.id}>
-                {member.reportId ? (
-                  <Link
-                    to={annualReportPath(member.reportId)}
-                    className={cx(
-                      memberStyle,
-                      css({ _hover: { bg: 'surface.subtle', color: 'fg' } }),
-                    )}
-                  >
-                    {body}
-                  </Link>
-                ) : (
-                  <div className={memberStyle}>{body}</div>
-                )}
-              </li>
-            )
-          })}
+          {members.map((member) => (
+            <li key={member.user.id}>
+              <MemberStatus member={member} />
+            </li>
+          ))}
         </ul>
       )}
     </Card>

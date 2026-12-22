@@ -8,8 +8,9 @@ import { Card } from '~/components/ui/Card'
 import { SelectField } from '~/components/ui/Field'
 import { ListIcon } from '~/components/ui/Icons'
 import type { EventDetail, EventDetailResponse } from '~/features/events/types'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 import { formatFullName } from '~/lib/format'
+import { buildSummaryPath } from './content'
 import { ExportButton } from './ExportButton'
 
 type Summary = EventDetailResponse['summary']
@@ -30,10 +31,11 @@ export function SummaryButton({
   started: boolean
 }) {
   const { report } = summary
-  if (summary.writer?.id === userId && !summary.started) {
+  const isWriter = summary.writer?.id === userId
+  if (isWriter && !summary.started) {
     if (!started) return null
     return (
-      <ButtonLink to={`/reports/summaries/new?eventId=${encodeURIComponent(eventId)}`}>
+      <ButtonLink to={buildSummaryPath(null, eventId)}>
         <ListIcon size={16} />
         まとめ報告書を書く
       </ButtonLink>
@@ -44,9 +46,7 @@ export function SummaryButton({
   return (
     <ButtonLink to={`/reports/${report.id}`}>
       <ListIcon size={16} />
-      {editable && summary.writer?.id === userId
-        ? 'まとめ報告書の続きを書く'
-        : 'まとめ報告書を見る'}
+      {editable && isWriter ? 'まとめ報告書の続きを書く' : 'まとめ報告書を見る'}
     </ButtonLink>
   )
 }
@@ -64,14 +64,14 @@ export function EventSummary({
   started: boolean
 }) {
   const fetcher = useFetcher<FormErrors | { ok: true }>()
-  const error =
-    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-      ? fetcher.data.error
-      : undefined
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
   const { writer, report } = summary
+  // 提出した後は担当者を変えられない
   const locked = report?.status === 'submitted' || report?.status === 'approved'
   // 担当者に選べるのは参加者（参加と回答した人・出席した人）
-  const candidates = event.participants.filter((p) => p.status === 'going' || p.attended)
+  const candidates = event.participants.filter(
+    (participant) => participant.status === 'going' || participant.attended,
+  )
 
   return (
     <Card
@@ -115,9 +115,9 @@ export function EventSummary({
             className={css({ maxW: '280px' })}
           >
             <option value="">未定</option>
-            {candidates.map((p) => (
-              <option key={p.userId} value={p.userId}>
-                {formatFullName(p.user)}
+            {candidates.map((participant) => (
+              <option key={participant.userId} value={participant.userId}>
+                {formatFullName(participant.user)}
               </option>
             ))}
           </SelectField>

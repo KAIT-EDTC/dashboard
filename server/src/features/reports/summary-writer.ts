@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { summaryWriterSchema } from '@edtc/shared'
+import { isEditableStatus, summaryWriterSchema, type ReportStatus } from '@edtc/shared'
 import { createDb, type Db } from '../../db'
 import { activityReports, eventParticipants, events } from '../../db/schema'
 import type { AppEnv } from '../../env'
@@ -19,7 +19,7 @@ import { isTargetParticipant, findSummaryReport } from './queries'
  * 提出後は替わらない。
  */
 
-type SummaryRow = { id: string; authorId: string; status: string }
+type SummaryRow = { id: string; authorId: string; status: ReportStatus }
 
 /** 担当者を決める（読み込み済みの値から。いなければ null） */
 export function pickSummaryWriter(input: {
@@ -55,9 +55,6 @@ export const buildReleaseWriterStatement = (db: Db, eventId: string, userId: str
     .set({ summaryWriterId: null })
     .where(and(eq(events.id, eventId), eq(events.summaryWriterId, userId)))
 
-const isEditable = (summary: SummaryRow) =>
-  summary.status === 'draft' || summary.status === 'rejected'
-
 /**
  * 書きかけのまとめ報告書を新しい担当者に引き継ぐ文（batch に入れる）。
  * 所属部署と承認者は前の担当者が選んだものなので外す。提出後や担当者が変わらないときは何もしない
@@ -67,7 +64,7 @@ function buildHandOverStatements(
   summary: SummaryRow | undefined,
   nextWriterId: string | null,
 ) {
-  if (!summary || !isEditable(summary)) return []
+  if (!summary || !isEditableStatus(summary.status)) return []
   if (!nextWriterId || nextWriterId === summary.authorId) return []
   return [
     db
@@ -116,7 +113,7 @@ export const eventSummaryWriterRoute = new Hono<AppEnv>().put(
 
     if (userId) await assertParticipated(db, event.id, userId)
     const summary = await findSummaryReport(db, event.id)
-    if (summary && !isEditable(summary))
+    if (summary && !isEditableStatus(summary.status))
       throw conflict('提出済みのまとめ報告書があるため、担当者を変更できません')
 
     await db.batch([
