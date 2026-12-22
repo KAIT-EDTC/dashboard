@@ -54,12 +54,12 @@ export type ReportSummary = {
   approverId: string | null
 }
 
-/** 次に確認する人へ。提出・再提出・前の段階の承認のとき */
+/** 確認する人へ。提出・再提出のとき */
 export async function notifyAwaitingReview(
   env: Bindings,
   report: ReportSummary,
   step: ApprovalStep,
-  reason: 'submitted' | 'resubmitted' | 'advanced',
+  reason: 'submitted' | 'resubmitted',
 ) {
   if (!(await isEnabled(env, 'reportReviewRequested'))) return
 
@@ -76,7 +76,6 @@ export async function notifyAwaitingReview(
   const messages = {
     submitted: `📝 ${label}が提出されました。確認をお願いします。`,
     resubmitted: `🔄 修正依頼した${label}が再提出されました。確認をお願いします。`,
-    advanced: `📝 ${label}の確認をお願いします。`,
   }
   const fields = [{ name: '提出者', value: report.authorName, inline: true }]
   if (report.division) fields.push({ name: '所属部署', value: report.division, inline: true })
@@ -95,7 +94,7 @@ export async function notifyAwaitingReview(
   })
 }
 
-/** 最後の承認者まで承認したとき。書いた本人に送る */
+/** 承認されたとき。書いた本人に送る */
 export async function notifyApproved(env: Bindings, report: ReportSummary) {
   if (!(await isEnabled(env, 'reportReviewed'))) return
   await sendDirectMessage(env, report.authorId, {

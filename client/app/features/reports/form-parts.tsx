@@ -342,14 +342,14 @@ export function SubmitCard({
 export function DivisionApproverFields({
   division,
   approverId,
-  isLeader,
+  needsApprover,
   approvers,
   errors,
   onChange,
 }: {
   division: Division | null
   approverId: string | null
-  isLeader: boolean
+  needsApprover: boolean
   approvers: ApproverCandidate[]
   errors: Record<string, string>
   onChange: (changes: { division?: Division | null; approverId?: string | null }) => void
@@ -374,7 +374,7 @@ export function DivisionApproverFields({
           </option>
         ))}
       </SelectField>
-      {isLeader && (
+      {needsApprover && (
         <SelectField
           label="承認者"
           value={approverId ?? ''}

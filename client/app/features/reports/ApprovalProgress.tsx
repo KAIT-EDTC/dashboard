@@ -30,10 +30,12 @@ const markStyle = cva({
 type StepState = 'done' | 'current' | 'rejected' | 'waiting'
 
 /** その段階の状態と、横に出す説明 */
-function describeStep(report: ReviewedReport, index: number): { state: StepState; note: string } {
-  if (report.status === 'approved' || index < report.currentStep) {
+function describeStep(
+  report: ReviewedReport,
+  step: ApprovalStep,
+): { state: StepState; note: string } {
+  if (report.status === 'approved') {
     // その段階の最後の承認
-    const step = report.approvalSteps[index]
     const approval = [...report.reviews]
       .reverse()
       .find((review) => review.step === step && review.decision === 'approve')
@@ -44,13 +46,12 @@ function describeStep(report: ReviewedReport, index: number): { state: StepState
       note: `${reviewerName} が承認 · ${formatTimestamp(approval.createdAt)}`,
     }
   }
-  if (index !== report.currentStep) return { state: 'waiting', note: '' }
   if (report.status === 'submitted') return { state: 'current', note: '確認中' }
   if (report.status === 'rejected') return { state: 'rejected', note: '修正依頼' }
   return { state: 'waiting', note: '取り消し中' }
 }
 
-/** 段階の左に出す印。まだ順番が来ていなければ番号 */
+/** 段階の左に出す印。取り消し中なら番号 */
 function StepMark({ state, number }: { state: StepState; number: number }) {
   if (state === 'done') return <CheckIcon size={14} />
   if (state === 'rejected') return <XIcon size={14} />
@@ -66,14 +67,14 @@ function buildStepLabel(report: ReviewedReport, step: ApprovalStep): string {
   return APPROVAL_STEP_LABELS[step]
 }
 
-/** 承認の流れ（部署長 → 本部長 など）と、それぞれの段階の状況 */
+/** 誰が承認するか（部署長か、部署長が選んだ承認者）と、その状況 */
 export function ApprovalProgress({ report }: { report: ReviewedReport }) {
   if (report.approvalSteps.length === 0) return null
   return (
     <Card title="承認の流れ">
       <ol className={css({ display: 'flex', flexDirection: 'column', gap: 'sm', fontSize: 'sm' })}>
         {report.approvalSteps.map((step, index) => {
-          const { state, note } = describeStep(report, index)
+          const { state, note } = describeStep(report, step)
           return (
             <li key={step} className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
               <span className={markStyle({ state })}>

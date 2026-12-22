@@ -126,7 +126,7 @@ export function AnnualReportForm({
             <DivisionApproverFields
               division={content.division}
               approverId={content.approverId}
-              isLeader={needsApprover}
+              needsApprover={needsApprover}
               approvers={approvers}
               errors={fieldErrors}
               onChange={updateContent}

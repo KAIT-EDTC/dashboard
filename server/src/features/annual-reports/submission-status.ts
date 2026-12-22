@@ -25,7 +25,10 @@ export async function getAnnualSubmissionStatus(db: Db, viewerId: string) {
 /** メンバー全員と、登録した日時を、五十音順に取得する */
 function listMembersWithJoinedAt(db: Db) {
   return db.query.users.findMany({
-    columns: { ...memberSummaryColumns, createdAt: true },
+    columns: {
+      ...memberSummaryColumns,
+      createdAt: true,
+    },
     orderBy: [asc(users.lastNameKana), asc(users.firstNameKana)],
   })
 }
