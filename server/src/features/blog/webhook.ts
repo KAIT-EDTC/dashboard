@@ -7,7 +7,7 @@ import { runInBackground } from '../../lib/background'
 import { verifyWebhookSignature } from '../../lib/github'
 import { notifyClosed, notifyFeedback, notifyPublished } from './notifications'
 import { BlogPublisher } from './publisher'
-import { authorLabelOf } from './queries'
+import { buildAuthorLabel } from './queries'
 
 /**
  * GitHub App の Webhook。記事PRの状態をダッシュボードに反映し、執筆者にDiscordで知らせる。
@@ -37,12 +37,12 @@ async function findPostByPr(db: Db, prNumber: number) {
   return db.select().from(blogPosts).where(eq(blogPosts.prNumber, prNumber)).get()
 }
 
-async function summaryOf(db: Db, post: typeof blogPosts.$inferSelect) {
+async function buildPostSummary(db: Db, post: typeof blogPosts.$inferSelect) {
   return {
     id: post.id,
     title: post.submittedContent?.title ?? post.title,
     authorId: post.authorId,
-    authorLabel: await authorLabelOf(db, post.authorId),
+    authorLabel: await buildAuthorLabel(db, post.authorId),
     prUrl: post.prUrl ?? '',
   }
 }
@@ -70,7 +70,7 @@ export const githubWebhookRoute = new Hono<AppEnv>().post('/', async (c) => {
     const post = await findPostByPr(db, pr.number)
     if (!post) return c.json({ ok: true })
 
-    const summary = await summaryOf(db, post)
+    const summary = await buildPostSummary(db, post)
     if (pr.merged) {
       await db
         .update(blogPosts)
@@ -108,7 +108,7 @@ export const githubWebhookRoute = new Hono<AppEnv>().post('/', async (c) => {
     if (post) {
       runInBackground(
         c,
-        notifyFeedback(c.env, db, await summaryOf(db, post), {
+        notifyFeedback(c.env, db, await buildPostSummary(db, post), {
           kind,
           reviewer: review.user.login,
           body: review.body ?? '',
@@ -127,7 +127,7 @@ export const githubWebhookRoute = new Hono<AppEnv>().post('/', async (c) => {
     if (post) {
       runInBackground(
         c,
-        notifyFeedback(c.env, db, await summaryOf(db, post), {
+        notifyFeedback(c.env, db, await buildPostSummary(db, post), {
           kind: 'commented',
           reviewer: comment.user.login,
           body: comment.body,

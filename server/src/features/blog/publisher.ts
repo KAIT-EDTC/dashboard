@@ -43,7 +43,7 @@ export class BlogPublisher {
   private base?: Promise<Base>
 
   private constructor(
-    private readonly gh: GitHubRepoClient,
+    private readonly github: GitHubRepoClient,
     private readonly db: Db,
     private readonly env: Bindings,
   ) {}
@@ -52,18 +52,18 @@ export class BlogPublisher {
     return new BlogPublisher(await createRepoClient(env), db, env)
   }
 
-  articleDir(articleId: string) {
+  getArticleDir(articleId: string) {
     return `${this.env.BLOG_CONTENT_DIR.replace(/\/+$/, '')}/${articleId}`
   }
 
   private loadBase(): Promise<Base> {
     this.base ??= (async () => {
-      const repo = await this.gh.request<{ default_branch: string }>('GET', '')
-      const ref = await this.gh.request<{ object: { sha: string } }>(
+      const repo = await this.github.request<{ default_branch: string }>('GET', '')
+      const ref = await this.github.request<{ object: { sha: string } }>(
         'GET',
         `/git/ref/heads/${repo.default_branch}`,
       )
-      const commit = await this.gh.request<{ tree: { sha: string } }>(
+      const commit = await this.github.request<{ tree: { sha: string } }>(
         'GET',
         `/git/commits/${ref.object.sha}`,
       )
@@ -76,12 +76,12 @@ export class BlogPublisher {
     return this.base
   }
 
-  async articleExists(articleId: string): Promise<boolean> {
+  async hasArticle(articleId: string): Promise<boolean> {
     const { commitSha } = await this.loadBase()
     try {
-      await this.gh.request(
+      await this.github.request(
         'GET',
-        `/contents/${this.articleDir(articleId)}/index.md?ref=${commitSha}`,
+        `/contents/${this.getArticleDir(articleId)}/index.md?ref=${commitSha}`,
       )
       return true
     } catch (error) {
@@ -94,7 +94,7 @@ export class BlogPublisher {
     const base = await this.loadBase()
     const content = target.submittedContent
     const { articleId } = target
-    const dir = this.articleDir(articleId)
+    const dir = this.getArticleDir(articleId)
     const branch = `blog/${target.id}`
 
     const fileNames = listReferencedImages(content)
@@ -114,7 +114,7 @@ export class BlogPublisher {
       for (const row of rows) {
         let sha = reuseUploadedBlobs ? row.gitBlobSha : null
         if (!sha) {
-          const blob = await this.gh.request<{ sha: string }>('POST', '/git/blobs', {
+          const blob = await this.github.request<{ sha: string }>('POST', '/git/blobs', {
             content: row.data,
             encoding: 'base64',
           })
@@ -126,7 +126,7 @@ export class BlogPublisher {
         }
         entries.push({ path: `${dir}/${row.fileName}`, mode: '100644', type: 'blob', sha })
       }
-      return this.gh.request<{ sha: string }>('POST', '/git/trees', {
+      return this.github.request<{ sha: string }>('POST', '/git/trees', {
         base_tree: base.treeSha,
         tree: entries,
       })
@@ -141,50 +141,61 @@ export class BlogPublisher {
       tree = await createTree(false)
     }
 
-    const commit = await this.gh.request<{ sha: string }>('POST', '/git/commits', {
+    const commit = await this.github.request<{ sha: string }>('POST', '/git/commits', {
       message: `blog: ${content.title}\n\n記事ID: ${articleId}\n執筆: ${target.authorLabel}\n\nEDTCダッシュボードから作成`,
       tree: tree.sha,
       parents: [base.commitSha],
     })
 
     try {
-      await this.gh.request('PATCH', `/git/refs/heads/${branch}`, { sha: commit.sha, force: true })
+      await this.github.request('PATCH', `/git/refs/heads/${branch}`, {
+        sha: commit.sha,
+        force: true,
+      })
     } catch (error) {
       if (!(error instanceof GitHubError && error.status === 422)) throw error
-      await this.gh.request('POST', '/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha })
+      await this.github.request('POST', '/git/refs', {
+        ref: `refs/heads/${branch}`,
+        sha: commit.sha,
+      })
     }
 
     const title = `[Blog] ${content.title}`
-    const body = this.pullRequestBody(target, articleId, dir)
+    const body = this.buildPullRequestBody(target, articleId, dir)
     if (target.prNumber) {
-      const pr = await this.gh.request<{ number: number; html_url: string; state: string }>(
-        'GET',
-        `/pulls/${target.prNumber}`,
-      )
-      if (pr.state === 'open') {
-        await this.gh.request('PATCH', `/pulls/${pr.number}`, { title, body })
-        return { branch, prNumber: pr.number, prUrl: pr.html_url, created: false }
+      const pullRequest = await this.github.request<{
+        number: number
+        html_url: string
+        state: string
+      }>('GET', `/pulls/${target.prNumber}`)
+      if (pullRequest.state === 'open') {
+        await this.github.request('PATCH', `/pulls/${pullRequest.number}`, { title, body })
+        return { branch, prNumber: pullRequest.number, prUrl: pullRequest.html_url, created: false }
       }
     }
-    const pr = await this.gh.request<{ number: number; html_url: string }>('POST', '/pulls', {
-      title,
-      body,
-      head: branch,
-      base: base.defaultBranch,
-    })
-    return { branch, prNumber: pr.number, prUrl: pr.html_url, created: true }
+    const pullRequest = await this.github.request<{ number: number; html_url: string }>(
+      'POST',
+      '/pulls',
+      {
+        title,
+        body,
+        head: branch,
+        base: base.defaultBranch,
+      },
+    )
+    return { branch, prNumber: pullRequest.number, prUrl: pullRequest.html_url, created: true }
   }
 
   async deleteBranch(branch: string) {
     try {
-      await this.gh.request('DELETE', `/git/refs/heads/${branch}`)
+      await this.github.request('DELETE', `/git/refs/heads/${branch}`)
     } catch (error) {
       if (!(error instanceof GitHubError && (error.status === 404 || error.status === 422)))
         throw error
     }
   }
 
-  private pullRequestBody(target: PublishTarget, articleId: string, dir: string): string {
+  private buildPullRequestBody(target: PublishTarget, articleId: string, dir: string): string {
     const content = target.submittedContent
     return [
       '## ブログ記事',

@@ -26,8 +26,8 @@ export async function resolveArticleId(
     return post.articleId
   if (!base) throw badRequest('イベント実施日とカテゴリを入力してください')
 
-  for (let n = 1; n <= 99; n++) {
-    const candidate = n === 1 ? base : `${base}-${n}`
+  for (let number = 1; number <= 99; number++) {
+    const candidate = number === 1 ? base : `${base}-${number}`
     const taken = await db
       .select({ id: blogPosts.id })
       .from(blogPosts)
@@ -39,7 +39,7 @@ export async function resolveArticleId(
         ),
       )
       .get()
-    if (!taken && !(await publisher.articleExists(candidate))) return candidate
+    if (!taken && !(await publisher.hasArticle(candidate))) return candidate
   }
   throw badRequest('同じ日付・カテゴリの記事が多すぎます')
 }

@@ -19,10 +19,10 @@ import { isGitHubConfigured } from '../../lib/github'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
 import { resolveArticleId } from './article-id'
-import { contentOf, hasUnsubmittedChanges, imagesOf } from './content'
+import { pickContent, hasUnsubmittedChanges, listImages } from './content'
 import { notifySubmitted } from './notifications'
 import { BlogPublisher } from './publisher'
-import { assertCanView, authorLabelOf, findPost, listReviewerIds } from './queries'
+import { assertCanView, buildAuthorLabel, findPost, listReviewerIds } from './queries'
 
 const WEBP_MAGIC = { riff: 'RIFF', webp: 'WEBP' }
 const isWebp = (bytes: Uint8Array) =>
@@ -30,9 +30,9 @@ const isWebp = (bytes: Uint8Array) =>
   String.fromCharCode(...bytes.subarray(8, 12)) === WEBP_MAGIC.webp
 
 /** img-xxxxxxxx.webp（記事フォルダ内で一意） */
-function newImageFileName(): string {
+function createImageFileName(): string {
   const random = crypto.getRandomValues(new Uint8Array(8))
-  return `img-${[...random].map((b) => (b % 36).toString(36)).join('')}.webp`
+  return `img-${[...random].map((byte) => (byte % 36).toString(36)).join('')}.webp`
 }
 
 export const blogRoute = new Hono<AppEnv>()
@@ -115,7 +115,7 @@ export const blogRoute = new Hono<AppEnv>()
 
     // 使われなくなった画像を消す。提出済みの内容が参照している画像と、
     // 保存と入れ違いでアップロードされたばかりの画像（1時間以内）は残す
-    const keep = [...new Set([...imagesOf(input), ...imagesOf(post.submittedContent)])]
+    const keep = [...new Set([...listImages(input), ...listImages(post.submittedContent)])]
     const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString()
     await db.batch([
       db.update(blogPosts).set(input).where(eq(blogPosts.id, post.id)),
@@ -156,7 +156,7 @@ export const blogRoute = new Hono<AppEnv>()
     if (bytes.length === 0 || !isWebp(bytes)) throw badRequest('WebP画像を送信してください')
     if (bytes.length > MAX_IMAGE_BYTES) throw badRequest('画像サイズが大きすぎます')
 
-    const fileName = newImageFileName()
+    const fileName = createImageFileName()
     await db
       .insert(blogImages)
       .values({ postId: post.id, fileName, data: convertBytesToBase64(bytes), size: bytes.length })
@@ -189,7 +189,7 @@ export const blogRoute = new Hono<AppEnv>()
     const post = await findPost(db, c.req.param('id'))
     assertCanManage(c.get('session'), post.authorId)
 
-    const content = contentOf(post)
+    const content = pickContent(post)
     const errors = validateForSubmit(content)
     if (errors.length > 0) throw badRequest(errors.join('\n'))
     if (
@@ -214,7 +214,7 @@ export const blogRoute = new Hono<AppEnv>()
     try {
       const publisher = await BlogPublisher.create(c.env, db)
       const articleId = await resolveArticleId(db, publisher, post, content)
-      const authorLabel = await authorLabelOf(db, post.authorId)
+      const authorLabel = await buildAuthorLabel(db, post.authorId)
       const result = await publisher.sync({
         id: post.id,
         prNumber: post.prNumber,

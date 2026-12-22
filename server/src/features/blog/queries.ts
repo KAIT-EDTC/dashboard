@@ -18,7 +18,7 @@ export function assertCanView(session: Session, post: { authorId: string; status
 }
 
 /** PR本文や通知に使う執筆者表記 */
-export async function authorLabelOf(db: Db, userId: string) {
+export async function buildAuthorLabel(db: Db, userId: string) {
   const user = await db
     .select({
       lastName: users.lastName,

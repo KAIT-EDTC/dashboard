@@ -10,7 +10,7 @@ type PostSummary = {
   prUrl: string
 }
 
-const dashboardUrl = (env: Bindings, postId: string) => `${env.FRONTEND_URL}/blog/${postId}`
+const buildDashboardUrl = (env: Bindings, postId: string) => `${env.FRONTEND_URL}/blog/${postId}`
 
 export function notifySubmitted(
   env: Bindings,
@@ -36,7 +36,7 @@ export function notifySubmitted(
         color: EMBED_COLORS.info,
         fields: [
           { name: '執筆者', value: post.authorLabel, inline: true },
-          { name: 'ダッシュボード', value: dashboardUrl(env, post.id), inline: false },
+          { name: 'ダッシュボード', value: buildDashboardUrl(env, post.id), inline: false },
         ],
       },
     ],
@@ -64,7 +64,9 @@ export function notifyClosed(env: Bindings, db: Db, post: PostSummary) {
   return notify(env, db, 'blogClosed', {
     content: `↩️ ${formatMention(post.authorId)} さんのブログ記事のレビュー依頼が取り下げられました（ホームページには載っていません）。内容を確認して再提出してください。`,
     mentionUserIds: [post.authorId],
-    embeds: [{ title: post.title, url: dashboardUrl(env, post.id), color: EMBED_COLORS.warning }],
+    embeds: [
+      { title: post.title, url: buildDashboardUrl(env, post.id), color: EMBED_COLORS.warning },
+    ],
   })
 }
 
@@ -96,7 +98,7 @@ export function notifyFeedback(
         color: feedback.kind === 'changes_requested' ? EMBED_COLORS.warning : EMBED_COLORS.info,
         fields: [
           { name: 'レビュアー', value: feedback.reviewer, inline: true },
-          { name: '修正はこちら', value: dashboardUrl(env, post.id), inline: false },
+          { name: '修正はこちら', value: buildDashboardUrl(env, post.id), inline: false },
         ],
       },
     ],
