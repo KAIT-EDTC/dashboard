@@ -28,7 +28,7 @@ import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
 import { canReviewNow, canView, isApprover } from './access'
 import {
-  activityReportStore,
+  activityReportDefinition,
   assertApprover,
   assertEditable,
   assertOwnDivision,
@@ -39,13 +39,13 @@ import {
   withdrawReport,
 } from './common'
 import {
-  approverCandidatesFor,
+  listApproverCandidates,
   isTargetParticipant,
-  myReportOf,
-  submissionProgress,
-  summaryMembersOf,
+  findMyReport,
+  countSubmissions,
+  listSummaryMembers,
 } from './queries'
-import { photosOf, summariesRoute, visibleMembers } from './summaries'
+import { listPhotoNames, summariesRoute, buildVisibleMembers } from './summaries'
 import { getSubmissionStatus } from './submission-status'
 import { isDefaultSummaryWriter } from './summary-writer'
 
@@ -83,7 +83,7 @@ async function assertCanWrite(db: Db, eventId: string, userId: string) {
 const isActivity = eq(activityReports.kind, 'activity')
 
 /** 自分が担当するまとめ報告書（始まったイベントで、指名された・すでに書いている） */
-async function summaryTargetsOf(db: Db, userId: string) {
+async function listSummaryTargets(db: Db, userId: string) {
   const rows = await db
     .select({
       ...eventColumns,
@@ -110,7 +110,7 @@ async function summaryTargetsOf(db: Db, userId: string) {
   return Promise.all(
     mine.map(async ({ reportAuthorId: _, ...row }) => ({
       ...row,
-      ...submissionProgress(await summaryMembersOf(db, row.eventId), userId),
+      ...countSubmissions(await listSummaryMembers(db, row.eventId), userId),
     })),
   )
 }
@@ -152,11 +152,11 @@ export const reportsRoute = new Hono<AppEnv>()
       )
       .orderBy(desc(events.startsAt))
       .limit(50)
-    const summaries = await summaryTargetsOf(db, userId)
+    const summaries = await listSummaryTargets(db, userId)
     // まとめ報告書の担当者は、そのイベントの活動報告書を書かなくてよい（書き始めていれば出す）
-    const writing = new Set(summaries.map((s) => s.eventId))
+    const writing = new Set(summaries.map((summary) => summary.eventId))
     return c.json({
-      targets: targets.filter((t) => t.reportId || !writing.has(t.eventId)),
+      targets: targets.filter((target) => target.reportId || !writing.has(target.eventId)),
       summaries,
     })
   })
@@ -204,14 +204,14 @@ export const reportsRoute = new Hono<AppEnv>()
       where: eq(activityReports.status, 'submitted'),
       orderBy: asc(activityReports.submittedAt),
     })
-    const reports = submitted.filter((r) => canReviewNow(session, r))
+    const reports = submitted.filter((report) => canReviewNow(session, report))
     return c.json({ reports })
   })
 
   // 部署長が選べる承認者（自分以外の本部長・代表）
   .get('/approvers', async (c) => {
     return c.json({
-      approvers: await approverCandidatesFor(createDb(c.env), c.get('session').userId),
+      approvers: await listApproverCandidates(createDb(c.env), c.get('session').userId),
     })
   })
 
@@ -267,14 +267,14 @@ export const reportsRoute = new Hono<AppEnv>()
           reportId ? eq(activityReports.id, reportId) : undefined,
         ),
       })
-      const privileged = session.role === 'admin' || isLeader(session)
+      const canSeeAllStudentIds = session.role === 'admin' || isLeader(session)
 
       const reports = rows
         .map(({ author: { studentId, ...author }, ...report }) => ({
           ...report,
           author: {
             ...author,
-            studentId: privileged || report.authorId === session.userId ? studentId : null,
+            studentId: canSeeAllStudentIds || report.authorId === session.userId ? studentId : null,
           },
         }))
         .sort(
@@ -292,7 +292,7 @@ export const reportsRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     const db = createDb(c.env)
 
-    const existing = await myReportOf(db, eventId, userId)
+    const existing = await findMyReport(db, eventId, userId)
     if (existing) return c.json({ existingId: existing.id, draft: null })
 
     await assertCanWrite(db, eventId, userId)
@@ -335,7 +335,7 @@ export const reportsRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     const db = createDb(c.env)
 
-    const existing = await myReportOf(db, eventId, userId)
+    const existing = await findMyReport(db, eventId, userId)
     if (existing)
       throw conflict('このイベントの報告書はすでにあります。ページを再読み込みしてください。')
     await assertCanWrite(db, eventId, userId)
@@ -384,9 +384,9 @@ export const reportsRoute = new Hono<AppEnv>()
     // まとめ報告書: 参加者と、それぞれの活動報告書の提出状況・評価
     const members =
       row.kind === 'summary'
-        ? visibleMembers(session, row, await summaryMembersOf(db, row.eventId))
+        ? buildVisibleMembers(session, row, await listSummaryMembers(db, row.eventId))
         : []
-    const photos = row.kind === 'summary' ? await photosOf(db, row.id) : []
+    const photos = row.kind === 'summary' ? await listPhotoNames(db, row.id) : []
     return c.json({
       report: {
         ...row,
@@ -421,14 +421,14 @@ export const reportsRoute = new Hono<AppEnv>()
     const report = await findReport(db, c.req.param('id'), 'activity')
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-    await submitReport(c, db, activityReportStore, report, input)
+    await submitReport(c, db, activityReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
   // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ
   .post('/:id/withdraw', async (c) => {
     const db = createDb(c.env)
-    await withdrawReport(c, db, activityReportStore, await findReport(db, c.req.param('id')))
+    await withdrawReport(c, db, activityReportDefinition, await findReport(db, c.req.param('id')))
     return c.json({ ok: true })
   })
 
@@ -437,7 +437,7 @@ export const reportsRoute = new Hono<AppEnv>()
     await reviewReport(
       c,
       db,
-      activityReportStore,
+      activityReportDefinition,
       await findReport(db, c.req.param('id')),
       c.req.valid('json'),
     )
@@ -451,7 +451,7 @@ export const reportsRoute = new Hono<AppEnv>()
     if (report.authorId !== session.userId) throw forbidden()
     if (report.status !== 'draft') throw conflict('削除できるのは下書きだけです')
     // まとめ報告書の写真はR2から消す（D1の記録は報告書と一緒に消える）
-    const photos = report.kind === 'summary' ? await photosOf(db, report.id) : []
+    const photos = report.kind === 'summary' ? await listPhotoNames(db, report.id) : []
     await db
       .delete(activityReports)
       .where(and(eq(activityReports.id, report.id), eq(activityReports.status, 'draft')))

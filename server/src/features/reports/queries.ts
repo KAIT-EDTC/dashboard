@@ -21,7 +21,7 @@ export const isReportTarget = (
 ) => participant.status === 'going' || participant.attended
 
 /** イベント詳細に載せる承認済みの報告書（伝言事項は連絡事項として表示する） */
-export function approvedReportsOf(db: Db, eventId: string) {
+export function listApprovedReports(db: Db, eventId: string) {
   return db.query.activityReports.findMany({
     columns: {
       id: true,
@@ -44,7 +44,7 @@ export function approvedReportsOf(db: Db, eventId: string) {
 }
 
 /** イベント詳細の「報告書を書く／見る」ボタン用 */
-export function myReportOf(db: Db, eventId: string, userId: string) {
+export function findMyReport(db: Db, eventId: string, userId: string) {
   return db
     .select({ id: activityReports.id, status: activityReports.status })
     .from(activityReports)
@@ -61,7 +61,7 @@ export function myReportOf(db: Db, eventId: string, userId: string) {
 // --- まとめ報告書 -------------------------------------------------------------
 
 /** イベントのまとめ報告書（なければ undefined） */
-export function summaryReportOf(db: Db, eventId: string) {
+export function findSummaryReport(db: Db, eventId: string) {
   return db
     .select({
       id: activityReports.id,
@@ -79,7 +79,7 @@ export function summaryReportOf(db: Db, eventId: string) {
  * まとめ報告書に載せる参加者と、それぞれの活動報告書（下書きは未提出として扱う）。
  * 並びは参加を回答した順
  */
-export async function summaryMembersOf(db: Db, eventId: string) {
+export async function listSummaryMembers(db: Db, eventId: string) {
   const [participants, reports] = await Promise.all([
     db.query.eventParticipants.findMany({
       columns: { userId: true },
@@ -108,21 +108,24 @@ export async function summaryMembersOf(db: Db, eventId: string) {
       .from(activityReports)
       .where(and(eq(activityReports.eventId, eventId), eq(activityReports.kind, 'activity'))),
   ])
-  return participants.map((p) => ({
-    user: p.user,
-    report: reports.find((r) => r.authorId === p.userId && r.status !== 'draft') ?? null,
+  return participants.map((participant) => ({
+    user: participant.user,
+    report:
+      reports.find(
+        (report) => report.authorId === participant.userId && report.status !== 'draft',
+      ) ?? null,
   }))
 }
-export type SummaryMember = Awaited<ReturnType<typeof summaryMembersOf>>[number]
+export type SummaryMember = Awaited<ReturnType<typeof listSummaryMembers>>[number]
 
 /**
  * 提出済み（承認待ち・承認済み）の活動報告書の数と、提出が必要な人数。
  * まとめ報告書の担当者は活動報告書を書かなくてよいので数えない
  */
-export function submissionProgress(members: SummaryMember[], writerId: string | null) {
-  const required = members.filter((m) => m.user.id !== writerId)
+export function countSubmissions(members: SummaryMember[], writerId: string | null) {
+  const required = members.filter((member) => member.user.id !== writerId)
   const submitted = required.filter(
-    (m) => m.report?.status === 'submitted' || m.report?.status === 'approved',
+    (member) => member.report?.status === 'submitted' || member.report?.status === 'approved',
   ).length
   return { submitted, total: required.length }
 }
@@ -130,18 +133,18 @@ export function submissionProgress(members: SummaryMember[], writerId: string | 
 /**
  * その段階を承認できるメンバー（DMの送り先）
  */
-export async function approverIdsOf(
+export async function listApproverIds(
   db: Db,
   step: ApprovalStep,
   report: { division: Division | null; approverId: string | null; authorId: string },
 ): Promise<string[]> {
   if (step === 'designated') return report.approverId ? [report.approverId] : []
-  const leaders = await leadersExcept(db, report.authorId)
+  const leaders = await listOtherLeaders(db, report.authorId)
   return leaders.filter((user) => canApproveStep(user, step, report)).map((user) => user.id)
 }
 
 /** 役職者（部署長・本部長・代表）。自分以外 */
-function leadersExcept(db: Db, userId: string) {
+function listOtherLeaders(db: Db, userId: string) {
   return db
     .select({
       id: users.id,
@@ -158,8 +161,8 @@ function leadersExcept(db: Db, userId: string) {
 }
 
 /** 部署長が報告書の承認者として選べる人（自分以外の本部長・代表） */
-export async function approverCandidatesFor(db: Db, userId: string) {
-  const leaders = await leadersExcept(db, userId)
+export async function listApproverCandidates(db: Db, userId: string) {
+  const leaders = await listOtherLeaders(db, userId)
   return leaders
     .filter(isOfficer)
     .map(({ headOf, officer, ...member }) => ({

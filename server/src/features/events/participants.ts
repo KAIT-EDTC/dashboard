@@ -7,9 +7,9 @@ import type { AppEnv } from '../../env'
 import { badRequest, conflict, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage } from '../../middleware/auth'
-import { releaseSummaryWriter } from '../reports/summary-writer'
+import { buildReleaseWriterStatement } from '../reports/summary-writer'
 import { findEvent } from './queries'
-import { leaveAllShifts } from './shifts'
+import { buildLeaveShiftsStatement } from './shifts'
 
 type EventRow = typeof events.$inferSelect
 
@@ -84,8 +84,8 @@ export const eventRsvpRoute = new Hono<AppEnv>().put(
           .update(eventItems)
           .set({ assigneeId: null, prepared: false })
           .where(and(eq(eventItems.eventId, event.id), eq(eventItems.assigneeId, session.userId))),
-        leaveAllShifts(db, event.id, session.userId),
-        releaseSummaryWriter(db, event.id, session.userId),
+        buildLeaveShiftsStatement(db, event.id, session.userId),
+        buildReleaseWriterStatement(db, event.id, session.userId),
       ])
     }
     return c.json({ ok: true })

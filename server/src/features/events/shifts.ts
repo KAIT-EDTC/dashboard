@@ -250,7 +250,7 @@ export function listMyUpcomingShifts(db: Db, userId: string, now: string) {
 }
 
 /** 不参加にした人を、そのイベントのシフトから外す文（ほかの変更と一緒に実行する） */
-export function leaveAllShifts(db: Db, eventId: string, userId: string) {
+export function buildLeaveShiftsStatement(db: Db, eventId: string, userId: string) {
   const shiftIds = db
     .select({ id: eventShifts.id })
     .from(eventShifts)

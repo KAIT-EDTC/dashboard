@@ -7,7 +7,7 @@ import type { AppEnv } from '../../env'
 import { badRequest, conflict, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertCanManage } from '../../middleware/auth'
-import { isTargetParticipant, summaryReportOf } from './queries'
+import { isTargetParticipant, findSummaryReport } from './queries'
 
 /**
  * まとめ報告書の担当者の決め方。担当者に関わる判定と更新はこのファイルにまとめる。
@@ -30,11 +30,11 @@ export function pickSummaryWriter(input: {
 }
 
 /** イベントのまとめ報告書と、その担当者 */
-export async function summaryWriterOf(
+export async function loadSummaryAndWriter(
   db: Db,
   event: { id: string; summaryWriterId: string | null },
 ) {
-  const summary = await summaryReportOf(db, event.id)
+  const summary = await findSummaryReport(db, event.id)
   return {
     summary,
     writerId: pickSummaryWriter({
@@ -51,7 +51,7 @@ export async function summaryWriterOf(
 export const isDefaultSummaryWriter = (userId: string) => eq(events.summaryWriterId, userId)
 
 /** 不参加にした人の指名を外す文（batch に入れる）。書き始めていれば作成者が担当者なので影響しない */
-export const releaseSummaryWriter = (db: Db, eventId: string, userId: string) =>
+export const buildReleaseWriterStatement = (db: Db, eventId: string, userId: string) =>
   db
     .update(events)
     .set({ summaryWriterId: null })
@@ -64,7 +64,11 @@ const isEditable = (summary: SummaryRow) =>
  * 書きかけのまとめ報告書を新しい担当者に引き継ぐ文（batch に入れる）。
  * 所属部署と承認者は前の担当者が選んだものなので外す。提出後や担当者が変わらないときは何もしない
  */
-function handOverSummary(db: Db, summary: SummaryRow | undefined, nextWriterId: string | null) {
+function buildHandOverStatements(
+  db: Db,
+  summary: SummaryRow | undefined,
+  nextWriterId: string | null,
+) {
   if (!summary || !nextWriterId || nextWriterId === summary.authorId || !isEditable(summary))
     return []
   return [
@@ -107,13 +111,13 @@ export const eventSummaryWriterRoute = new Hono<AppEnv>().put(
         .get()
       if (!participant) throw badRequest('担当者は参加者から選んでください')
     }
-    const summary = await summaryReportOf(db, event.id)
+    const summary = await findSummaryReport(db, event.id)
     if (summary && !isEditable(summary))
       throw conflict('提出済みのまとめ報告書があるため、担当者を変更できません')
 
     await db.batch([
       db.update(events).set({ summaryWriterId: userId }).where(eq(events.id, event.id)),
-      ...handOverSummary(db, summary, userId),
+      ...buildHandOverStatements(db, summary, userId),
     ])
     return c.json({ ok: true })
   },

@@ -4,13 +4,13 @@ import type { Db } from '../../db'
 import { activityReports, reportPhotos } from '../../db/schema'
 import { buildPhotoKey } from '../../lib/storage'
 import {
-  approvedReportsOf,
+  listApprovedReports,
   isReportTarget,
-  myReportOf,
-  submissionProgress,
-  summaryMembersOf,
+  findMyReport,
+  countSubmissions,
+  listSummaryMembers,
 } from './queries'
-import { summaryWriterOf } from './summary-writer'
+import { loadSummaryAndWriter } from './summary-writer'
 
 /** イベント側（イベント詳細・削除）から使う報告書の処理 */
 
@@ -22,7 +22,7 @@ type Participant<User> = {
 }
 
 /** イベント詳細に載せる報告書の情報（活動報告書とまとめ報告書） */
-export async function reportSectionOf<User>(
+export async function buildReportSection<User>(
   db: Db,
   event: {
     id: string
@@ -35,15 +35,15 @@ export async function reportSectionOf<User>(
   userId: string,
 ) {
   const [reports, myReport, { summary, writerId }, members] = await Promise.all([
-    approvedReportsOf(db, event.id),
-    myReportOf(db, event.id, userId),
-    summaryWriterOf(db, event),
-    summaryMembersOf(db, event.id),
+    listApprovedReports(db, event.id),
+    findMyReport(db, event.id, userId),
+    loadSummaryAndWriter(db, event),
+    listSummaryMembers(db, event.id),
   ])
   const writer = writerId
-    ? (event.participants.find((p) => p.userId === writerId)?.user ?? null)
+    ? (event.participants.find((participant) => participant.userId === writerId)?.user ?? null)
     : null
-  const mine = event.participants.find((p) => p.userId === userId)
+  const myAnswer = event.participants.find((participant) => participant.userId === userId)
   return {
     /** 承認済みの活動報告書と、自分の報告書の状態 */
     reports,
@@ -51,8 +51,8 @@ export async function reportSectionOf<User>(
     /** 参加した人は、イベントが始まったら報告書を書ける（報告書を書かない種類は除く。まとめ報告書の担当者は書かなくてよい） */
     canWriteReport:
       hasReport &&
-      !!mine &&
-      isReportTarget(mine) &&
+      !!myAnswer &&
+      isReportTarget(myAnswer) &&
       event.startsAt <= getNowInJst() &&
       writerId !== userId,
     /** まとめ報告書。下書きは担当者にだけ見せる */
@@ -66,17 +66,17 @@ export async function reportSectionOf<User>(
           : null,
       /** 書き始めたか（提出前に担当を替えられるかの目安） */
       started: !!summary,
-      ...submissionProgress(members, writerId),
+      ...countSubmissions(members, writerId),
     },
   }
 }
 
 /** イベントのまとめ報告書の写真（R2 のキー）。イベントを消す前に集めておく */
-export async function summaryPhotoKeysOf(db: Db, eventId: string): Promise<string[]> {
+export async function listSummaryPhotoKeys(db: Db, eventId: string): Promise<string[]> {
   const photos = await db
     .select({ reportId: reportPhotos.reportId, fileName: reportPhotos.fileName })
     .from(reportPhotos)
     .innerJoin(activityReports, eq(activityReports.id, reportPhotos.reportId))
     .where(eq(activityReports.eventId, eventId))
-  return photos.map((p) => buildPhotoKey(p.reportId, p.fileName))
+  return photos.map((participant) => buildPhotoKey(participant.reportId, participant.fileName))
 }

@@ -15,7 +15,7 @@ import { runInBackground } from '../../lib/background'
 import { badRequest } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertCanManage, requireAuth } from '../../middleware/auth'
-import { summaryPhotoKeysOf } from '../reports/for-events'
+import { listSummaryPhotoKeys } from '../reports/for-events'
 import { eventSummaryWriterRoute } from '../reports/summary-writer'
 import { eventCategoriesRoute } from './categories'
 import { eventLightReportsRoute } from './light-reports'
@@ -161,7 +161,7 @@ export const eventsRoute = new Hono<AppEnv>()
         .select({ r2Key: eventAttachments.r2Key })
         .from(eventAttachments)
         .where(eq(eventAttachments.eventId, event.id)),
-      summaryPhotoKeysOf(db, event.id),
+      listSummaryPhotoKeys(db, event.id),
     ])
     await db.delete(events).where(eq(events.id, event.id))
     // イベントは先に消えているので、R2の削除に失敗しても画面上は残らない（実体だけが残る）

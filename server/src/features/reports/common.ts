@@ -56,13 +56,13 @@ type ApprovalValues = Partial<
  * 報告書の種類ごとの表と、通知に載せる要約の作り方。
  * 提出・取り消し・承認の処理は、これを受け取って活動報告書・まとめ報告書と年間報告書で同じものを使う
  */
-export type ReportStore<T extends ReportTable> = {
-  reports: T
+export type ReportDefinition<Table extends ReportTable> = {
+  reports: Table
   reviews: typeof activityReportReviews | typeof annualReportReviews
   comments: typeof activityReportComments | typeof annualReportComments
-  summaryOf: (db: Db, report: T['$inferSelect']) => Promise<ReportSummary>
+  buildSummary: (db: Db, report: Table['$inferSelect']) => Promise<ReportSummary>
   /** その報告書で範囲コメントできる項目 */
-  commentableFields: (report: T['$inferSelect']) => readonly CommentableField[]
+  commentableFields: (report: Table['$inferSelect']) => readonly CommentableField[]
 }
 
 /** kind を指定すると、その種類でなければ見つからない扱いにする */
@@ -80,7 +80,7 @@ export function assertEditable(
   if (!isEditableStatus(report.status)) throw conflict('提出済みの報告書は編集できません')
 }
 
-export async function nameOf(db: Db, userId: string): Promise<string> {
+export async function findUserName(db: Db, userId: string): Promise<string> {
   const user = await db
     .select({ lastName: users.lastName, firstName: users.firstName })
     .from(users)
@@ -115,12 +115,12 @@ export async function assertApprover(db: Db, userId: string, approverId: string 
 }
 
 /** 状態が変わっていないことを条件に更新する（同時に承認・再提出された場合に上書きしない） */
-export async function updateIfUnchanged<T extends ReportTable>(
+export async function updateIfUnchanged<Table extends ReportTable>(
   db: Db,
-  table: T,
+  table: Table,
   report: { id: string; currentStep: number },
   from: readonly ReportStatus[],
-  values: Partial<T['$inferInsert']> | ApprovalValues,
+  values: Partial<Table['$inferInsert']> | ApprovalValues,
 ) {
   // 条件と承認の流れの列はどの表にも同じ名前・型であるので、活動報告書の表として組み立てる
   const updated = await db
@@ -139,10 +139,10 @@ export async function updateIfUnchanged<T extends ReportTable>(
 }
 
 /** 通知に載せる報告書の要約 */
-export async function summaryOf(db: Db, report: ReportRow): Promise<ReportSummary> {
+export async function buildReportSummary(db: Db, report: ReportRow): Promise<ReportSummary> {
   const [event, authorName] = await Promise.all([
     db.select({ title: events.title }).from(events).where(eq(events.id, report.eventId)).get(),
-    nameOf(db, report.authorId),
+    findUserName(db, report.authorId),
   ])
   return {
     id: report.id,
@@ -156,11 +156,11 @@ export async function summaryOf(db: Db, report: ReportRow): Promise<ReportSummar
 }
 
 /** 活動報告書・まとめ報告書 */
-export const activityReportStore: ReportStore<typeof activityReports> = {
+export const activityReportDefinition: ReportDefinition<typeof activityReports> = {
   reports: activityReports,
   reviews: activityReportReviews,
   comments: activityReportComments,
-  summaryOf,
+  buildSummary: buildReportSummary,
   commentableFields: (report) => COMMENTABLE_FIELDS_BY_KIND[report.kind],
 }
 
@@ -168,12 +168,12 @@ export const activityReportStore: ReportStore<typeof activityReports> = {
  * 提出する。部署長以外（副部長・本部長・代表を含む）は所属部署の部署長、部署長は自分以外の本部長か代表から選んだ承認者が承認する。
  * input は提出時の内容（下書きの保存も兼ねる）
  */
-export async function submitReport<T extends ReportTable>(
+export async function submitReport<Table extends ReportTable>(
   c: Context<AppEnv>,
   db: Db,
-  store: ReportStore<T>,
-  report: T['$inferSelect'],
-  input: Partial<T['$inferInsert']> & { division: Division; approverId: string | null },
+  definition: ReportDefinition<Table>,
+  report: Table['$inferSelect'],
+  input: Partial<Table['$inferInsert']> & { division: Division; approverId: string | null },
 ) {
   const session = c.get('session')
   const approvalSteps = decideApprovalSteps(session)
@@ -181,7 +181,7 @@ export async function submitReport<T extends ReportTable>(
   if (designated && !input.approverId) throw badRequest('承認者を選んでください')
   const approverId = designated ? input.approverId : null
   await assertApprover(db, session.userId, approverId)
-  await updateIfUnchanged(db, store.reports, report, EDITABLE_REPORT_STATUSES, {
+  await updateIfUnchanged(db, definition.reports, report, EDITABLE_REPORT_STATUSES, {
     ...input,
     approverId,
     status: 'submitted',
@@ -190,7 +190,11 @@ export async function submitReport<T extends ReportTable>(
     currentStep: 0,
   })
 
-  const summary = await store.summaryOf(db, { ...report, division: input.division, approverId })
+  const summary = await definition.buildSummary(db, {
+    ...report,
+    division: input.division,
+    approverId,
+  })
   runInBackground(
     c,
     notifyAwaitingReview(
@@ -204,16 +208,16 @@ export async function submitReport<T extends ReportTable>(
 }
 
 /** 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ */
-export async function withdrawReport<T extends ReportTable>(
+export async function withdrawReport<Table extends ReportTable>(
   c: Context<AppEnv>,
   db: Db,
-  store: ReportStore<T>,
-  report: T['$inferSelect'],
+  definition: ReportDefinition<Table>,
+  report: Table['$inferSelect'],
 ) {
   if (report.authorId !== c.get('session').userId) throw forbidden()
   if (report.status !== 'submitted')
     throw conflict('承認待ちの報告書ではありません。ページを再読み込みしてください。')
-  await updateIfUnchanged(db, store.reports, report, ['submitted'], { status: 'draft' })
+  await updateIfUnchanged(db, definition.reports, report, ['submitted'], { status: 'draft' })
 }
 
 /**
@@ -233,11 +237,11 @@ type InlineComment = Extract<ReviewInput, { decision: 'reject' }>['comments'][nu
  * 3. 確認の記録（誰が・どう判断したか・コメント）を残す
  * 4. 次の承認者か本人に Discord で知らせる
  */
-export async function reviewReport<T extends ReportTable>(
+export async function reviewReport<Table extends ReportTable>(
   c: Context<AppEnv>,
   db: Db,
-  store: ReportStore<T>,
-  report: T['$inferSelect'],
+  definition: ReportDefinition<Table>,
+  report: Table['$inferSelect'],
   input: ReviewInput,
 ) {
   const session = c.get('session')
@@ -246,27 +250,27 @@ export async function reviewReport<T extends ReportTable>(
 
   // 本文の一部を選んで付けたコメント。付けられるのは修正を依頼するときだけ
   const inlineComments = input.decision === 'reject' ? input.comments : []
-  assertCommentsMatchText(store, report, inlineComments)
+  assertCommentsMatchText(definition, report, inlineComments)
 
   const result = decideReviewResult(report, input.decision)
   await updateIfUnchanged(
     db,
-    store.reports,
+    definition.reports,
     report,
     ['submitted'],
     buildReviewedValues(report, result),
   )
-  await saveReview(db, store, report, session.userId, input, inlineComments)
-  await notifyReviewResult(c, db, store, report, result, input.comment, inlineComments.length)
+  await saveReview(db, definition, report, session.userId, input, inlineComments)
+  await notifyReviewResult(c, db, definition, report, result, input.comment, inlineComments.length)
 }
 
 /** コメントが指す範囲の文章が、いまの報告書の本文と同じか確かめる */
-function assertCommentsMatchText<T extends ReportTable>(
-  store: ReportStore<T>,
-  report: T['$inferSelect'],
+function assertCommentsMatchText<Table extends ReportTable>(
+  definition: ReportDefinition<Table>,
+  report: Table['$inferSelect'],
   inlineComments: InlineComment[],
 ) {
-  const commentableFields = store.commentableFields(report)
+  const commentableFields = definition.commentableFields(report)
   // 項目の名前（content など）から本文を取り出せるようにする。報告書の種類によって無い項目もある
   const texts = report as Partial<Record<CommentableField, string>>
 
@@ -303,17 +307,17 @@ function buildReviewedValues(
 }
 
 /** 確認の記録と、本文に付けたコメントを保存する */
-async function saveReview<T extends ReportTable>(
+async function saveReview<Table extends ReportTable>(
   db: Db,
-  store: ReportStore<T>,
-  report: T['$inferSelect'],
+  definition: ReportDefinition<Table>,
+  report: Table['$inferSelect'],
   reviewerId: string,
   input: ReviewInput,
   inlineComments: InlineComment[],
 ) {
   // 年間報告書の表も同じ列を持つので、活動報告書の表として扱う
-  const reviewTable = store.reviews as typeof activityReportReviews
-  const commentTable = store.comments as typeof activityReportComments
+  const reviewTable = definition.reviews as typeof activityReportReviews
+  const commentTable = definition.comments as typeof activityReportComments
 
   const reviewId = crypto.randomUUID()
   const insertReview = db.insert(reviewTable).values({
@@ -332,19 +336,19 @@ async function saveReview<T extends ReportTable>(
 }
 
 /** 確認の結果を Discord で知らせる。修正依頼と承認の完了は本人に、途中の承認は次の承認者に送る */
-async function notifyReviewResult<T extends ReportTable>(
+async function notifyReviewResult<Table extends ReportTable>(
   c: Context<AppEnv>,
   db: Db,
-  store: ReportStore<T>,
-  report: T['$inferSelect'],
+  definition: ReportDefinition<Table>,
+  report: Table['$inferSelect'],
   result: ReviewResult,
   comment: string,
   inlineCount: number,
 ) {
-  const summary = await store.summaryOf(db, report)
+  const summary = await definition.buildSummary(db, report)
 
   if (result === 'rejected') {
-    const reviewerName = await nameOf(db, c.get('session').userId)
+    const reviewerName = await findUserName(db, c.get('session').userId)
     const step = report.approvalSteps[report.currentStep]
     const review = { reviewerName, step, comment, inlineCount }
     runInBackground(c, notifyRejected(c.env, db, summary, review))

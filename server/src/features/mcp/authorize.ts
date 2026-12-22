@@ -18,7 +18,7 @@ import { readSessionUserId } from '../auth/session'
  */
 export const authorizeRoute = new Hono<AppEnv>()
   .get('/', async (c) => {
-    const member = await signedInMember(c.env, await readSessionUserId(c))
+    const member = await findSignedInMember(c.env, await readSessionUserId(c))
     if (!member) {
       const url = new URL(c.req.url)
       return c.redirect(`/api/auth/login?next=${encodeURIComponent(url.pathname + url.search)}`)
@@ -30,18 +30,18 @@ export const authorizeRoute = new Hono<AppEnv>()
       const details = await oauth.describeConsent(request)
       const consent = await oauth.beginConsent(request)
       consent.headers.set('Content-Type', 'text/html; charset=utf-8')
-      return new Response(String(consentPage(details, consent.handle, member.name)), {
+      return new Response(String(renderConsentPage(details, consent.handle, member.name)), {
         headers: consent.headers,
       })
     } catch (error) {
-      return authorizeError(error)
+      return handleAuthorizeError(error)
     }
   })
 
   .post('/', async (c) => {
-    const member = await signedInMember(c.env, await readSessionUserId(c))
+    const member = await findSignedInMember(c.env, await readSessionUserId(c))
     if (!member)
-      return messagePage('ログインの有効期限が切れました。接続をやり直してください。', 401)
+      return renderMessagePage('ログインの有効期限が切れました。接続をやり直してください。', 401)
     try {
       const oauth = c.env.OAUTH_PROVIDER
       const form = await c.req.formData()
@@ -61,7 +61,7 @@ export const authorizeRoute = new Hono<AppEnv>()
       approved.headers.set('Location', redirectTo)
       return new Response(null, { status: 302, headers: approved.headers })
     } catch (error) {
-      return authorizeError(error)
+      return handleAuthorizeError(error)
     }
   })
 
@@ -69,7 +69,7 @@ export const authorizeRoute = new Hono<AppEnv>()
 export type McpProps = { userId: string }
 
 /** ログイン中で、登録済みのメンバー。退会していれば null */
-async function signedInMember(env: AppEnv['Bindings'], userId: string | null) {
+async function findSignedInMember(env: AppEnv['Bindings'], userId: string | null) {
   if (!userId) return null
   const user = await createDb(env)
     .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
@@ -80,8 +80,8 @@ async function signedInMember(env: AppEnv['Bindings'], userId: string | null) {
 }
 
 /** クライアント名などはクライアントが自分で名乗った値なので、html`` で必ずエスケープする */
-function consentPage(details: ConsentDescription, handle: string, memberName: string) {
-  return layout(
+function renderConsentPage(details: ConsentDescription, handle: string, memberName: string) {
+  return renderPage(
     `${details.clientName} に接続を許可しますか`,
     html`<h1>${details.clientName} に接続を許可しますか</h1>
       <p>許可すると、${details.clientName} が <strong>${memberName}</strong> さんとしてダッシュボードを操作できるようになります（イベントの確認・出欠の回答・イベントの登録など）。</p>
@@ -106,14 +106,14 @@ function consentPage(details: ConsentDescription, handle: string, memberName: st
   )
 }
 
-function messagePage(message: string, status: number) {
-  return new Response(String(layout('MCP の接続', html`<p>${message}</p>`)), {
+function renderMessagePage(message: string, status: number) {
+  return new Response(String(renderPage('MCP の接続', html`<p>${message}</p>`)), {
     status,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   })
 }
 
-function layout(title: string, body: unknown) {
+function renderPage(title: string, body: unknown) {
   return html`<!doctype html>
     <html lang="ja">
       <head>
@@ -135,15 +135,15 @@ function layout(title: string, body: unknown) {
 }
 
 /** 接続の要求が正しくないとき。クライアントへ戻してよいと確かめられたときだけリダイレクトする */
-function authorizeError(error: unknown) {
+function handleAuthorizeError(error: unknown) {
   if (error instanceof AuthorizationError && error.redirectTo)
     return Response.redirect(error.redirectTo, 302)
   if (error instanceof AuthorizationError)
-    return messagePage(
+    return renderMessagePage(
       `接続できませんでした（${error.description}）。接続をやり直してください。`,
       400,
     )
   if (error instanceof CimdFetchError)
-    return messagePage('接続しようとしているアプリの情報を確認できませんでした。', 400)
+    return renderMessagePage('接続しようとしているアプリの情報を確認できませんでした。', 400)
   throw error
 }

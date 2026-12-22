@@ -13,7 +13,7 @@ import {
 import type { Session } from '../../env'
 import { notFound } from '../../lib/errors'
 import { canManage } from '../../middleware/auth'
-import { reportSectionOf } from '../reports/for-events'
+import { buildReportSection } from '../reports/for-events'
 import { sortDivisions } from './event-list'
 import { findLightReportBlocker, listLightReports } from './light-reports'
 import { findTargetMembers } from './targets'
@@ -27,7 +27,7 @@ export async function loadEventDetail(db: Db, eventId: string, session: Session)
 
   const [category, reportSection, lightReports] = await Promise.all([
     findCategoryDisplay(db, event.category),
-    reportSectionOf(db, event, event.reportMode === 'full', userId),
+    buildReportSection(db, event, event.reportMode === 'full', userId),
     listLightReports(db, event.id),
   ])
 

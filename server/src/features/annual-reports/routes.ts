@@ -36,12 +36,12 @@ import {
   assertApprover,
   assertEditable,
   assertOwnDivision,
-  nameOf,
+  findUserName,
   reviewReport,
   submitReport,
   updateIfUnchanged,
   withdrawReport,
-  type ReportStore,
+  type ReportDefinition,
 } from '../reports/common'
 
 /**
@@ -51,7 +51,7 @@ import {
 
 type AnnualReportRow = typeof annualReports.$inferSelect
 
-const titleOf = (fiscalYear: number) => `${fiscalYear}年度 ${ANNUAL_REPORT_LABEL}`
+const buildTitle = (fiscalYear: number) => `${fiscalYear}年度 ${ANNUAL_REPORT_LABEL}`
 
 async function findAnnualReport(db: Db, id: string): Promise<AnnualReportRow> {
   const report = await db.select().from(annualReports).where(eq(annualReports.id, id)).get()
@@ -61,16 +61,16 @@ async function findAnnualReport(db: Db, id: string): Promise<AnnualReportRow> {
 
 /** 通知に載せる要約 */
 /** 承認の流れ・範囲コメント・通知は、活動報告書と同じ処理にこれを渡して使う */
-const annualReportStore: ReportStore<typeof annualReports> = {
+const annualReportDefinition: ReportDefinition<typeof annualReports> = {
   reports: annualReports,
   reviews: annualReportReviews,
   comments: annualReportComments,
-  summaryOf: async (db, report) => ({
+  buildSummary: async (db, report) => ({
     id: report.id,
     kind: 'annual',
     authorId: report.authorId,
-    eventTitle: titleOf(report.fiscalYear),
-    authorName: await nameOf(db, report.authorId),
+    eventTitle: buildTitle(report.fiscalYear),
+    authorName: await findUserName(db, report.authorId),
     division: report.division,
     approverId: report.approverId,
   }),
@@ -78,7 +78,7 @@ const annualReportStore: ReportStore<typeof annualReports> = {
 }
 
 /** 自分のその年度の報告書 */
-function myReportOf(db: Db, userId: string, fiscalYear: number) {
+function findMyReport(db: Db, userId: string, fiscalYear: number) {
   return db
     .select({ id: annualReports.id })
     .from(annualReports)
@@ -87,14 +87,14 @@ function myReportOf(db: Db, userId: string, fiscalYear: number) {
 }
 
 /** 年度と、その提出期限・出し始める日 */
-const yearInfo = (fiscalYear: number) => ({
+const buildYearInfo = (fiscalYear: number) => ({
   fiscalYear,
   deadline: getAnnualReportDeadline(fiscalYear),
   opensOn: getAnnualReportOpenDate(fiscalYear),
 })
 
 /** 入部（ダッシュボードに登録）した日（日本時間） */
-const joinedOnOf = (createdAt: string) => getTodayInJst(new Date(createdAt))
+const getJoinedDate = (createdAt: string) => getTodayInJst(new Date(createdAt))
 
 /** その年度の年間報告書を新しく書けるか（出し始めた年度で、その期限までに入部していた） */
 async function assertCanWrite(db: Db, userId: string, fiscalYear: number) {
@@ -103,7 +103,7 @@ async function assertCanWrite(db: Db, userId: string, fiscalYear: number) {
     .from(users)
     .where(eq(users.id, userId))
     .get()
-  if (!user || !listAnnualReportYears(joinedOnOf(user.createdAt)).includes(fiscalYear)) {
+  if (!user || !listAnnualReportYears(getJoinedDate(user.createdAt)).includes(fiscalYear)) {
     throw badRequest(`${fiscalYear}年度の年間報告書は書けません`)
   }
 }
@@ -137,15 +137,15 @@ export const annualReportsRoute = new Hono<AppEnv>()
     ])
     // 書く年度でなくても、書いた報告書があれば入れる
     const years = new Set([
-      ...(user ? listAnnualReportYears(joinedOnOf(user.createdAt)) : []),
-      ...reports.map((r) => r.fiscalYear),
+      ...(user ? listAnnualReportYears(getJoinedDate(user.createdAt)) : []),
+      ...reports.map((report) => report.fiscalYear),
     ])
     const targets = [...years]
       .sort((a, b) => b - a)
       .map((fiscalYear) => {
-        const report = reports.find((r) => r.fiscalYear === fiscalYear)
+        const report = reports.find((report) => report.fiscalYear === fiscalYear)
         return {
-          ...yearInfo(fiscalYear),
+          ...buildYearInfo(fiscalYear),
           reportId: report?.id ?? null,
           reportStatus: report?.status ?? null,
           division: report?.division ?? null,
@@ -177,7 +177,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
       where: eq(annualReports.status, 'submitted'),
       orderBy: asc(annualReports.submittedAt),
     })
-    return c.json({ reports: submitted.filter((r) => canReviewNow(session, r)) })
+    return c.json({ reports: submitted.filter((report) => canReviewNow(session, report)) })
   })
 
   // 提出状況: 出し始めた年度ごとに、書く人全員の状況（中身は見せない。下書きは未提出扱い）。新しい順
@@ -202,20 +202,26 @@ export const annualReportsRoute = new Hono<AppEnv>()
     ])
     // 書く年度に加えて、誰かが書いた報告書がある年度も出す（まだ出し始めていない年度は除く）
     const latest = getLatestOpenAnnualReportYear()
-    const yearSet = new Set(reports.map((r) => r.fiscalYear).filter((year) => year <= latest))
+    const yearSet = new Set(
+      reports.map((report) => report.fiscalYear).filter((year) => year <= latest),
+    )
     for (let year = latest; year >= ANNUAL_REPORT_FIRST_YEAR; year--) yearSet.add(year)
     const years = [...yearSet].sort((a, b) => b - a)
 
     return c.json({
       years: years.map((fiscalYear) => {
         const reportOf = new Map(
-          reports.filter((r) => r.fiscalYear === fiscalYear).map((r) => [r.authorId, r]),
+          reports
+            .filter((report) => report.fiscalYear === fiscalYear)
+            .map((report) => [report.authorId, report]),
         )
         return {
-          ...yearInfo(fiscalYear),
+          ...buildYearInfo(fiscalYear),
           members: members
             .filter(
-              (m) => writesAnnualReport(joinedOnOf(m.createdAt), fiscalYear) || reportOf.has(m.id),
+              (member) =>
+                writesAnnualReport(getJoinedDate(member.createdAt), fiscalYear) ||
+                reportOf.has(member.id),
             )
             .map(({ createdAt: _, ...user }) => {
               const report = reportOf.get(user.id)
@@ -273,13 +279,13 @@ export const annualReportsRoute = new Hono<AppEnv>()
           reportId ? eq(annualReports.id, reportId) : undefined,
         ),
       })
-      const privileged = session.role === 'admin' || isLeader(session)
+      const canSeeAllStudentIds = session.role === 'admin' || isLeader(session)
       const reports = rows
         .map(({ author: { studentId, ...author }, ...report }) => ({
           ...report,
           author: {
             ...author,
-            studentId: privileged || report.authorId === session.userId ? studentId : null,
+            studentId: canSeeAllStudentIds || report.authorId === session.userId ? studentId : null,
           },
         }))
         .sort(
@@ -296,7 +302,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     const db = createDb(c.env)
     const fiscalYear = c.req.valid('query').fiscalYear ?? getLatestOpenAnnualReportYear()
-    const existing = await myReportOf(db, userId, fiscalYear)
+    const existing = await findMyReport(db, userId, fiscalYear)
     if (existing) return c.json({ existingId: existing.id, draft: null })
     await assertCanWrite(db, userId, fiscalYear)
 
@@ -314,7 +320,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     return c.json({
       existingId: null,
       draft: {
-        ...yearInfo(fiscalYear),
+        ...buildYearInfo(fiscalYear),
         author,
         // 所属部署が1つなら最初から選んでおく
         division: divisions.length === 1 ? divisions[0].division : null,
@@ -327,7 +333,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const { fiscalYear, ...content } = c.req.valid('json')
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    if (await myReportOf(db, userId, fiscalYear))
+    if (await findMyReport(db, userId, fiscalYear))
       throw conflict(
         `${fiscalYear}年度の年間報告書はすでにあります。ページを再読み込みしてください。`,
       )
@@ -400,14 +406,19 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const report = await findAnnualReport(db, c.req.param('id'))
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-    await submitReport(c, db, annualReportStore, report, input)
+    await submitReport(c, db, annualReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
   // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ
   .post('/:id/withdraw', async (c) => {
     const db = createDb(c.env)
-    await withdrawReport(c, db, annualReportStore, await findAnnualReport(db, c.req.param('id')))
+    await withdrawReport(
+      c,
+      db,
+      annualReportDefinition,
+      await findAnnualReport(db, c.req.param('id')),
+    )
     return c.json({ ok: true })
   })
 
@@ -416,7 +427,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     await reviewReport(
       c,
       db,
-      annualReportStore,
+      annualReportDefinition,
       await findAnnualReport(db, c.req.param('id')),
       c.req.valid('json'),
     )
