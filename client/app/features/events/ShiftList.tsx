@@ -13,32 +13,38 @@ import type { EventDetail, EventShift } from './types'
 
 type Props = { event: EventDetail; userId: string }
 
-/** 終わりが同じ日なら時刻だけ */
-const formatShiftTime = (shift: EventShift) =>
-  `${shift.startsAt.slice(11)}〜${shift.startsAt.slice(0, 10) === shift.endsAt.slice(0, 10) ? shift.endsAt.slice(11) : `${formatDate(shift.endsAt)} ${shift.endsAt.slice(11)}`}`
+/** 「13:00〜15:00」のような表記。日をまたぐときは、終わりに日付も付ける */
+function formatShiftTime(shift: EventShift): string {
+  const startTime = shift.startsAt.slice(11)
+  const endTime = shift.endsAt.slice(11)
+  const sameDay = shift.startsAt.slice(0, 10) === shift.endsAt.slice(0, 10)
+  if (sameDay) return `${startTime}〜${endTime}`
+  return `${startTime}〜${formatDate(shift.endsAt)} ${endTime}`
+}
 
 /** 出られない時間（1時間ごと）を続いている範囲ごとにまとめる（例: 11〜13時） */
 function formatHourRanges(slots: string[]): string[] {
-  const hours = slots.map((slot) => Number(slot.slice(11, 13)))
-  const ranges: string[] = []
-  for (let i = 0; i < hours.length; i++) {
-    let j = i
-    while (j + 1 < hours.length && hours[j + 1] === hours[j] + 1) j++
-    ranges.push(`${hours[i]}〜${hours[j] + 1}時`)
-    i = j
+  const ranges: { start: number; end: number }[] = []
+  for (const slot of slots) {
+    const hour = Number(slot.slice(11, 13))
+    const lastRange = ranges.at(-1)
+    // 直前の範囲の終わりから始まる時間なら、その範囲を 1 時間のばす
+    if (lastRange && lastRange.end === hour) lastRange.end = hour + 1
+    else ranges.push({ start: hour, end: hour + 1 })
   }
-  return ranges
+  return ranges.map((range) => `${range.start}〜${range.end}時`)
 }
 
 /** 入っている人。自分なら色を変える */
 function MemberChip({
   member,
   mine,
-  away: awaySlots,
+  awaySlots,
 }: {
   member: EventShift['members'][number]
   mine: boolean
-  away: string[]
+  /** 入っている時間のうち、出られないもの（1 時間ごとの開始日時） */
+  awaySlots: string[]
 }) {
   return (
     <li
@@ -80,8 +86,9 @@ function ShiftRow({
 }) {
   const fetcher = useFetcher<FormErrors>()
   const busy = fetcher.state !== 'idle'
-  const hours = new Set(listShiftHours(shift))
+  const shiftSlots = new Set(listShiftHours(shift))
   const joined = shift.members.some((member) => member.userId === userId)
+  /** true で入る、false で外れる */
   const submitJoined = (value: boolean) =>
     fetcher.submit(
       { intent: 'join-shift', shiftId: shift.id, joined: String(value) },
@@ -143,7 +150,9 @@ function ShiftRow({
                 key={member.userId}
                 member={member}
                 mine={member.userId === userId}
-                away={findUnavailableSlots(member.userId).filter((slot) => hours.has(slot))}
+                awaySlots={findUnavailableSlots(member.userId).filter((slot) =>
+                  shiftSlots.has(slot),
+                )}
               />
             ))}
           </ul>
@@ -168,7 +177,7 @@ function ShiftRow({
   )
 }
 
-/** シフトの枠（イベントの設定から作る）と、入っている人。参加・未定の人は自分で入る／外れる */
+/** シフト（イベントの設定から作る、担当する時間の区切り）と、入っている人。参加・未定の人は自分で入る／外れる */
 export function ShiftList({ event, userId }: Props) {
   // シフトなしのイベントには出さない（イベントの編集で「シフトを組む」にする）
   if (!event.hasShifts) return null

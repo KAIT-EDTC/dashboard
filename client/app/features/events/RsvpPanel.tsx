@@ -5,7 +5,7 @@ import { Alert } from '~/components/ui/Alert'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { inputStyle } from '~/components/ui/Field'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 import type { EventDetail } from './types'
 
 const optionStyle = css({
@@ -44,7 +44,7 @@ export function RsvpPanel({
   // 回答し忘れたまま始まったイベントは、後から報告書を書けるように期限後でも回答できる
   const lateAnswer = pastDeadline && !myAnswer && event.startsAt <= now
   const closed = pastDeadline && !lateAnswer
-  const error = fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
+  const error = getErrorMessage(fetcher.data)
 
   return (
     <Card title="出欠">

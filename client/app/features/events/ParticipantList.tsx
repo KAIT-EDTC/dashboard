@@ -19,8 +19,11 @@ function ParticipantToggles({
   const fetcher = useFetcher()
   // 送信中は送信した値を表示して、チェックの反応を即座に見せる
   const pending = fetcher.formData
-  const isChecked = (name: 'attended' | 'paid') =>
-    pending?.has(name) ? pending.get(name) === 'true' : participant[name]
+  const isChecked = (name: 'attended' | 'paid') => {
+    // フォームで送る値は文字列なので、チェックありは 'true' になっている
+    if (pending?.has(name)) return pending.get(name) === 'true'
+    return participant[name]
+  }
   const toggle = (name: 'attended' | 'paid', checked: boolean) =>
     fetcher.submit(
       { intent: 'update-participant', userId: participant.userId, [name]: String(checked) },

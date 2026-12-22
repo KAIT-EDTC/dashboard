@@ -14,11 +14,6 @@
       "count": 1
     }
   },
-  "client/app/features/events/ItemList.tsx": {
-    "no-nested-ternary": {
-      "count": 3
-    }
-  },
   "client/app/features/reports/ApprovalProgress.tsx": {
     "no-nested-ternary": {
       "count": 2

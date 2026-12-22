@@ -11,7 +11,7 @@ import { Dialog } from '~/components/ui/Dialog'
 import { Checkbox, SelectField, TextField } from '~/components/ui/Field'
 import { EditIcon, PackageIcon, PlusIcon, TrashIcon, UsersIcon } from '~/components/ui/Icons'
 import { EmptyState } from '~/components/ui/EmptyState'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 import { formatFullName } from '~/lib/format'
 import type { EventDetail, EventItem } from './types'
 
@@ -24,10 +24,18 @@ export function parseBringer(bringer: string): { kind: ItemKind; assigneeId: str
   return { kind: 'shared', assigneeId: bringer || null }
 }
 
-const getBringer = (item: EventItem) => (item.kind === 'personal' ? 'all' : (item.assigneeId ?? ''))
+/** 持ち物のデータから、フォーム上の「持っていく人」の値を作る（parseBringer の逆） */
+function getBringer(item: EventItem): string {
+  if (item.kind === 'personal') return 'all'
+  return item.assigneeId ?? ''
+}
 
 /** 未定 → 担当者あり → 参加者全員 の順に並べる（同順位は元の順序） */
-const getSortOrder = (item: EventItem) => (item.kind === 'personal' ? 2 : item.assigneeId ? 1 : 0)
+function getSortOrder(item: EventItem): number {
+  if (item.kind === 'personal') return 2
+  if (item.assigneeId) return 1
+  return 0
+}
 
 function BringerOptions({ candidates }: { candidates: Participants }) {
   return (
@@ -96,7 +104,8 @@ function MyItemRow({ item }: { item: EventItem }) {
   const releasing = busy && fetcher.formData?.has('assigneeId')
   // 送信中は押した後の状態を先に見せる
   const pendingPrepared = fetcher.formData?.get('prepared')
-  const prepared = pendingPrepared != null ? pendingPrepared === 'true' : item.prepared
+  const isSendingPrepared = pendingPrepared != null
+  const prepared = isSendingPrepared ? pendingPrepared === 'true' : item.prepared
   const submit = (fields: Record<string, string>) =>
     fetcher.submit({ intent: 'update-item', itemId: item.id, ...fields }, { method: 'post' })
 
@@ -209,7 +218,7 @@ const listRowStyle = css({
 
 const cellStyles = {
   name: css({ gridColumn: '1', gridRow: '1', [WIDE]: { gridColumn: '1', gridRow: '1' } }),
-  who: css({ gridColumn: '1', gridRow: '2', [WIDE]: { gridColumn: '2', gridRow: '1' } }),
+  bringer: css({ gridColumn: '1', gridRow: '2', [WIDE]: { gridColumn: '2', gridRow: '1' } }),
   status: css({
     gridColumn: '2',
     gridRow: '1',
@@ -224,7 +233,7 @@ const cellStyles = {
   }),
 }
 
-const whoStyle = css({
+const bringerStyle = css({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'xs',
@@ -236,6 +245,55 @@ function ItemStatus({ item }: { item: EventItem }) {
   if (item.kind === 'personal') return null
   if (!item.assigneeId) return <Badge tone="warning">募集中</Badge>
   return item.prepared ? <Badge tone="success">準備済み</Badge> : <Badge>未準備</Badge>
+}
+
+/** 持っていく人の欄。決まっていなければ、名乗り出るボタンを置く */
+function ItemBringer({
+  item,
+  userId,
+  canClaim,
+  busy,
+  onClaim,
+}: {
+  item: EventItem
+  userId: string
+  canClaim: boolean
+  busy: boolean
+  onClaim: () => void
+}) {
+  if (item.kind === 'personal') {
+    return (
+      <span className={cx(bringerStyle, css({ color: 'fg.muted' }))}>
+        <UsersIcon size={18} />
+        参加者全員
+      </span>
+    )
+  }
+  if (item.assignee) {
+    return (
+      <span className={bringerStyle}>
+        <Avatar user={item.assignee} size={22} />
+        {formatFullName(item.assignee)}
+        {item.assigneeId === userId && (
+          <span className={css({ color: 'fg.muted' })}>（あなた）</span>
+        )}
+      </span>
+    )
+  }
+  if (canClaim) {
+    return (
+      <Button
+        size="sm"
+        variant="primary"
+        loading={busy}
+        onClick={onClaim}
+        aria-label={`${item.name}を自分が持っていく`}
+      >
+        自分が持っていく
+      </Button>
+    )
+  }
+  return <span className={cx(bringerStyle, css({ color: 'fg.muted' }))}>未定</span>
 }
 
 function ItemRow({
@@ -266,39 +324,19 @@ function ItemRow({
         <ItemText item={item} />
       </div>
 
-      <div className={cellStyles.who}>
-        {item.kind === 'personal' ? (
-          <span className={cx(whoStyle, css({ color: 'fg.muted' }))}>
-            <UsersIcon size={18} />
-            参加者全員
-          </span>
-        ) : item.assignee ? (
-          <span className={whoStyle}>
-            <Avatar user={item.assignee} size={22} />
-            {formatFullName(item.assignee)}
-            {item.assigneeId === userId && (
-              <span className={css({ color: 'fg.muted' })}>（あなた）</span>
-            )}
-          </span>
-        ) : canClaim ? (
-          // 担当者の欄に、名乗り出るボタンを置く
-          <Button
-            size="sm"
-            variant="primary"
-            loading={busy}
-            onClick={() =>
-              fetcher.submit(
-                { intent: 'update-item', itemId: item.id, assigneeId: userId },
-                { method: 'post' },
-              )
-            }
-            aria-label={`${item.name}を自分が持っていく`}
-          >
-            自分が持っていく
-          </Button>
-        ) : (
-          <span className={cx(whoStyle, css({ color: 'fg.muted' }))}>未定</span>
-        )}
+      <div className={cellStyles.bringer}>
+        <ItemBringer
+          item={item}
+          userId={userId}
+          canClaim={canClaim}
+          busy={busy}
+          onClaim={() =>
+            fetcher.submit(
+              { intent: 'update-item', itemId: item.id, assigneeId: userId },
+              { method: 'post' },
+            )
+          }
+        />
       </div>
 
       <div className={cellStyles.status}>
@@ -341,10 +379,11 @@ function ItemForm({
   const deleting = busy && fetcher.formData?.get('intent') === 'delete-item'
   const [bringer, setBringer] = useState(item ? getBringer(item) : '')
   const [prepared, setPrepared] = useState(item?.prepared ?? false)
+  // 保存に成功したら、フォームを開いた側に知らせて閉じてもらう
   useEffect(() => {
     if (fetcher.state === 'idle' && fetcher.data && 'ok' in fetcher.data) onDone()
   }, [fetcher.state, fetcher.data, onDone])
-  const error = fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
+  const error = getErrorMessage(fetcher.data)
   const hasAssignee = bringer !== '' && bringer !== 'all'
 
   return (
@@ -442,7 +481,7 @@ export function ItemList({ event, userId, canManage }: Props) {
   const myItems = sorted.filter(
     (item) => item.assigneeId === userId || (item.kind === 'personal' && participating),
   )
-  const openCount = event.items.filter((item) => getSortOrder(item) === 0).length
+  const openCount = event.items.filter((item) => getBringer(item) === '').length
   const [adding, setAdding] = useState(false)
 
   return (
