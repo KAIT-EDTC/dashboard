@@ -424,7 +424,7 @@ export const activityReports = sqliteTable(
       .default(sql`'[]'`),
     /** 部署長が選んだ承認者（自分以外の本部長・代表） */
     approverId: text('approver_id').references(() => users.id, { onDelete: 'set null' }),
-    /** いま確認している段階（approvalSteps の位置）。差し戻されても進んだ段階は保つ */
+    /** いま確認している段階（approvalSteps の位置）。承認は1段階だけなので、いつも0 */
     currentStep: integer('current_step').notNull().default(0),
     approvedAt: text('approved_at'),
 
@@ -532,7 +532,7 @@ export const annualReports = sqliteTable(
       .default(sql`'[]'`),
     /** 役職者が選んだ承認者（自分以外の部署長・本部長・代表） */
     approverId: text('approver_id').references(() => users.id, { onDelete: 'set null' }),
-    /** いま確認している段階（approvalSteps の位置）。差し戻されても進んだ段階は保つ */
+    /** いま確認している段階（approvalSteps の位置）。承認は1段階だけなので、いつも0 */
     currentStep: integer('current_step').notNull().default(0),
     approvedAt: text('approved_at'),
 

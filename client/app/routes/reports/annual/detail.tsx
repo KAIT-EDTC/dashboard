@@ -168,9 +168,7 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
           aside={<ReviewProgress report={report} />}
         />
       )}
-      {!canEdit && canReview && (
-        <AnnualReviewWorkspace key={`${report.id}-${report.currentStep}`} report={report} />
-      )}
+      {!canEdit && canReview && <AnnualReviewWorkspace key={report.id} report={report} />}
       {!canEdit && !canReview && (
         <AnnualReportView
           report={report}

@@ -7,7 +7,6 @@ import {
   isEditableStatus,
   isOfficer,
   type reportReviewSchema,
-  type ApprovalStep,
   type CommentableField,
   type Division,
   type ReportKind,
@@ -207,7 +206,7 @@ export async function submitReport<Table extends ReportTable>(
   runInBackground(c, notifyAwaitingReview(c.env, summary, approvalSteps[0], reason))
 }
 
-/** 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ */
+/** 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにする */
 export async function withdrawReport<Table extends ReportTable>(
   c: Context<AppEnv>,
   definition: ReportDefinition<Table>,
@@ -232,8 +231,6 @@ export async function reviewReport<Table extends ReportTable>(
   const session = c.get('session')
   const db = createDb(c.env)
   const step = report.approvalSteps[report.currentStep]
-  // 次の承認者の役職。最後の承認者なら、次は無いので undefined になる
-  const nextStep: ApprovalStep | undefined = report.approvalSteps[report.currentStep + 1]
 
   // 1. 確認してよい報告書か、コメントの位置が正しいかを確かめる
   if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません')
@@ -245,7 +242,6 @@ export async function reviewReport<Table extends ReportTable>(
   // 2. 報告書の状態を変える
   let changes: ApprovalValues
   if (input.decision === 'reject') changes = { status: 'rejected' }
-  else if (nextStep) changes = { currentStep: report.currentStep + 1 }
   else changes = { status: 'approved', approvedAt: new Date().toISOString() }
   await updateIfUnchanged(db, definition.reports, report, changes)
 
@@ -268,15 +264,13 @@ export async function reviewReport<Table extends ReportTable>(
     ),
   ])
 
-  // 4. Discord で知らせる。修正依頼と承認の完了は本人に、途中の承認は次の承認者に送る
+  // 4. 修正依頼か承認されたことを、Discord で本人に知らせる
   const summary = await definition.buildSummary(db, report)
   if (input.decision === 'reject') {
     const reviewerName = await findUserName(db, session.userId)
     const inlineCount = inlineComments.length
     const review = { reviewerName, step, comment: input.comment, inlineCount }
     runInBackground(c, notifyRejected(c.env, summary, review))
-  } else if (nextStep) {
-    runInBackground(c, notifyAwaitingReview(c.env, summary, nextStep, 'advanced'))
   } else {
     runInBackground(c, notifyApproved(c.env, summary))
   }

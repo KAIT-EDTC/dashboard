@@ -445,7 +445,7 @@ export const reportsRoute = new Hono<AppEnv>()
     return c.json({ ok: true })
   })
 
-  // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ
+  // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにする
   .post('/:id/withdraw', async (c) => {
     const db = createDb(c.env)
     const report = await findReport(db, c.req.param('id'))

@@ -160,12 +160,7 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
       />
       {canEdit && <ReportEditor {...loaderData} />}
       {!canEdit && canReview && (
-        <ReviewWorkspace
-          key={`${report.id}-${report.currentStep}`}
-          report={report}
-          members={members}
-          photos={photos}
-        />
+        <ReviewWorkspace key={report.id} report={report} members={members} photos={photos} />
       )}
       {!canEdit && !canReview && (
         <ReadOnlyReport
