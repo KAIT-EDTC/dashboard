@@ -1,31 +1,30 @@
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { eventInputSchema, getNowInJst, type CategoryTone } from '@edtc/shared'
-import { createDb, memberSummaryColumns, type Db } from '../../db'
+import { eventInputSchema, getNowInJst } from '@edtc/shared'
+import { createDb, type Db } from '../../db'
 import {
   eventAttachments,
   eventCategories,
   eventItems,
   eventParticipants,
   events,
-  eventShiftMembers,
-  eventShifts,
   users,
 } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { runInBackground } from '../../lib/background'
-import { badRequest, notFound } from '../../lib/errors'
+import { badRequest } from '../../lib/errors'
 import { validate } from '../../lib/validator'
-import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
-import { reportSectionOf, summaryPhotoKeysOf } from '../reports/for-events'
+import { assertCanManage, requireAuth } from '../../middleware/auth'
+import { summaryPhotoKeysOf } from '../reports/for-events'
 import { eventSummaryWriterRoute } from '../reports/summary-writer'
 import { eventCategoriesRoute } from './categories'
-import { eventLightReportsRoute, findLightReportBlocker, listLightReports } from './light-reports'
+import { eventLightReportsRoute } from './light-reports'
 import { notifyEventCreated } from './notifications'
 import { eventAttachmentsRoute } from './attachments'
 import { eventItemsRoute } from './items'
 import { eventParticipantsRoute, eventRsvpRoute } from './participants'
-import { eventEndsAt, eventListFilterSchema, findEventList, sortDivisions } from './event-list'
+import { loadEventDetail } from './event-detail'
+import { eventEndsAt, eventListFilterSchema, findEventList } from './event-list'
 import { findEvent } from './queries'
 import {
   assertUsersExist,
@@ -42,6 +41,19 @@ async function findCategory(db: Db, id: string) {
   return category
 }
 
+/** 通知に載せる名前（姓と名） */
+async function findUserName(db: Db, userId: string): Promise<string> {
+  const user = await db
+    .select({
+      lastName: users.lastName,
+      firstName: users.firstName,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get()
+  return user ? `${user.lastName} ${user.firstName}` : ''
+}
+
 export const eventsRoute = new Hono<AppEnv>()
   .use(requireAuth)
 
@@ -55,7 +67,7 @@ export const eventsRoute = new Hono<AppEnv>()
     return c.json({ events: eventList })
   })
 
-  // 自分が担当している、これからのイベントの持ち物
+  // 自分が担当している、まだ終わっていないイベントの持ち物
   .get('/my-items', async (c) => {
     const items = await createDb(c.env)
       .select({
@@ -79,18 +91,16 @@ export const eventsRoute = new Hono<AppEnv>()
     return c.json({ items })
   })
 
-  // 自分が入っている、これからのシフト
+  // 自分が入っている、まだ終わっていないシフト
   .get('/my-shifts', async (c) => {
-    const shifts = await listMyUpcomingShifts(
-      createDb(c.env),
-      c.get('session').userId,
-      getNowInJst(),
-    )
+    const { userId } = c.get('session')
+    const shifts = await listMyUpcomingShifts(createDb(c.env), userId, getNowInJst())
     return c.json({ shifts })
   })
 
   .post('/', validate('json', eventInputSchema), async (c) => {
     const { targetDivisions, targetUserIds: sentUserIds, ...input } = c.req.valid('json')
+    // 同じ人が 2 回送られてきても、Set で 1 人にする
     const targetUserIds = [...new Set(sentUserIds)]
     const { userId } = c.get('session')
     const db = createDb(c.env)
@@ -106,109 +116,22 @@ export const eventsRoute = new Hono<AppEnv>()
       ...(await buildShiftStatements(db, id, input, null)),
     ])
 
-    const organizer = await db
-      .select({ lastName: users.lastName, firstName: users.firstName })
-      .from(users)
-      .where(eq(users.id, userId))
-      .get()
+    const summary = { id, ...input, categoryLabel: category.label }
+    const organizerName = await findUserName(db, userId)
     const label = formatTargetLabel(targetDivisions, targetUserIds.length)
-    const mentionIds = label
-      ? (await findTargetMembers(db, id))
-          .map((member) => member.id)
-          .filter((memberId) => memberId !== userId)
-      : []
-    runInBackground(
-      c,
-      notifyEventCreated(
-        c.env,
-        db,
-        { id, ...input, categoryLabel: category.label },
-        organizer ? `${organizer.lastName} ${organizer.firstName}` : '',
-        {
-          label,
-          mentionIds,
-        },
-      ),
-    )
+    // 対象の指定があれば、作成者以外の対象者にメンションする。全員向けならメンションしない
+    const targetMembers = label ? await findTargetMembers(db, id) : []
+    const mentionIds = targetMembers
+      .map((member) => member.id)
+      .filter((memberId) => memberId !== userId)
+    runInBackground(c, notifyEventCreated(c.env, db, summary, organizerName, { label, mentionIds }))
 
     return c.json({ id }, 201)
   })
 
   .get('/:id', async (c) => {
-    const db = createDb(c.env)
-    const { userId } = c.get('session')
-    const found = await db.query.events.findFirst({
-      where: eq(events.id, c.req.param('id')),
-      with: {
-        targetDivisions: { columns: { division: true } },
-        targetUsers: { with: { user: { columns: memberSummaryColumns } } },
-        creator: { columns: memberSummaryColumns },
-        participants: {
-          with: { user: { columns: memberSummaryColumns } },
-          orderBy: asc(eventParticipants.createdAt),
-        },
-        items: {
-          with: { assignee: { columns: memberSummaryColumns } },
-          orderBy: [asc(eventItems.kind), asc(eventItems.createdAt)],
-        },
-        attachments: {
-          columns: {
-            id: true,
-            name: true,
-            size: true,
-            contentType: true,
-            uploadedBy: true,
-            createdAt: true,
-          },
-          orderBy: asc(eventAttachments.createdAt),
-        },
-        shifts: {
-          with: {
-            members: {
-              columns: { userId: true },
-              with: { user: { columns: memberSummaryColumns } },
-              orderBy: asc(eventShiftMembers.createdAt),
-            },
-          },
-          orderBy: [asc(eventShifts.startsAt), asc(eventShifts.endsAt), asc(eventShifts.label)],
-        },
-      },
-    })
-    if (!found) throw notFound('イベントが見つかりません')
-
-    const { targetDivisions, targetUsers, ...event } = found
-    const category = await db
-      .select()
-      .from(eventCategories)
-      .where(eq(eventCategories.id, event.category))
-      .get()
-    const [reportSection, lightReports] = await Promise.all([
-      reportSectionOf(db, event, event.reportMode === 'full', userId),
-      listLightReports(db, event.id),
-    ])
-    const targeted = targetDivisions.length > 0 || targetUsers.length > 0
-    const targetMembers = targeted ? await findTargetMembers(db, event.id) : []
-    const answered = new Set(event.participants.map((participant) => participant.userId))
-    const myAnswer = event.participants.find((participant) => participant.userId === userId)
-    return c.json({
-      event: {
-        ...event,
-        categoryLabel: category?.label ?? event.category,
-        categoryTone: category?.tone ?? ('neutral' as CategoryTone),
-        targetDivisions: sortDivisions(targetDivisions.map((target) => target.division)),
-        targetUsers: targetUsers.map((target) => target.user),
-      },
-      canManage: canManage(c.get('session'), event.createdBy),
-      /** 自分が対象か（全員向けなら常に true） */
-      isTarget: !targeted || targetMembers.some((member) => member.id === userId),
-      /** 対象者のうち、まだ出欠を回答していない人 */
-      pending: targetMembers.filter((member) => !answered.has(member.id)),
-      /** 活動報告書・まとめ報告書（reports / myReport / canWriteReport / summary） */
-      ...reportSection,
-      /** 簡易報告書（承認なし。書いた人の名前付きで全員に見せる）と、自分が書けるか */
-      lightReports,
-      canWriteLightReport: findLightReportBlocker(event, myAnswer) === null,
-    })
+    const detail = await loadEventDetail(createDb(c.env), c.req.param('id'), c.get('session'))
+    return c.json(detail)
   })
 
   .put('/:id', validate('json', eventInputSchema), async (c) => {
@@ -231,7 +154,8 @@ export const eventsRoute = new Hono<AppEnv>()
     const db = createDb(c.env)
     const event = await findEvent(db, c.req.param('id'))
     assertCanManage(c.get('session'), event.createdBy)
-    // 添付ファイルとまとめ報告書の写真は、D1の行はイベントと一緒に消えるので、R2の実体を先に集めておく
+    // 添付ファイルとまとめ報告書の写真は、DBの記録がイベントと一緒に消える。
+    // 記録が消えるとR2のどのファイルかわからなくなるので、先にファイルのキー（R2での名前）を集めておく
     const [files, photoKeys] = await Promise.all([
       db
         .select({ r2Key: eventAttachments.r2Key })
@@ -240,7 +164,7 @@ export const eventsRoute = new Hono<AppEnv>()
       summaryPhotoKeysOf(db, event.id),
     ])
     await db.delete(events).where(eq(events.id, event.id))
-    // 行は先に消えているので、R2の削除に失敗しても画面上は残らない（実体だけが残る）
+    // イベントは先に消えているので、R2の削除に失敗しても画面上は残らない（実体だけが残る）
     const keys = [...files.map((file) => file.r2Key), ...photoKeys]
     if (keys.length > 0) await c.env.FILES.delete(keys)
     return c.json({ ok: true })
