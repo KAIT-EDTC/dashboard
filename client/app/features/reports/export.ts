@@ -3,18 +3,18 @@ import { unzipSync, zipSync } from 'fflate'
 import type { InferResponseType } from 'hono/client'
 import { api, unwrap } from '~/lib/api'
 import { loadSummaryPhoto } from './photo'
-import { fillSummaryTemplate, summaryFileName } from './summary-export'
+import { fillSummaryTemplate, buildSummaryFileName } from './summary-export'
 import activityTemplateUrl from './template/activity-report.xlsx?url'
 import summaryTemplateUrl from './template/summary-report.xlsx?url'
 import {
   checkRadio,
   download,
-  jstDate,
+  convertToJstDate,
   readXml,
-  recalcOnLoad,
+  forceRecalcOnLoad,
   setCell,
   setFormulaResult,
-  slashDate,
+  formatSlashDate,
   writeXml,
   XLSX_TYPE,
   type XlsxFiles,
@@ -36,11 +36,11 @@ const SHEET = 'xl/worksheets/sheet1.xml'
 const SIGNATURE_SHEET = 'xl/worksheets/sheet2.xml'
 const VML = 'xl/drawings/vmlDrawing1.vml'
 
-const hour = (dateTime: string | null) => (dateTime ? Number(dateTime.slice(11, 13)) : null)
-const minute = (dateTime: string | null) => (dateTime ? Number(dateTime.slice(14, 16)) : null)
+const readHour = (dateTime: string | null) => (dateTime ? Number(dateTime.slice(11, 13)) : null)
+const readMinute = (dateTime: string | null) => (dateTime ? Number(dateTime.slice(14, 16)) : null)
 
 /** ファイル名: イベントの実施日 + 書いた人のローマ字名（20260912TanakaTaro） */
-export function reportFileName(report: ExportedReport): string {
+export function buildReportFileName(report: ExportedReport): string {
   return `${report.event.startsAt.slice(0, 10).replace(/-/g, '')}${toRomanizedName(report.author.lastNameKana, report.author.firstNameKana)}`
 }
 
@@ -51,16 +51,16 @@ function fillTemplate(template: XlsxFiles, report: ExportedReport): Uint8Array {
 
   let sheet = readXml(files, SHEET)
   const cells: [string, string | number | null][] = [
-    ['K4', report.submittedAt ? slashDate(jstDate(report.submittedAt)) : null],
+    ['K4', report.submittedAt ? formatSlashDate(convertToJstDate(report.submittedAt)) : null],
     ['B8', author.studentId],
     ['D8', report.division],
     // 署名欄のシートが「姓 名」の空白で姓を切り出すので、半角空白でつなぐ
     ['G8', `${author.lastName} ${author.firstName}`],
-    ['B12', slashDate(event.startsAt)],
-    ['D12', hour(event.startsAt)],
-    ['F12', minute(event.startsAt)],
-    ['H12', hour(event.endsAt)],
-    ['J12', minute(event.endsAt)],
+    ['B12', formatSlashDate(event.startsAt)],
+    ['D12', readHour(event.startsAt)],
+    ['F12', readMinute(event.startsAt)],
+    ['H12', readHour(event.endsAt)],
+    ['J12', readMinute(event.endsAt)],
     ['C14', event.title],
     ['C17', event.location],
     ['C20', report.role || null],
@@ -80,13 +80,13 @@ function fillTemplate(template: XlsxFiles, report: ExportedReport): Uint8Array {
 
   checkRadio(files, RATING_CONTROLS, VML, report.rating)
   // 文字数（LEN）と署名欄の式を、開いたときに計算し直させる
-  recalcOnLoad(files)
+  forceRecalcOnLoad(files)
   return zipSync(files)
 }
 
 const loadTemplate = (url: string) =>
   fetch(url)
-    .then((res) => res.arrayBuffer())
+    .then((response) => response.arrayBuffer())
     .then((buffer) => unzipSync(new Uint8Array(buffer)))
 
 /**
@@ -114,13 +114,13 @@ export async function exportReports(
   const files = [
     ...(summaryTemplate
       ? summaries.map((summary, index) => ({
-          name: summaryFileName(summary),
+          name: buildSummaryFileName(summary),
           build: () => fillSummaryTemplate(summaryTemplate, summary, summaryPhotos[index]),
         }))
       : []),
     ...(activityTemplate
       ? reports.map((report) => ({
-          name: reportFileName(report),
+          name: buildReportFileName(report),
           build: () => fillTemplate(activityTemplate, report),
         }))
       : []),

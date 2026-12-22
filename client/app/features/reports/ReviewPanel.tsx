@@ -14,7 +14,7 @@ import { TextareaField } from '~/components/ui/Field'
 import { CheckIcon, EditIcon, TrashIcon, XIcon } from '~/components/ui/Icons'
 import { CharCount } from './CharCount'
 import { CommentableText, type Mark, type RequestMode, type TextRange } from './CommentableText'
-import { byPosition } from './content'
+import { compareByPosition } from './content'
 import { RequestCard, RequestComposer } from './InlineComment'
 import type { ReportActionData } from './ReportForm'
 import { choiceStyle } from './Rating'
@@ -48,12 +48,14 @@ export function useReviewWorkspace(report: ReviewedReport) {
     (decision === 'reject' && (comment.trim().length > 0 || requests.length > 0))
 
   // 番号は項目の順・本文の位置の順。書いている途中のものも並びに入れる
-  const ordered = [...requests, ...(draft ? [{ ...draft, key: 'draft' }] : [])].sort(byPosition)
-  const numberOf = (key: string) => ordered.findIndex((r) => r.key === key) + 1
+  const ordered = [...requests, ...(draft ? [{ ...draft, key: 'draft' }] : [])].sort(
+    compareByPosition,
+  )
+  const getRequestNumber = (key: string) => ordered.findIndex((request) => request.key === key) + 1
 
   const send = (review: ReportReviewInput) =>
     fetcher.submit({ intent: 'review', review }, { method: 'post', encType: 'application/json' })
-  const strip = (list: PendingRequest[]): InlineCommentInput[] =>
+  const toCommentInputs = (list: PendingRequest[]): InlineCommentInput[] =>
     list.map(({ field, start, end, quote, body, suggestion }) => ({
       field,
       start,
@@ -63,14 +65,14 @@ export function useReviewWorkspace(report: ReviewedReport) {
       suggestion,
     }))
 
-  const marksFor = (field: CommentableField): Mark[] => [
+  const buildMarks = (field: CommentableField): Mark[] => [
     ...requests
-      .filter((r) => r.field === field)
-      .map((r) => ({
-        start: r.start,
-        end: r.end,
+      .filter((request) => request.field === field)
+      .map((request) => ({
+        start: request.start,
+        end: request.end,
         tone: 'request' as const,
-        number: numberOf(r.key),
+        number: getRequestNumber(request.key),
       })),
     ...(draft?.field === field
       ? [
@@ -78,7 +80,7 @@ export function useReviewWorkspace(report: ReviewedReport) {
             start: draft.start,
             end: draft.end,
             tone: 'selecting' as const,
-            number: numberOf('draft'),
+            number: getRequestNumber('draft'),
           },
         ]
       : []),
@@ -88,27 +90,31 @@ export function useReviewWorkspace(report: ReviewedReport) {
     renderText: (field: CommentableField, text: string) => (
       <CommentableText
         text={text}
-        marks={marksFor(field)}
+        marks={buildMarks(field)}
         onRequest={(range, mode) => setDraft({ field, mode, ...range })}
       />
     ),
     renderAfter: (field: CommentableField) => {
-      const list = requests.filter((r) => r.field === field).sort(byPosition)
-      if (list.length === 0 && draft?.field !== field) return null
+      const fieldRequests = requests
+        .filter((request) => request.field === field)
+        .sort(compareByPosition)
+      if (fieldRequests.length === 0 && draft?.field !== field) return null
       return (
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'sm', mt: 'xs' })}>
-          {list.map((r) => (
+          {fieldRequests.map((request) => (
             <RequestCard
-              key={r.key}
-              number={numberOf(r.key)}
-              quote={r.quote}
-              suggestion={r.suggestion}
-              body={r.body}
+              key={request.key}
+              number={getRequestNumber(request.key)}
+              quote={request.quote}
+              suggestion={request.suggestion}
+              body={request.body}
               actions={
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => setRequests((prev) => prev.filter((p) => p.key !== r.key))}
+                  onClick={() =>
+                    setRequests((prev) => prev.filter((other) => other.key !== request.key))
+                  }
                 >
                   <TrashIcon size={14} />
                   取り消す
@@ -119,7 +125,7 @@ export function useReviewWorkspace(report: ReviewedReport) {
           {draft?.field === field && (
             <RequestComposer
               key={`${draft.start}-${draft.end}-${draft.mode}`}
-              number={numberOf('draft')}
+              number={getRequestNumber('draft')}
               quote={draft.quote}
               mode={draft.mode}
               onCancel={() => setDraft(null)}
@@ -210,7 +216,7 @@ export function useReviewWorkspace(report: ReviewedReport) {
                 send(
                   decision === 'approve'
                     ? { decision: 'approve', comment }
-                    : { decision: 'reject', comment, comments: strip(requests) },
+                    : { decision: 'reject', comment, comments: toCommentInputs(requests) },
                 )
               }
             >

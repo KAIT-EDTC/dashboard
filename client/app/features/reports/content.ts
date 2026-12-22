@@ -9,7 +9,7 @@ import type { ReportContext, ReportDetail, ReportReview } from './types'
 export type ReportContent = Required<ReportDraftInput>
 export type SummaryContent = Required<SummaryDraftInput>
 
-export function contentOf(report: ReportDetail): ReportContent {
+export function pickReportContent(report: ReportDetail): ReportContent {
   return {
     division: report.division,
     role: report.role,
@@ -21,7 +21,7 @@ export function contentOf(report: ReportDetail): ReportContent {
   }
 }
 
-export function summaryContentOf(report: ReportDetail): SummaryContent {
+export function pickSummaryContent(report: ReportDetail): SummaryContent {
   return {
     division: report.division,
     content: report.content,
@@ -35,7 +35,7 @@ export function summaryContentOf(report: ReportDetail): SummaryContent {
   }
 }
 
-export function contextOf(report: ReportDetail): ReportContext {
+export function pickReportContext(report: ReportDetail): ReportContext {
   return {
     event: report.event,
     author: report.author,
@@ -45,19 +45,19 @@ export function contextOf(report: ReportDetail): ReportContext {
 }
 
 /** サーバーは前後の空白を除いて保存するので、それを無視して比べる */
-export function sameContent<T>(a: T, b: T): boolean {
-  const normalize = (c: T) =>
-    JSON.stringify(c, (_key, value) => (typeof value === 'string' ? value.trim() : value))
-  return normalize(a) === normalize(b)
+export function isSameContent<T>(current: T, saved: T): boolean {
+  const normalize = (content: T) =>
+    JSON.stringify(content, (_key, value) => (typeof value === 'string' ? value.trim() : value))
+  return normalize(current) === normalize(saved)
 }
 
 /** 修正依頼の番号順（項目の順・本文の位置の順） */
-export const byPosition = (
+export const compareByPosition = (
   a: { field: CommentableField; start: number },
   b: { field: CommentableField; start: number },
 ) => COMMENTABLE_FIELDS.indexOf(a.field) - COMMENTABLE_FIELDS.indexOf(b.field) || a.start - b.start
 
 /** いちばん新しい差し戻し（本人が直すときに見る） */
-export function latestRejection(reviews: ReportReview[]): ReportReview | undefined {
+export function findLatestRejection(reviews: ReportReview[]): ReportReview | undefined {
   return [...reviews].reverse().find((review) => review.decision === 'reject')
 }

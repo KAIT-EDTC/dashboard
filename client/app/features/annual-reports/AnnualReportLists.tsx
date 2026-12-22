@@ -9,7 +9,7 @@ import { DownloadIcon } from '~/components/ui/Icons'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ApiError } from '~/lib/api'
 import { formatDate, formatFullName } from '~/lib/format'
-import { annualReportPath, annualReportTitle } from './content'
+import { buildAnnualReportPath, formatAnnualReportTitle } from './content'
 import { exportAnnualReports } from './export'
 import type { AnnualStatusYear } from './types'
 
@@ -60,7 +60,7 @@ const memberStyle = css({
 /** 提出状況: 1年度分の、書く人全員の年間報告書の状況（下書きは未提出として扱う）。イベントの提出状況と同じ形 */
 export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
   const { fiscalYear, deadline, members } = year
-  const count = (value: string | null) => members.filter((m) => m.status === value).length
+  const count = (value: string | null) => members.filter((member) => member.status === value).length
   const approved = count('approved')
   return (
     <Card
@@ -70,7 +70,7 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
         >
           <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })}>
             <Badge tone="accent">年間</Badge>
-            {annualReportTitle(fiscalYear)}
+            {formatAnnualReportTitle(fiscalYear)}
           </span>
           <span className={css({ fontSize: 'xs', fontWeight: '400', color: 'fg.muted' })}>
             期限 {formatDate(deadline, { withYear: true })}
@@ -120,7 +120,7 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
               <li key={member.user.id}>
                 {member.reportId ? (
                   <Link
-                    to={annualReportPath(member.reportId)}
+                    to={buildAnnualReportPath(member.reportId)}
                     className={cx(
                       memberStyle,
                       css({ _hover: { bg: 'surface.subtle', color: 'fg' } }),

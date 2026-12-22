@@ -61,17 +61,18 @@ type Props = {
 
 /** まとめ報告書の読み取り表示（Excel様式の本書と同じ並び） */
 export function SummaryView({ report, members, photos, aside, renderText, renderAfter }: Props) {
-  const text = (field: SummaryTextField) => {
+  const renderBody = (field: SummaryTextField) => {
     const value = report[field]
     if (!value) return EMPTY_TEXT[field]
     return renderText ? renderText(field, value) : <CommentableText text={value} />
   }
-  const section = (field: SummaryTextField) => (
+  const renderSection = (field: SummaryTextField) => (
     <Section field={field} after={renderAfter?.(field)}>
-      {text(field)}
+      {renderBody(field)}
     </Section>
   )
-  const analysisOf = (userId: string) => report.analyses.find((a) => a.userId === userId)?.text
+  const findAnalysis = (userId: string) =>
+    report.analyses.find((analysis) => analysis.userId === userId)?.text
 
   return (
     <div
@@ -86,7 +87,7 @@ export function SummaryView({ report, members, photos, aside, renderText, render
         <Card title="活動概要">
           <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
             <Section field="division">{report.division ?? '未選択'}</Section>
-            {section('content')}
+            {renderSection('content')}
             <Section field="hosting">
               {report.hosting ? HOSTING_LABELS[report.hosting] : '未選択'}
             </Section>
@@ -155,10 +156,10 @@ export function SummaryView({ report, members, photos, aside, renderText, render
                       lineHeight: '1.8',
                       whiteSpace: 'pre-wrap',
                       overflowWrap: 'anywhere',
-                      color: analysisOf(member.user.id) ? 'fg' : 'fg.subtle',
+                      color: findAnalysis(member.user.id) ? 'fg' : 'fg.subtle',
                     })}
                   >
-                    {analysisOf(member.user.id) || '—'}
+                    {findAnalysis(member.user.id) || '—'}
                   </p>
                 </li>
               ))}
@@ -170,12 +171,12 @@ export function SummaryView({ report, members, photos, aside, renderText, render
 
         <Card title="評価">
           <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-            {section('overview')}
-            {section('impressions')}
+            {renderSection('overview')}
+            {renderSection('impressions')}
             <Section field="rating">
               <RatingMeter value={report.rating} label={SUMMARY_FIELD_LABELS.rating} />
             </Section>
-            {section('notes')}
+            {renderSection('notes')}
           </div>
         </Card>
       </div>

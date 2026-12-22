@@ -19,13 +19,13 @@ export const meta: Route.MetaFunction = () => [{ title: '活動報告書 | EDTC 
 const TABS = ['targets', 'mine', 'review', 'status'] as const
 type Tab = (typeof TABS)[number]
 
-function tabOf(params: URLSearchParams): Tab {
+function readTab(params: URLSearchParams): Tab {
   const param = params.get('tab')
   return (TABS as readonly string[]).includes(param ?? '') ? (param as Tab) : 'targets'
 }
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
-  const tab = tabOf(new URL(request.url).searchParams)
+  const tab = readTab(new URL(request.url).searchParams)
   // 承認待ちの件数はタブに出すので常に読む（承認する立場でなければ空）。提出状況はそのタブを開いたときだけ
   // 年間報告書はイベントと同じ扱いで、それぞれのタブに混ぜて出す
   const annual = api['annual-reports']
@@ -68,7 +68,7 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
   !formMethod &&
   currentUrl.pathname === nextUrl.pathname &&
   currentUrl.search !== nextUrl.search &&
-  tabOf(nextUrl.searchParams) !== 'status'
+  readTab(nextUrl.searchParams) !== 'status'
     ? false
     : defaultShouldRevalidate
 
@@ -86,13 +86,13 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
     annualStatus,
   } = loaderData
   // 読み直さずにタブを切り替えることがあるので、表示するタブは loaderData でなく URL から決める
-  const tab = tabOf(useSearchParams()[0])
+  const tab = readTab(useSearchParams()[0])
   const me = useCurrentUser()
   const isReviewer = isLeader(me)
   const unwritten =
-    targets.filter((t) => !t.reportStatus).length +
-    summaries.filter((s) => !s.reportStatus).length +
-    annualTargets.filter((a) => !a.reportStatus).length
+    targets.filter((target) => !target.reportStatus).length +
+    summaries.filter((summary) => !summary.reportStatus).length +
+    annualTargets.filter((target) => !target.reportStatus).length
   const reviewCount = review.length + annualReview.length
 
   return (

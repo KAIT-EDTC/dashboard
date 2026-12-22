@@ -4,7 +4,7 @@ import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { AnnualReportForm } from '~/features/annual-reports/AnnualReportForm'
-import { annualReportTitle, createAnnualDraft } from '~/features/annual-reports/content'
+import { formatAnnualReportTitle, createAnnualDraft } from '~/features/annual-reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError, toFormErrors } from '~/lib/form'
@@ -12,7 +12,7 @@ import type { Route } from './+types/new'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
   {
-    title: `${data ? annualReportTitle(data.fiscalYear) : '年間報告書'}を書く | EDTC ダッシュボード`,
+    title: `${data ? formatAnnualReportTitle(data.fiscalYear) : '年間報告書'}を書く | EDTC ダッシュボード`,
   },
 ]
 
@@ -72,7 +72,7 @@ export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps
   return (
     <>
       <PageHeader
-        title={annualReportTitle(fiscalYear)}
+        title={formatAnnualReportTitle(fiscalYear)}
         description="年間報告書を書く"
         back={{ to: '/reports', label: '対象イベント' }}
       />

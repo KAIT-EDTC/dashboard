@@ -52,7 +52,7 @@ const toolbarButton = css({
 })
 
 /** container の先頭から (node, offset) までの文字数（UTF-16）。番号バッジは数えない */
-function offsetIn(container: Node, node: Node, offset: number): number {
+function countCharsBefore(container: Node, node: Node, offset: number): number {
   const range = document.createRange()
   range.setStart(container, 0)
   range.setEnd(node, offset)
@@ -62,25 +62,25 @@ function offsetIn(container: Node, node: Node, offset: number): number {
 }
 
 /** 範囲の境界で文字列を区切り、それぞれの区間にかかっている印を付ける */
-export function segmentsOf(text: string, marks: Mark[]) {
+export function splitByMarks(text: string, marks: Mark[]) {
   const points = new Set([0, text.length])
-  for (const m of marks) {
-    points.add(Math.max(0, Math.min(text.length, m.start)))
-    points.add(Math.max(0, Math.min(text.length, m.end)))
+  for (const mark of marks) {
+    points.add(Math.max(0, Math.min(text.length, mark.start)))
+    points.add(Math.max(0, Math.min(text.length, mark.end)))
   }
   const sorted = [...points].sort((a, b) => a - b)
-  return sorted.slice(0, -1).map((start, i) => {
-    const end = sorted[i + 1]
-    const covering = marks.filter((m) => m.start < end && m.end > start)
-    const tone: Mark['tone'] | null = covering.some((m) => m.tone === 'selecting')
+  return sorted.slice(0, -1).map((start, index) => {
+    const end = sorted[index + 1]
+    const covering = marks.filter((mark) => mark.start < end && mark.end > start)
+    const tone: Mark['tone'] | null = covering.some((mark) => mark.tone === 'selecting')
       ? 'selecting'
       : covering.length > 0
         ? 'request'
         : null
     // この区間で終わる印の番号は、区間の直後に出す
     const numbers = marks
-      .filter((m) => m.number !== undefined && m.end === end)
-      .map((m) => m.number as number)
+      .filter((mark) => mark.number !== undefined && mark.end === end)
+      .map((mark) => mark.number as number)
     return { start, end, tone, numbers }
   })
 }
@@ -94,11 +94,11 @@ type Props = {
 
 /** 本文の表示。修正依頼の箇所に赤い印と番号を付け、選んだ範囲にその場で依頼を付けられる */
 export function CommentableText({ text, marks = [], onRequest }: Props) {
-  const ref = useRef<HTMLDivElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const [picked, setPicked] = useState<(TextRange & { top: number; left: number }) | null>(null)
 
   const handleSelect = () => {
-    const container = ref.current
+    const container = containerRef.current
     const selection = window.getSelection()
     if (!onRequest || !container) return
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
@@ -107,8 +107,8 @@ export function CommentableText({ text, marks = [], onRequest }: Props) {
     }
     const range = selection.getRangeAt(0)
     if (!container.contains(range.startContainer) || !container.contains(range.endContainer)) return
-    let start = offsetIn(container, range.startContainer, range.startOffset)
-    let end = offsetIn(container, range.endContainer, range.endOffset)
+    let start = countCharsBefore(container, range.startContainer, range.startOffset)
+    let end = countCharsBefore(container, range.endContainer, range.endOffset)
     // 前後の空白・改行は範囲に含めない
     while (start < end && /\s/.test(text[start])) start++
     while (end > start && /\s/.test(text[end - 1])) end--
@@ -135,7 +135,7 @@ export function CommentableText({ text, marks = [], onRequest }: Props) {
   }
 
   const content: ReactNode[] = []
-  for (const segment of segmentsOf(text, marks)) {
+  for (const segment of splitByMarks(text, marks)) {
     const value = text.slice(segment.start, segment.end)
     content.push(
       segment.tone ? (
@@ -158,7 +158,7 @@ export function CommentableText({ text, marks = [], onRequest }: Props) {
   return (
     <div className={css({ position: 'relative' })}>
       <div
-        ref={ref}
+        ref={containerRef}
         onMouseUp={handleSelect}
         onKeyUp={handleSelect}
         className={css({

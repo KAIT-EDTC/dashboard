@@ -72,8 +72,9 @@ function SummaryRow({ summary }: { summary: SubmissionStatusEvent['summary'] }) 
 
 function EventStatus({ event }: { event: SubmissionStatusEvent }) {
   // まとめ報告書の担当者は活動報告書を書かなくてよいので数えない
-  const required = event.members.filter((m) => !m.isSummaryWriter || m.status)
-  const count = (status: string | null) => required.filter((m) => m.status === status).length
+  const required = event.members.filter((member) => !member.isSummaryWriter || member.status)
+  const count = (status: string | null) =>
+    required.filter((member) => member.status === status).length
   const approved = count('approved')
   const total = required.length
   return (

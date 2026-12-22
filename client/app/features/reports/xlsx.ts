@@ -9,7 +9,7 @@ export const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsh
 const escapeXml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-const cellXml = (ref: string, style: string, value: string | number) =>
+const buildCellXml = (ref: string, style: string, value: string | number) =>
   typeof value === 'number'
     ? `<c r="${ref}"${style}><v>${value}</v></c>`
     : `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`
@@ -19,7 +19,7 @@ export function setCell(sheet: string, ref: string, value: string | number | nul
   if (value === null || value === '') return sheet
   return sheet.replace(
     new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`),
-    (_match, attrs: string) => cellXml(ref, attrs.match(/ s="\d+"/)?.[0] ?? '', value),
+    (_match, attrs: string) => buildCellXml(ref, attrs.match(/ s="\d+"/)?.[0] ?? '', value),
   )
 }
 
@@ -45,7 +45,7 @@ export function appendRows(
   const xml = rows
     .map(
       ({ row, cells }) =>
-        `<row r="${row}">${cells.map(([column, value]) => cellXml(`${column}${row}`, '', value)).join('')}</row>`,
+        `<row r="${row}">${cells.map(([column, value]) => buildCellXml(`${column}${row}`, '', value)).join('')}</row>`,
     )
     .join('')
   const last = rows[rows.length - 1].row
@@ -53,7 +53,7 @@ export function appendRows(
     .replace('</sheetData>', `${xml}</sheetData>`)
     .replace(
       /<dimension ref="([A-Z]+\d+):([A-Z]+)\d+"\/>/,
-      (_m, from: string, toColumn: string) => `<dimension ref="${from}:${toColumn}${last}"/>`,
+      (_match, from: string, toColumn: string) => `<dimension ref="${from}:${toColumn}${last}"/>`,
     )
 }
 
@@ -91,7 +91,7 @@ export function checkRadio(
 }
 
 /** 開いたときに式を計算し直させる */
-export function recalcOnLoad(files: XlsxFiles) {
+export function forceRecalcOnLoad(files: XlsxFiles) {
   const path = 'xl/workbook.xml'
   writeXml(
     files,
@@ -101,10 +101,10 @@ export function recalcOnLoad(files: XlsxFiles) {
 }
 
 /** 2026-09-12 → 2026/09/12 */
-export const slashDate = (ymd: string) => ymd.slice(0, 10).replace(/-/g, '/')
+export const formatSlashDate = (date: string) => date.slice(0, 10).replace(/-/g, '/')
 
 /** ISO8601（UTC）を日本時間の日付に */
-export const jstDate = (iso: string) =>
+export const convertToJstDate = (iso: string) =>
   new Date(new Date(iso).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
 export function download(data: Uint8Array, fileName: string, type: string) {

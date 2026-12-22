@@ -6,7 +6,7 @@ import { Alert } from '~/components/ui/Alert'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { ImageIcon, TrashIcon } from '~/components/ui/Icons'
-import { deleteSummaryPhoto, summaryPhotoUrl, uploadSummaryPhoto } from './photo'
+import { deleteSummaryPhoto, buildSummaryPhotoUrl, uploadSummaryPhoto } from './photo'
 
 const gridStyle = css({
   display: 'grid',
@@ -32,7 +32,7 @@ type Props = {
 /** まとめ報告書の活動写真（Excelの「図1. 活動写真」の枠に横一列で貼られる） */
 export function SummaryPhotos({ reportId, photos, editable }: Props) {
   const revalidator = useRevalidator()
-  const input = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const full = photos.length >= SUMMARY_LIMITS.photos.max
@@ -43,8 +43,8 @@ export function SummaryPhotos({ reportId, photos, editable }: Props) {
     try {
       await task()
       await revalidator.revalidate()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '写真を保存できませんでした')
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '写真を保存できませんでした')
     } finally {
       setBusy(false)
     }
@@ -60,7 +60,7 @@ export function SummaryPhotos({ reportId, photos, editable }: Props) {
         reportId && (
           <>
             <input
-              ref={input}
+              ref={fileInputRef}
               type="file"
               accept="image/*"
               multiple
@@ -77,7 +77,12 @@ export function SummaryPhotos({ reportId, photos, editable }: Props) {
                   })
               }}
             />
-            <Button size="sm" loading={busy} disabled={full} onClick={() => input.current?.click()}>
+            <Button
+              size="sm"
+              loading={busy}
+              disabled={full}
+              onClick={() => fileInputRef.current?.click()}
+            >
               <ImageIcon size={14} />
               写真を追加
             </Button>
@@ -99,7 +104,7 @@ export function SummaryPhotos({ reportId, photos, editable }: Props) {
           <ul className={gridStyle}>
             {photos.map((fileName) => (
               <li key={fileName} className={css({ position: 'relative' })}>
-                <img src={summaryPhotoUrl(reportId, fileName)} alt="" className={photoStyle} />
+                <img src={buildSummaryPhotoUrl(reportId, fileName)} alt="" className={photoStyle} />
                 {editable && (
                   <Button
                     size="sm"

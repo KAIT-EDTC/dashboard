@@ -15,7 +15,7 @@ import { css } from 'styled-system/css'
 import { Alert } from '~/components/ui/Alert'
 import { Card } from '~/components/ui/Card'
 import { CharCount } from '~/features/reports/CharCount'
-import { sameContent } from '~/features/reports/content'
+import { isSameContent } from '~/features/reports/content'
 import {
   DivisionApproverFields,
   FormAlerts,
@@ -71,7 +71,7 @@ export function AnnualReportForm({
     fetcher.state === 'idle'
       ? null
       : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
-  const dirty = !sameContent(content, initial)
+  const dirty = !isSameContent(content, initial)
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
   const check = annualReportSubmitSchema.safeParse(content)

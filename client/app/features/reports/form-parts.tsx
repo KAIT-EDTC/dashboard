@@ -10,7 +10,7 @@ import { SelectField } from '~/components/ui/Field'
 import { CheckIcon, SaveIcon, SendIcon, TrashIcon } from '~/components/ui/Icons'
 import { formatTimestamp, formatFullName } from '~/lib/format'
 import type { Autosave } from './autosave'
-import { byPosition } from './content'
+import { compareByPosition } from './content'
 import { RequestCard } from './InlineComment'
 import { MarkedTextarea } from './MarkedTextarea'
 import { ReportStatusBadge } from './ReportStatusBadge'
@@ -58,16 +58,16 @@ export function useAutosaveOnLeave<T>({
 
   useEffect(() => {
     if (!dirty) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
+    const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warnBeforeUnload)
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
   }, [dirty])
 
   return { saving: blocker.state === 'blocked', error, clearError: () => setError(null) }
 }
 
 /** 修正依頼の範囲を、いまの本文の中で探す（位置がずれていれば引用文で探し直す） */
-function locate(value: string, comment: ReportComment): { start: number; end: number } | null {
+function findRange(value: string, comment: ReportComment): { start: number; end: number } | null {
   if (value.slice(comment.start, comment.end) === comment.quote)
     return { start: comment.start, end: comment.end }
   const index = value.indexOf(comment.quote)
@@ -87,24 +87,24 @@ export function useRevisionRequests<F extends CommentableField>({
   value: (field: F) => string
   update: (field: F, value: string) => void
 }) {
-  const requests = rejection ? [...rejection.comments].sort(byPosition) : []
+  const requests = rejection ? [...rejection.comments].sort(compareByPosition) : []
   const [applied, setApplied] = useState<ReadonlySet<string>>(new Set())
-  const textareas = useRef<Partial<Record<F, HTMLTextAreaElement | null>>>({})
-  const requestsFor = (field: F) => requests.filter((r) => r.field === field)
+  const textareaRefs = useRef<Partial<Record<F, HTMLTextAreaElement | null>>>({})
+  const filterRequests = (field: F) => requests.filter((request) => request.field === field)
   const openRanges = (field: F) =>
-    requestsFor(field)
-      .filter((r) => !applied.has(r.id))
-      .map((r) => locate(value(field), r))
+    filterRequests(field)
+      .filter((request) => !applied.has(request.id))
+      .map((request) => findRange(value(field), request))
       .filter((range) => range !== null)
 
   const selectInField = (field: F, range: { start: number; end: number }) => {
-    const textarea = textareas.current[field]
+    const textarea = textareaRefs.current[field]
     if (!textarea) return
     textarea.focus()
     textarea.setSelectionRange(range.start, range.end)
   }
 
-  const label = (field: F, text: string) => {
+  const renderLabel = (field: F, text: string) => {
     const count = openRanges(field).length
     return (
       <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'sm' })}>
@@ -114,13 +114,13 @@ export function useRevisionRequests<F extends CommentableField>({
     )
   }
 
-  const cards = (field: F) => {
-    const list = requestsFor(field)
-    if (list.length === 0) return null
+  const renderCards = (field: F) => {
+    const fieldRequests = filterRequests(field)
+    if (fieldRequests.length === 0) return null
     return (
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'sm' })}>
-        {list.map((request) => {
-          const range = applied.has(request.id) ? null : locate(value(field), request)
+        {fieldRequests.map((request) => {
+          const range = applied.has(request.id) ? null : findRange(value(field), request)
           return (
             <RequestCard
               key={request.id}
@@ -178,10 +178,10 @@ export function useRevisionRequests<F extends CommentableField>({
   ) => (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'sm' })}>
       <MarkedTextarea
-        textareaRef={(el) => {
-          textareas.current[field] = el
+        textareaRef={(element) => {
+          textareaRefs.current[field] = element
         }}
-        label={label(field, props.label)}
+        label={renderLabel(field, props.label)}
         value={value(field)}
         onChange={(next) => update(field, next)}
         marks={openRanges(field)}
@@ -191,7 +191,7 @@ export function useRevisionRequests<F extends CommentableField>({
         error={props.error}
         hint={props.hint}
       />
-      {cards(field)}
+      {renderCards(field)}
     </div>
   )
 

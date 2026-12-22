@@ -3,7 +3,7 @@ import { api, unwrap } from '~/lib/api'
 import { attemptSave, type Autosave } from '~/features/reports/autosave'
 import type { AnnualReportContent, AnnualReportContext, AnnualReportDetail } from './types'
 
-export function annualContentOf(report: AnnualReportDetail): AnnualReportContent {
+export function pickAnnualContent(report: AnnualReportDetail): AnnualReportContent {
   return {
     division: report.division,
     activities: report.activities,
@@ -13,7 +13,7 @@ export function annualContentOf(report: AnnualReportDetail): AnnualReportContent
   }
 }
 
-export function annualContextOf(report: AnnualReportDetail): AnnualReportContext {
+export function pickAnnualContext(report: AnnualReportDetail): AnnualReportContext {
   return {
     fiscalYear: report.fiscalYear,
     deadline: report.deadline,
@@ -23,12 +23,12 @@ export function annualContextOf(report: AnnualReportDetail): AnnualReportContext
 }
 
 /** 書く・続きを書く・見るのリンク先（未作成なら、その年度の作成ページ） */
-export const annualReportPath = (reportId: string | null, fiscalYear?: number) =>
+export const buildAnnualReportPath = (reportId: string | null, fiscalYear?: number) =>
   reportId
     ? `/reports/annual/${reportId}`
     : `/reports/annual/new${fiscalYear ? `?fiscalYear=${fiscalYear}` : ''}`
 
-export const annualReportTitle = (fiscalYear: number) => `${fiscalYear}年度 年間報告書`
+export const formatAnnualReportTitle = (fiscalYear: number) => `${fiscalYear}年度 年間報告書`
 
 /** 作成済みの年間報告書を上書き保存する */
 export const saveAnnualDraft =

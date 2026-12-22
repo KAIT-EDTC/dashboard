@@ -4,11 +4,11 @@ import type { SummaryExport } from './types'
 import {
   appendRows,
   checkRadio,
-  jstDate,
+  convertToJstDate,
   readXml,
-  recalcOnLoad,
+  forceRecalcOnLoad,
   setCell,
-  slashDate,
+  formatSlashDate,
   writeXml,
   type XlsxFiles,
 } from './xlsx'
@@ -60,12 +60,17 @@ const PHOTO_AREA = {
 const EMU_PER_PX = 9525
 const EMU_PER_PT = 12700
 /** 列幅（文字数）→ px（標準フォントの数字の幅を7pxとして Excel と同じ式で換算） */
-const columnPx = (width: number) => Math.trunc(((256 * width + Math.trunc(128 / 7)) / 256) * 7)
+const convertColumnWidthToPx = (width: number) =>
+  Math.trunc(((256 * width + Math.trunc(128 / 7)) / 256) * 7)
 
 export type PhotoForExcel = { bytes: Uint8Array; width: number; height: number }
 
 /** 枠の左上からの位置（EMU）を、セルとセル内のずれに直す */
-function anchorAt(sizes: number[], first: number, offset: number): [index: number, offset: number] {
+function findAnchor(
+  sizes: number[],
+  first: number,
+  offset: number,
+): [index: number, offset: number] {
   let rest = offset
   for (let i = 0; i < sizes.length; i++) {
     if (rest < sizes[i] || i === sizes.length - 1) return [first + i, Math.max(0, Math.round(rest))]
@@ -77,10 +82,10 @@ function anchorAt(sizes: number[], first: number, offset: number): [index: numbe
 /** 活動写真を図として貼る（Excelは drawing の oneCellAnchor、画像は xl/media に置く） */
 function placePhotos(files: XlsxFiles, photos: PhotoForExcel[]) {
   if (photos.length === 0) return
-  const columns = PHOTO_AREA.columns.map((width) => columnPx(width) * EMU_PER_PX)
+  const columns = PHOTO_AREA.columns.map((width) => convertColumnWidthToPx(width) * EMU_PER_PX)
   const rows = PHOTO_AREA.rows.map((height) => height * EMU_PER_PT)
-  const areaWidth = columns.reduce((a, b) => a + b, 0)
-  const areaHeight = rows.reduce((a, b) => a + b, 0)
+  const areaWidth = columns.reduce((total, size) => total + size, 0)
+  const areaHeight = rows.reduce((total, size) => total + size, 0)
   const gap = areaHeight * 0.08
   const slotWidth = (areaWidth - gap * (photos.length + 1)) / photos.length
   const slotHeight = areaHeight - gap * 2
@@ -89,20 +94,20 @@ function placePhotos(files: XlsxFiles, photos: PhotoForExcel[]) {
   let rels = ''
   photos.forEach((photo, index) => {
     const scale = Math.min(slotWidth / photo.width, slotHeight / photo.height)
-    const cx = Math.round(photo.width * scale)
-    const cy = Math.round(photo.height * scale)
-    const x = gap + index * (slotWidth + gap) + (slotWidth - cx) / 2
-    const y = gap + (slotHeight - cy) / 2
-    const [col, colOff] = anchorAt(columns, PHOTO_AREA.firstColumn, x)
-    const [row, rowOff] = anchorAt(rows, PHOTO_AREA.firstRow, y)
+    const photoWidth = Math.round(photo.width * scale)
+    const photoHeight = Math.round(photo.height * scale)
+    const left = gap + index * (slotWidth + gap) + (slotWidth - photoWidth) / 2
+    const top = gap + (slotHeight - photoHeight) / 2
+    const [col, colOff] = findAnchor(columns, PHOTO_AREA.firstColumn, left)
+    const [row, rowOff] = findAnchor(rows, PHOTO_AREA.firstRow, top)
     const rId = `rIdPhoto${index + 1}`
     files[`xl/media/photo${index + 1}.jpeg`] = photo.bytes
     rels += `<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/photo${index + 1}.jpeg"/>`
     anchors +=
       `<xdr:oneCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>${colOff}</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>${rowOff}</xdr:rowOff></xdr:from>` +
-      `<xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${1000 + index}" name="活動写真 ${index + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
+      `<xdr:ext cx="${photoWidth}" cy="${photoHeight}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${1000 + index}" name="活動写真 ${index + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
       `<xdr:blipFill><a:blip r:embed="${rId}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
-      `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`
+      `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${photoWidth}" cy="${photoHeight}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`
   })
 
   let drawing = readXml(files, DRAWING)
@@ -134,17 +139,17 @@ function placePhotos(files: XlsxFiles, photos: PhotoForExcel[]) {
   for (const ref of PHOTO_AREA.guideCells) {
     sheet = sheet.replace(
       new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`),
-      (_m, attrs: string) => `<c r="${ref}"${attrs.match(/ s="\d+"/)?.[0] ?? ''}/>`,
+      (_match, attrs: string) => `<c r="${ref}"${attrs.match(/ s="\d+"/)?.[0] ?? ''}/>`,
     )
   }
   writeXml(files, SHEET, sheet)
 }
 
-const nameOf = (person: { lastName: string; firstName: string }) =>
+const formatName = (person: { lastName: string; firstName: string }) =>
   `${person.lastName} ${person.firstName}`
 
 /** ファイル名: イベントの実施日 + 担当者のローマ字名 + _まとめ（20260912TanakaTaro_まとめ） */
-export function summaryFileName(summary: SummaryExport): string {
+export function buildSummaryFileName(summary: SummaryExport): string {
   return `${summary.event.startsAt.slice(0, 10).replace(/-/g, '')}${toRomanizedName(summary.author.lastNameKana, summary.author.firstNameKana)}_まとめ`
 }
 
@@ -178,21 +183,21 @@ export function fillSummaryTemplate(
   const files = { ...template }
   const { event, author, members } = summary
   const contentLines = summary.content.split('\n').slice(0, SUMMARY_LIMITS.content.lines)
-  const detail = `（${slashDate(event.startsAt)}）,（場所：${event.location || '—'}）\n（${summary.hosting ? HOSTING_LABELS[summary.hosting] : '主催 or 参加'}）`
+  const detail = `（${formatSlashDate(event.startsAt)}）,（場所：${event.location || '—'}）\n（${summary.hosting ? HOSTING_LABELS[summary.hosting] : '主催 or 参加'}）`
 
   let sheet = readXml(files, SHEET)
   const cells: [string, string | number | null][] = [
-    ['G4', summary.submittedAt ? slashDate(jstDate(summary.submittedAt)) : null],
+    ['G4', summary.submittedAt ? formatSlashDate(convertToJstDate(summary.submittedAt)) : null],
     ['B8', author.studentId],
     ['D8', summary.division],
-    ['E8', nameOf(author)],
+    ['E8', formatName(author)],
     ['C11', event.title],
     ...PARTICIPANT_ROWS.flatMap((row, index): [string, string | null][] => {
       const member = members[index]
       return member
         ? [
             [`C${row}`, member.studentId],
-            [`E${row}`, nameOf(member)],
+            [`E${row}`, formatName(member)],
           ]
         : []
     }),
@@ -205,7 +210,7 @@ export function fillSummaryTemplate(
       const member = members[index]
       return member
         ? [
-            [`D${row}`, nameOf(member)],
+            [`D${row}`, formatName(member)],
             [`G${row}`, member.rating],
             [`C${row + 1}`, member.analysis],
           ]
@@ -229,7 +234,7 @@ export function fillSummaryTemplate(
         row: row++,
         cells: [
           ['B', member.studentId ?? ''],
-          ['D', nameOf(member)],
+          ['D', formatName(member)],
         ],
       })
     row++
@@ -241,7 +246,7 @@ export function fillSummaryTemplate(
       extraRows.push({
         row: row++,
         cells: [
-          ['B', `氏名：${nameOf(member)}`],
+          ['B', `氏名：${formatName(member)}`],
           ['G', `評価：${member.rating ?? ''}`],
         ],
       })
@@ -250,10 +255,12 @@ export function fillSummaryTemplate(
   }
   writeXml(files, EXTRA_SHEET, appendRows(readXml(files, EXTRA_SHEET), extraRows))
 
-  const counts = [1, 2, 3, 4, 5].map((rating) => members.filter((m) => m.rating === rating).length)
+  const counts = [1, 2, 3, 4, 5].map(
+    (rating) => members.filter((member) => member.rating === rating).length,
+  )
   fillRatingChart(files, counts)
   placePhotos(files, photos)
   checkRadio(files, RATING_CONTROLS, VML, summary.rating)
-  recalcOnLoad(files)
+  forceRecalcOnLoad(files)
   return zipSync(files)
 }

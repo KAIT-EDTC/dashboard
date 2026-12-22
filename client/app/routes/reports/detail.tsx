@@ -14,7 +14,12 @@ import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { ExportButton } from '~/features/reports/ExportButton'
 import { saveDraft, saveSummaryDraft } from '~/features/reports/autosave'
-import { contentOf, contextOf, latestRejection, summaryContentOf } from '~/features/reports/content'
+import {
+  pickReportContent,
+  pickReportContext,
+  findLatestRejection,
+  pickSummaryContent,
+} from '~/features/reports/content'
 import { ReportForm, type ReportActionData, type ReportIntent } from '~/features/reports/ReportForm'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ReportView } from '~/features/reports/ReportView'
@@ -54,8 +59,8 @@ export async function clientAction({
   }
   const param = { id: params.reportId }
 
-  const run = async (fn: () => Promise<unknown>): Promise<ReportActionData> => {
-    const result = await catchApiError(fn)
+  const run = async (callApi: () => Promise<unknown>): Promise<ReportActionData> => {
+    const result = await catchApiError(callApi)
     return result.errors ? { ...result.errors, intent } : { ok: true, intent }
   }
 
@@ -110,12 +115,12 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
     status: report.status,
     divisions: me.divisions,
     canDelete,
-    rejection: latestRejection(report.reviews),
+    rejection: findLatestRejection(report.reviews),
     isLeader: isDivisionHead(me),
     approvers,
     aside: <ReviewProgress report={report} />,
   }
-  const context = contextOf(report)
+  const context = pickReportContext(report)
 
   return (
     <>
@@ -144,7 +149,7 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
           <SummaryForm
             key={report.updatedAt}
             context={context}
-            initial={summaryContentOf(report)}
+            initial={pickSummaryContent(report)}
             members={members}
             photos={photos}
             reportId={report.id}
@@ -155,7 +160,7 @@ export default function ReportPage({ loaderData }: Route.ComponentProps) {
           <ReportForm
             key={report.updatedAt}
             context={context}
-            initial={contentOf(report)}
+            initial={pickReportContent(report)}
             autosave={autosave}
             {...formProps}
           />

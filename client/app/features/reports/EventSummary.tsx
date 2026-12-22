@@ -71,7 +71,9 @@ export function EventSummary({
   const { writer, report } = summary
   const locked = report?.status === 'submitted' || report?.status === 'approved'
   // 担当者に選べるのは参加者（参加と回答した人・出席した人）
-  const candidates = event.participants.filter((p) => p.status === 'going' || p.attended)
+  const candidates = event.participants.filter(
+    (participant) => participant.status === 'going' || participant.attended,
+  )
 
   return (
     <Card
@@ -115,9 +117,9 @@ export function EventSummary({
             className={css({ maxW: '280px' })}
           >
             <option value="">未定</option>
-            {candidates.map((p) => (
-              <option key={p.userId} value={p.userId}>
-                {formatFullName(p.user)}
+            {candidates.map((participant) => (
+              <option key={participant.userId} value={participant.userId}>
+                {formatFullName(participant.user)}
               </option>
             ))}
           </SelectField>

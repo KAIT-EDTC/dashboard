@@ -14,7 +14,7 @@ import { TextField } from '~/components/ui/Field'
 import type { FormErrors } from '~/lib/form'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
-import { sameContent, type ReportContent } from './content'
+import { isSameContent, type ReportContent } from './content'
 import {
   DivisionApproverFields,
   FormAlerts,
@@ -72,7 +72,7 @@ export function ReportForm({
     fetcher.state === 'idle'
       ? null
       : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
-  const dirty = !sameContent(content, initial)
+  const dirty = !isSameContent(content, initial)
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
   const check = reportSubmitSchema.safeParse(content)
@@ -84,19 +84,24 @@ export function ReportForm({
   ]
   const rejected = status === 'rejected' && !!rejection
 
-  const set = <K extends keyof ReportContent>(key: K, value: ReportContent[K]) =>
+  const updateField = <K extends keyof ReportContent>(key: K, value: ReportContent[K]) =>
     setContent((prev) => ({ ...prev, [key]: value }))
-  const leave = useAutosaveOnLeave({ dirty, idle: fetcher.state === 'idle', content, autosave })
+  const autosaveOnLeave = useAutosaveOnLeave({
+    dirty,
+    idle: fetcher.state === 'idle',
+    content,
+    autosave,
+  })
   const send = (intent: ReportIntent) => {
-    if (intent === 'save') leave.clearError()
+    if (intent === 'save') autosaveOnLeave.clearError()
     fetcher.submit({ intent, content }, { method: 'post', encType: 'application/json' })
   }
   const { textarea } = useRevisionRequests<ActivityField>({
     rejection: rejected ? rejection : undefined,
     value: (field) => content[field],
-    update: (field, value) => set(field, value),
+    update: (field, value) => updateField(field, value),
   })
-  const field = (
+  const renderField = (
     name: ActivityField,
     props: { rows: number; placeholder: string; required?: boolean; min?: number; max: number },
   ) =>
@@ -112,7 +117,7 @@ export function ReportForm({
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
       <FormAlerts
-        autosave={leave}
+        autosave={autosaveOnLeave}
         rejection={rejected ? rejection : undefined}
         error={
           fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
@@ -143,19 +148,19 @@ export function ReportForm({
             <TextField
               label="役割"
               value={content.role}
-              onChange={(e) => set('role', e.currentTarget.value)}
+              onChange={(e) => updateField('role', e.currentTarget.value)}
               maxLength={REPORT_ROLE_MAX}
               placeholder="講師・講師補助・展示説明員など"
               required
               error={fieldErrors.role}
             />
-            {field('content', {
+            {renderField('content', {
               rows: 5,
               required: true,
               placeholder: '計画していた活動内容（担当する作業・進行など）',
               max: REPORT_LIMITS.content.max,
             })}
-            {field('reflection', {
+            {renderField('reflection', {
               rows: 10,
               required: true,
               placeholder: '準備段階でなにを行ったか・計画とどう違ったか・反省点・次回に向けて',
@@ -165,10 +170,10 @@ export function ReportForm({
             <RatingInput
               label={REPORT_FIELD_LABELS.rating}
               value={content.rating}
-              onChange={(rating) => set('rating', rating)}
+              onChange={(rating) => updateField('rating', rating)}
               error={fieldErrors.rating}
             />
-            {field('notes', {
+            {renderField('notes', {
               rows: 3,
               placeholder: '次回の担当者への引き継ぎ、忘れ物、備品の不具合など（任意）',
               max: REPORT_LIMITS.notes.max,

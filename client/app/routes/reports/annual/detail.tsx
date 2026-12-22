@@ -14,13 +14,13 @@ import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { AnnualExportButton } from '~/features/annual-reports/AnnualReportLists'
 import { AnnualReportView } from '~/features/annual-reports/AnnualReportView'
 import {
-  annualContentOf,
-  annualContextOf,
-  annualReportTitle,
+  pickAnnualContent,
+  pickAnnualContext,
+  formatAnnualReportTitle,
   saveAnnualDraft,
 } from '~/features/annual-reports/content'
 import type { AnnualReportDetail } from '~/features/annual-reports/types'
-import { latestRejection } from '~/features/reports/content'
+import { findLatestRejection } from '~/features/reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ReviewProgress } from '~/features/reports/ReviewHistory'
@@ -32,7 +32,7 @@ import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
   {
-    title: `${data ? `${annualReportTitle(data.report.fiscalYear)}: ${formatFullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード`,
+    title: `${data ? `${formatAnnualReportTitle(data.report.fiscalYear)}: ${formatFullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード`,
   },
 ]
 
@@ -57,8 +57,8 @@ export async function clientAction({
   const param = { id: params.reportId }
   const reports = api['annual-reports'][':id']
 
-  const run = async (fn: () => Promise<unknown>): Promise<ReportActionData> => {
-    const result = await catchApiError(fn)
+  const run = async (callApi: () => Promise<unknown>): Promise<ReportActionData> => {
+    const result = await catchApiError(callApi)
     return result.errors ? { ...result.errors, intent } : { ok: true, intent }
   }
 
@@ -104,7 +104,7 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
   return (
     <>
       <PageHeader
-        title={annualReportTitle(report.fiscalYear)}
+        title={formatAnnualReportTitle(report.fiscalYear)}
         description={
           <span
             className={css({
@@ -138,12 +138,12 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
       {canEdit ? (
         <AnnualReportForm
           key={report.updatedAt}
-          context={annualContextOf(report)}
-          initial={annualContentOf(report)}
+          context={pickAnnualContext(report)}
+          initial={pickAnnualContent(report)}
           status={report.status}
           divisions={me.divisions}
           canDelete={canDelete}
-          rejection={latestRejection(report.reviews)}
+          rejection={findLatestRejection(report.reviews)}
           isLeader={isLeader(me)}
           approvers={approvers}
           autosave={autosave}

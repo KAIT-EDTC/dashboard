@@ -39,14 +39,14 @@ const escapeXml = (value: string) =>
     .replace(/"/g, '&quot;')
 
 /** 文字列を段落の中身（改行は <w:br/>）にする。文字の大きさは様式の欄に合わせて 11pt */
-function runsOf(value: string): string {
+function buildRuns(value: string): string {
   const rPr = '<w:rPr><w:rFonts w:hint="eastAsia"/><w:sz w:val="22"/></w:rPr>'
   return value
     .replace(/\r\n?|\v|\f/g, '\n')
     .split('\n')
     .map(
-      (line, i) =>
-        `<w:r>${rPr}${i > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`,
+      (line, lineIndex) =>
+        `<w:r>${rPr}${lineIndex > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`,
     )
     .join('')
 }
@@ -62,11 +62,11 @@ function fillParagraph(
   const pattern = new RegExp(
     `(<w:p w14:paraId="${paraId}"[^>]*>)(<w:pPr>[\\s\\S]*?</w:pPr>)?(</w:p>)`,
   )
-  return xml.replace(pattern, (_m, open: string, pPr: string | undefined, close: string) => {
+  return xml.replace(pattern, (_match, open: string, pPr: string | undefined, close: string) => {
     const props = center
       ? (pPr ?? '<w:pPr></w:pPr>').replace('<w:pPr>', '<w:pPr><w:jc w:val="center"/>')
       : (pPr ?? '')
-    return `${open}${props}${runsOf(value)}${close}`
+    return `${open}${props}${buildRuns(value)}${close}`
   })
 }
 
@@ -109,7 +109,7 @@ function fillTemplate(
 }
 
 /** ファイル名: 年度 + 書いた人のローマ字名（2026年度_年間報告書_TanakaTaro） */
-const fileNameOf = (report: AnnualReportExport) =>
+const buildFileName = (report: AnnualReportExport) =>
   `${report.fiscalYear}年度_年間報告書_${toRomanizedName(report.author.lastNameKana, report.author.firstNameKana)}`
 
 /**
@@ -129,14 +129,14 @@ export async function exportAnnualReports(
   const template = unzipSync(new Uint8Array(await (await fetch(templateUrl)).arrayBuffer()))
 
   if (reports.length === 1) {
-    download(fillTemplate(template, reports[0]), `${fileNameOf(reports[0])}.docx`, DOCX_TYPE)
+    download(fillTemplate(template, reports[0]), `${buildFileName(reports[0])}.docx`, DOCX_TYPE)
     return 1
   }
   // 同じ名前の人がいれば _2, _3 … を付ける
   const used = new Map<string, number>()
   const entries: Record<string, Uint8Array> = {}
   for (const report of reports) {
-    const name = fileNameOf(report)
+    const name = buildFileName(report)
     const count = (used.get(name) ?? 0) + 1
     used.set(name, count)
     entries[`${count > 1 ? `${name}_${count}` : name}.docx`] = fillTemplate(template, report)

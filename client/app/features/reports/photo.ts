@@ -3,7 +3,7 @@ import { API_URL } from '~/lib/api'
 
 /** まとめ報告書の活動写真。ExcelはWebPを貼れないのでJPEGで保存する */
 
-export const summaryPhotoUrl = (reportId: string, fileName: string) =>
+export const buildSummaryPhotoUrl = (reportId: string, fileName: string) =>
   `${API_URL}/api/reports/summaries/${reportId}/photos/${fileName}`
 
 /** Excelの枠は小さいので、長い辺1600pxまでに縮小する */
@@ -40,14 +40,15 @@ async function convertToJpeg(file: File): Promise<Blob> {
   }
 }
 
-async function request(path: string, init: RequestInit): Promise<void> {
-  const res = await fetch(`${API_URL}/api/reports/summaries/${path}`, {
+async function sendRequest(path: string, init: RequestInit): Promise<void> {
+  const response = await fetch(`${API_URL}/api/reports/summaries/${path}`, {
     credentials: 'include',
     ...init,
   })
-  if (res.status === 401) throw new Error('ログインの有効期限が切れました。再読み込みしてください')
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string }
+  if (response.status === 401)
+    throw new Error('ログインの有効期限が切れました。再読み込みしてください')
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string }
     throw new Error(body.error ?? '写真を保存できませんでした')
   }
 }
@@ -55,7 +56,7 @@ async function request(path: string, init: RequestInit): Promise<void> {
 /** 写真はバイナリをそのまま送るため、RPCクライアントではなく fetch を使う */
 export async function uploadSummaryPhoto(reportId: string, file: File): Promise<void> {
   const body = await convertToJpeg(file)
-  await request(`${reportId}/photos`, {
+  await sendRequest(`${reportId}/photos`, {
     method: 'POST',
     headers: { 'Content-Type': 'image/jpeg' },
     body,
@@ -63,7 +64,7 @@ export async function uploadSummaryPhoto(reportId: string, file: File): Promise<
 }
 
 export async function deleteSummaryPhoto(reportId: string, fileName: string): Promise<void> {
-  await request(`${reportId}/photos/${fileName}`, { method: 'DELETE' })
+  await sendRequest(`${reportId}/photos/${fileName}`, { method: 'DELETE' })
 }
 
 /** Excelに貼るための写真の中身と大きさ */
@@ -71,9 +72,9 @@ export async function loadSummaryPhoto(
   reportId: string,
   fileName: string,
 ): Promise<{ bytes: Uint8Array; width: number; height: number }> {
-  const res = await fetch(summaryPhotoUrl(reportId, fileName), { credentials: 'include' })
-  if (!res.ok) throw new Error('写真を読み込めませんでした')
-  const blob = await res.blob()
+  const response = await fetch(buildSummaryPhotoUrl(reportId, fileName), { credentials: 'include' })
+  if (!response.ok) throw new Error('写真を読み込めませんでした')
+  const blob = await response.blob()
   const bitmap = await createImageBitmap(blob)
   try {
     return {

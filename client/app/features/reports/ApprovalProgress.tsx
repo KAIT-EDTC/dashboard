@@ -31,13 +31,13 @@ type Progress = ReviewedReport
 type StepState = 'done' | 'current' | 'rejected' | 'waiting'
 
 /** その段階の状態と、横に出す説明 */
-function stepState(report: Progress, index: number): { state: StepState; note: string } {
+function describeStep(report: Progress, index: number): { state: StepState; note: string } {
   if (report.status === 'approved' || index < report.currentStep) {
     // その段階の最後の承認
     const step = report.approvalSteps[index]
     const approval = [...report.reviews]
       .reverse()
-      .find((r) => r.step === step && r.decision === 'approve')
+      .find((review) => review.step === step && review.decision === 'approve')
     const note = approval
       ? `${approval.reviewer ? formatFullName(approval.reviewer) : '退会したメンバー'} が承認 · ${formatTimestamp(approval.createdAt)}`
       : ''
@@ -49,7 +49,7 @@ function stepState(report: Progress, index: number): { state: StepState; note: s
   return { state: 'waiting', note: '取り消し中' }
 }
 
-function stepLabel(report: Progress, step: ApprovalStep): string {
+function buildStepLabel(report: Progress, step: ApprovalStep): string {
   if (step === 'designated' && report.approver)
     return `${formatFullName(report.approver)}（承認者）`
   if (step === 'division_head' && report.division) return formatDivisionHead(report.division)
@@ -63,7 +63,7 @@ export function ApprovalProgress({ report }: { report: Progress }) {
     <Card title="承認の流れ">
       <ol className={css({ display: 'flex', flexDirection: 'column', gap: 'sm', fontSize: 'sm' })}>
         {report.approvalSteps.map((step, index) => {
-          const { state, note } = stepState(report, index)
+          const { state, note } = describeStep(report, index)
           return (
             <li key={step} className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
               <span className={markStyle({ state })}>
@@ -77,7 +77,7 @@ export function ApprovalProgress({ report }: { report: Progress }) {
                   index + 1
                 )}
               </span>
-              <span className={css({ fontWeight: '600' })}>{stepLabel(report, step)}</span>
+              <span className={css({ fontWeight: '600' })}>{buildStepLabel(report, step)}</span>
               <span className={css({ flex: 1, fontSize: 'xs', color: 'fg.muted' })}>{note}</span>
             </li>
           )

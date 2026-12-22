@@ -10,7 +10,7 @@ import { CalendarIcon, CheckIcon, EditIcon, FileTextIcon, PenIcon } from '~/comp
 import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
-import { annualReportPath, annualReportTitle } from '~/features/annual-reports/content'
+import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
 import type { AnnualReviewItem, AnnualTarget } from '~/features/annual-reports/types'
 import type { MyReport, ReportTarget, ReviewItem, SummaryTarget } from './types'
 
@@ -173,11 +173,11 @@ export function TargetList({
         <li key={row.key}>
           {row.annual ? (
             <Link
-              to={annualReportPath(row.annual.reportId, row.annual.fiscalYear)}
+              to={buildAnnualReportPath(row.annual.reportId, row.annual.fiscalYear)}
               className={cx(rowStyle, rowLinkStyle)}
             >
               <span className={dateStyle}>{formatDateTime(row.annual.opensOn)}</span>
-              <span className={titleStyle}>{annualReportTitle(row.annual.fiscalYear)}</span>
+              <span className={titleStyle}>{formatAnnualReportTitle(row.annual.fiscalYear)}</span>
               <AnnualBadges target={row.annual} />
               <ReportStatusBadge
                 status={row.annual.reportStatus}
@@ -233,9 +233,9 @@ export function MyReportList({ reports, annual }: { reports: MyReport[]; annual:
         ? [
             {
               key: year.reportId,
-              to: annualReportPath(year.reportId),
+              to: buildAnnualReportPath(year.reportId),
               date: year.opensOn,
-              title: annualReportTitle(year.fiscalYear),
+              title: formatAnnualReportTitle(year.fiscalYear),
               kind: 'annual' as const,
               division: year.division,
               status: year.reportStatus,
@@ -295,9 +295,9 @@ export function ReviewList({
     })),
     ...annual.map((report) => ({
       key: report.id,
-      to: annualReportPath(report.id),
+      to: buildAnnualReportPath(report.id),
       author: report.author,
-      title: annualReportTitle(report.fiscalYear),
+      title: formatAnnualReportTitle(report.fiscalYear),
       kind: 'annual' as const,
       division: report.division,
       status: report.status,

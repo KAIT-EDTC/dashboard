@@ -7,7 +7,7 @@ import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { CheckIcon, FileTextIcon } from '~/components/ui/Icons'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
-import { annualReportPath, annualReportTitle } from '~/features/annual-reports/content'
+import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
 import type { AnnualReviewItem, AnnualTarget } from '~/features/annual-reports/types'
 import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
 import { ReportStatusBadge } from './ReportStatusBadge'
@@ -50,37 +50,37 @@ export function HomeReportsCard({
 }) {
   const rows: Row[] = [
     ...annual
-      .filter((a) => needsAction(a.reportStatus))
-      .map((a) => ({
-        key: `annual-${a.fiscalYear}`,
-        to: annualReportPath(a.reportId, a.fiscalYear),
-        startsAt: a.opensOn,
-        title: annualReportTitle(a.fiscalYear),
-        status: a.reportStatus,
-        annual: a,
+      .filter((target) => needsAction(target.reportStatus))
+      .map((target) => ({
+        key: `annual-${target.fiscalYear}`,
+        to: buildAnnualReportPath(target.reportId, target.fiscalYear),
+        startsAt: target.opensOn,
+        title: formatAnnualReportTitle(target.fiscalYear),
+        status: target.reportStatus,
+        annual: target,
       })),
     ...summaries
-      .filter((s) => needsAction(s.reportStatus))
-      .map((s) => ({
-        key: `summary-${s.eventId}`,
-        to: s.reportId
-          ? `/reports/${s.reportId}`
-          : `/reports/summaries/new?eventId=${encodeURIComponent(s.eventId)}`,
-        startsAt: s.startsAt,
-        title: s.eventTitle,
-        status: s.reportStatus,
-        summary: s,
+      .filter((summary) => needsAction(summary.reportStatus))
+      .map((summary) => ({
+        key: `summary-${summary.eventId}`,
+        to: summary.reportId
+          ? `/reports/${summary.reportId}`
+          : `/reports/summaries/new?eventId=${encodeURIComponent(summary.eventId)}`,
+        startsAt: summary.startsAt,
+        title: summary.eventTitle,
+        status: summary.reportStatus,
+        summary: summary,
       })),
     ...targets
-      .filter((t) => needsAction(t.reportStatus))
-      .map((t) => ({
-        key: `activity-${t.eventId}`,
-        to: t.reportId
-          ? `/reports/${t.reportId}`
-          : `/reports/new?eventId=${encodeURIComponent(t.eventId)}`,
-        startsAt: t.startsAt,
-        title: t.eventTitle,
-        status: t.reportStatus,
+      .filter((target) => needsAction(target.reportStatus))
+      .map((target) => ({
+        key: `activity-${target.eventId}`,
+        to: target.reportId
+          ? `/reports/${target.reportId}`
+          : `/reports/new?eventId=${encodeURIComponent(target.eventId)}`,
+        startsAt: target.startsAt,
+        title: target.eventTitle,
+        status: target.reportStatus,
       })),
   ].sort((a, b) => b.startsAt.localeCompare(a.startsAt))
 
@@ -151,10 +151,10 @@ export function HomeReviewCard({
   const rows = [
     ...annual.map((report) => ({
       key: `annual-${report.id}`,
-      to: annualReportPath(report.id),
+      to: buildAnnualReportPath(report.id),
       author: report.author,
       kind: 'annual' as const,
-      title: annualReportTitle(report.fiscalYear),
+      title: formatAnnualReportTitle(report.fiscalYear),
       submittedAt: report.submittedAt,
     })),
     ...reports.map((report) => ({

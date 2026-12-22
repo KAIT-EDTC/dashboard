@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { CommentableText } from '~/features/reports/CommentableText'
-import { annualContextOf } from './content'
+import { pickAnnualContext } from './content'
 import { AnnualReportInfo } from './AnnualReportInfo'
 import type { AnnualReportDetail } from './types'
 
@@ -75,7 +75,7 @@ export function AnnualReportView({ report, aside, renderText, renderAfter }: Pro
       </Card>
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
         {aside}
-        <AnnualReportInfo context={annualContextOf(report)} />
+        <AnnualReportInfo context={pickAnnualContext(report)} />
       </div>
     </div>
   )

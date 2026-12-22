@@ -19,7 +19,7 @@ import { RoleBadge } from '~/features/events/EventBadges'
 import { formatFullName } from '~/lib/format'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
-import { sameContent, type SummaryContent } from './content'
+import { isSameContent, type SummaryContent } from './content'
 import {
   DivisionApproverFields,
   FormAlerts,
@@ -64,12 +64,12 @@ type Props = {
 }
 
 /** 自己分析を参加者の並びにそろえる（あとから参加者が増えても欄が出るように） */
-function withMembers(content: SummaryContent, members: SummaryMember[]): SummaryContent {
+function alignAnalyses(content: SummaryContent, members: SummaryMember[]): SummaryContent {
   return {
     ...content,
-    analyses: members.map((m) => ({
-      userId: m.user.id,
-      text: content.analyses.find((a) => a.userId === m.user.id)?.text ?? '',
+    analyses: members.map((member) => ({
+      userId: member.user.id,
+      text: content.analyses.find((analysis) => analysis.userId === member.user.id)?.text ?? '',
     })),
   }
 }
@@ -173,20 +173,20 @@ export function SummaryForm({
   approvers,
   autosave,
 }: Props) {
-  const [initial] = useState(() => withMembers(rawInitial, members))
+  const [initial] = useState(() => alignAnalyses(rawInitial, members))
   const [content, setContent] = useState<SummaryContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
   const pendingIntent =
     fetcher.state === 'idle'
       ? null
       : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
-  const dirty = !sameContent(content, initial)
+  const dirty = !isSameContent(content, initial)
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
   const rejected = status === 'rejected' && !!rejection
 
   // 担当者は活動報告書を書かなくてよい
-  const required = members.filter((m) => !m.isWriter)
+  const required = members.filter((member) => !member.isWriter)
   const submitted = required.filter(hasSubmitted).length
   const check = summarySubmitSchema.safeParse(content)
   const problems = [
@@ -195,23 +195,30 @@ export function SummaryForm({
         ? [`活動報告書を提出していない参加者がいます（${submitted} / ${required.length}人）`]
         : []),
       ...(check.success ? [] : check.error.issues.map((issue) => issue.message)),
-      ...(content.analyses.some((a) => !a.text.trim())
+      ...(content.analyses.some((analysis) => !analysis.text.trim())
         ? ['自己分析を入力していない参加者がいます']
         : []),
       ...(isLeader && !content.approverId ? ['承認者を選んでください'] : []),
     ]),
   ]
 
-  const set = <K extends keyof SummaryContent>(key: K, value: SummaryContent[K]) =>
+  const updateField = <K extends keyof SummaryContent>(key: K, value: SummaryContent[K]) =>
     setContent((prev) => ({ ...prev, [key]: value }))
   const setAnalysis = (userId: string, text: string) =>
     setContent((prev) => ({
       ...prev,
-      analyses: prev.analyses.map((a) => (a.userId === userId ? { ...a, text } : a)),
+      analyses: prev.analyses.map((analysis) =>
+        analysis.userId === userId ? { ...analysis, text } : analysis,
+      ),
     }))
-  const leave = useAutosaveOnLeave({ dirty, idle: fetcher.state === 'idle', content, autosave })
+  const autosaveOnLeave = useAutosaveOnLeave({
+    dirty,
+    idle: fetcher.state === 'idle',
+    content,
+    autosave,
+  })
   const send = (intent: ReportIntent) => {
-    if (intent === 'save') leave.clearError()
+    if (intent === 'save') autosaveOnLeave.clearError()
     fetcher.submit(
       { intent, kind: 'summary', content },
       { method: 'post', encType: 'application/json' },
@@ -220,9 +227,9 @@ export function SummaryForm({
   const { textarea } = useRevisionRequests<SummaryTextField>({
     rejection: rejected ? rejection : undefined,
     value: (field) => content[field],
-    update: (field, value) => set(field, value),
+    update: (field, value) => updateField(field, value),
   })
-  const field = (
+  const renderField = (
     name: SummaryTextField,
     props: { rows: number; placeholder?: string; required?: boolean; max: number },
   ) =>
@@ -238,7 +245,7 @@ export function SummaryForm({
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
       <FormAlerts
-        autosave={leave}
+        autosave={autosaveOnLeave}
         rejection={rejected ? rejection : undefined}
         error={
           fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
@@ -267,7 +274,7 @@ export function SummaryForm({
                 errors={fieldErrors}
                 onChange={(next) => setContent((prev) => ({ ...prev, ...next }))}
               />
-              {field('content', {
+              {renderField('content', {
                 rows: 3,
                 required: true,
                 placeholder: `計画していた活動内容（担当する作業・進行など）。1行に1つ（${SUMMARY_LIMITS.content.lines}行まで）`,
@@ -293,7 +300,7 @@ export function SummaryForm({
                         name="hosting"
                         value={hosting}
                         checked={content.hosting === hosting}
-                        onChange={() => set('hosting', hosting)}
+                        onChange={() => updateField('hosting', hosting)}
                         className={css({ srOnly: true })}
                       />
                       {HOSTING_LABELS[hosting]}
@@ -340,13 +347,13 @@ export function SummaryForm({
 
           <Card title="評価">
             <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-              {field('overview', {
+              {renderField('overview', {
                 rows: 5,
                 required: true,
                 placeholder: '自己分析を自分の言葉でまとめてください',
                 max: SUMMARY_LIMITS.overview.max,
               })}
-              {field('impressions', {
+              {renderField('impressions', {
                 rows: 10,
                 required: true,
                 placeholder: '全体を通した、良かった点・反省点・次回に向けて改善したいこと',
@@ -355,10 +362,14 @@ export function SummaryForm({
               <RatingInput
                 label={SUMMARY_FIELD_LABELS.rating}
                 value={content.rating}
-                onChange={(rating) => set('rating', rating)}
+                onChange={(rating) => updateField('rating', rating)}
                 error={fieldErrors.rating}
               />
-              {field('notes', { rows: 3, placeholder: '任意', max: SUMMARY_LIMITS.notes.max })}
+              {renderField('notes', {
+                rows: 3,
+                placeholder: '任意',
+                max: SUMMARY_LIMITS.notes.max,
+              })}
             </div>
           </Card>
         </div>
