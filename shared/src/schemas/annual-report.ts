@@ -32,7 +32,7 @@ export const annualReportDraftSchema = z.object({
   activities: buildDraftTextSchema('activities'),
   learnings: buildDraftTextSchema('learnings'),
   outlook: buildDraftTextSchema('outlook'),
-  /** 役職者が選ぶ承認者（部員は不要） */
+  /** 部署長が選ぶ承認者（部署長以外は不要） */
   approverId: z.string().min(1).nullable(),
 })
 export type AnnualReportDraftInput = z.input<typeof annualReportDraftSchema>
