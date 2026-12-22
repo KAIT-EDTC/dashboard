@@ -1,7 +1,11 @@
+/** 1 回に変換する大きさ。一度に渡す引数が多すぎるとエラーになるので、分けて変換する */
+const CHUNK_SIZE = 0x8000
+
 export function convertBytesToBase64(bytes: Uint8Array): string {
   let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const chunk = bytes.subarray(i, i + CHUNK_SIZE)
+    binary += String.fromCharCode(...chunk)
   }
   return btoa(binary)
 }

@@ -29,6 +29,7 @@ export type DiscordGuildMember = {
   nick: string | null
 }
 
+/** Discord のログイン画面の URL。ログインすると code が付いて /callback に戻ってくる */
 export function buildAuthorizeUrl(env: Bindings, state: string): string {
   const params = new URLSearchParams({
     client_id: env.DISCORD_CLIENT_ID,
@@ -41,6 +42,7 @@ export function buildAuthorizeUrl(env: Bindings, state: string): string {
   return `https://discord.com/oauth2/authorize?${params}`
 }
 
+/** /callback で受け取った code を、Discord API を呼ぶためのトークンに換える */
 export async function exchangeCode(env: Bindings, code: string): Promise<string> {
   const response = await fetch(`${API_URL}/oauth2/token`, {
     method: 'POST',
@@ -113,6 +115,10 @@ const buildBotHeaders = (token: string) => ({
   'Content-Type': 'application/json',
 })
 
+async function describeFailure(response: Response): Promise<string> {
+  return `Discordが ${response.status} を返しました: ${await response.text()}`
+}
+
 /** Botでチャンネルに1件送る。失敗したら理由を返す（例外は投げない） */
 export async function sendChannelMessage(
   env: Bindings,
@@ -130,11 +136,8 @@ export async function sendChannelMessage(
         allowed_mentions: { users: message.mentionUserIds ?? [] },
       }),
     })
-    if (!response.ok)
-      return {
-        ok: false,
-        error: `Discordが ${response.status} を返しました: ${await response.text()}`,
-      }
+    if (!response.ok) return { ok: false, error: await describeFailure(response) }
+
     return { ok: true }
   } catch (error) {
     return { ok: false, error: String(error) }
@@ -142,6 +145,12 @@ export async function sendChannelMessage(
 }
 
 export type GuildChannel = { id: string; name: string }
+
+/** Discord が返すチャンネルの情報のうち、使うもの。position は並び順 */
+type DiscordChannel = { id: string; name: string; type: number; position: number }
+
+/** Discord が決めているチャンネルの種類の番号（0: テキスト、5: アナウンス） */
+const TEXT_CHANNEL_TYPES = [0, 5]
 
 /** 通知先に選べるチャンネル（サーバーのテキスト・アナウンスチャンネル）を、並び順どおりに返す */
 export async function fetchGuildTextChannels(
@@ -152,16 +161,11 @@ export async function fetchGuildTextChannels(
     const response = await fetch(`${API_URL}/guilds/${env.DISCORD_GUILD_ID}/channels`, {
       headers: buildBotHeaders(env.DISCORD_BOT_TOKEN),
     })
-    if (!response.ok)
-      return {
-        ok: false,
-        error: `Discordが ${response.status} を返しました: ${await response.text()}`,
-      }
-    // type 0: テキスト、5: アナウンス
-    const channels = (
-      (await response.json()) as { id: string; name: string; type: number; position: number }[]
-    )
-      .filter((channel) => channel.type === 0 || channel.type === 5)
+    if (!response.ok) return { ok: false, error: await describeFailure(response) }
+
+    const allChannels = (await response.json()) as DiscordChannel[]
+    const channels = allChannels
+      .filter((channel) => TEXT_CHANNEL_TYPES.includes(channel.type))
       .sort((a, b) => a.position - b.position)
       .map(({ id, name }) => ({ id, name }))
     return { ok: true, channels }
@@ -199,7 +203,8 @@ export async function notify(
 const isDiscordId = (id: string) => /^\d{17,20}$/.test(id)
 
 /**
- * 1人にDMを送る。Botと同じサーバーにいて、サーバーメンバーからのDMを許可している人にだけ届く。
+ * 1人にDMを送る。先に相手とのDMチャンネルを開き、そのチャンネルにメッセージを送る。
+ * Botと同じサーバーにいて、サーバーメンバーからのDMを許可している人にだけ届く。
  * notify と同じく、失敗しても本来の処理は止めずログだけ残す
  */
 export async function sendDirectMessage(

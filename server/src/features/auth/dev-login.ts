@@ -40,6 +40,7 @@ export const devLoginRoute = new Hono<AppEnv>()
   })
 
   .get('/users', async (c) => {
+    // シードのダミーユーザーの一覧
     const rows = await createDb(c.env).query.users.findMany({
       where: like(users.id, `${SEED_PREFIX}%`),
       columns: {
@@ -68,6 +69,7 @@ export const devLoginRoute = new Hono<AppEnv>()
     validate('json', z.object({ userId: z.string().startsWith(SEED_PREFIX) })),
     async (c) => {
       const { userId } = c.req.valid('json')
+      // 選ばれたダミーユーザーが DB にいるか
       const user = await createDb(c.env).query.users.findFirst({
         where: eq(users.id, userId),
         columns: { id: true },

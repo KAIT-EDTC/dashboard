@@ -9,9 +9,10 @@ const REGISTRATION_COOKIE = 'registration'
 const OAUTH_STATE_COOKIE = 'oauth_state'
 const LOGIN_NEXT_COOKIE = 'login_next'
 
-const SESSION_TTL = 60 * 60 * 24 * 7
-const REGISTRATION_TTL = 60 * 15
-const OAUTH_STATE_TTL = 60 * 10
+// Cookie の有効期間（秒）
+const SESSION_TTL = 60 * 60 * 24 * 7 // 7 日
+const REGISTRATION_TTL = 60 * 15 // 15 分
+const OAUTH_STATE_TTL = 60 * 10 // 10 分
 
 function buildCookieOptions(c: Context<AppEnv>, maxAge?: number): CookieOptions {
   return {
@@ -23,6 +24,7 @@ function buildCookieOptions(c: Context<AppEnv>, maxAge?: number): CookieOptions 
   }
 }
 
+/** 書き換えられたことがわかるように、署名を付けて Cookie に保存する。ttl は有効期間（秒） */
 async function signCookie(
   c: Context<AppEnv>,
   name: string,
@@ -37,6 +39,7 @@ async function signCookie(
   setCookie(c, name, token, buildCookieOptions(c, ttl))
 }
 
+/** signCookie で保存した中身を取り出す。無い・期限切れ・書き換えられているときは null */
 async function verifyCookie<T>(c: Context<AppEnv>, name: string): Promise<T | null> {
   const token = getCookie(c, name)
   if (!token) return null
@@ -94,12 +97,14 @@ export async function readRegistration(c: Context<AppEnv>): Promise<Registration
 
 // --- OAuth state（ログインCSRF対策） ---------------------------------------
 
+/** ログインを始めた本人か確かめるための合言葉（state）を作り、Cookie に覚えておく */
 export function issueOAuthState(c: Context<AppEnv>): string {
   const state = crypto.randomUUID()
   setCookie(c, OAUTH_STATE_COOKIE, state, buildCookieOptions(c, OAUTH_STATE_TTL))
   return state
 }
 
+/** Discord から戻ってきた state が、Cookie に覚えたものと同じか確かめる。1 回使ったら消す */
 export function consumeOAuthState(c: Context<AppEnv>, state: string | undefined): boolean {
   const expected = getCookie(c, OAUTH_STATE_COOKIE)
   deleteCookie(c, OAUTH_STATE_COOKIE, buildCookieOptions(c))
@@ -112,6 +117,7 @@ export function consumeOAuthState(c: Context<AppEnv>, state: string | undefined)
 const isLoginNext = (next: string | undefined): next is string =>
   !!next?.startsWith('/oauth/authorize?')
 
+/** 戻る先を Cookie に覚えておく。戻る先が無ければ、前に覚えたものを消す */
 export function rememberLoginNext(c: Context<AppEnv>, next: string | undefined) {
   if (isLoginNext(next))
     setCookie(c, LOGIN_NEXT_COOKIE, next, buildCookieOptions(c, OAUTH_STATE_TTL))

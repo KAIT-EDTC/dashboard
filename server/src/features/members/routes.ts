@@ -10,6 +10,7 @@ import { requireAuth } from '../../middleware/auth'
 
 type UserRow = typeof users.$inferSelect
 
+/** 所属部署（部署名だけの一覧にする）と、入学年度から計算した学年を付ける */
 function addDivisionsAndGrade<T extends Pick<UserRow, 'enrollmentYear'>>(
   user: T,
   divisions: { division: Division }[],
@@ -21,14 +22,15 @@ function addDivisionsAndGrade<T extends Pick<UserRow, 'enrollmentYear'>>(
   }
 }
 
+/** メンバー 1 人の情報を取得する。学籍番号も入っているので、ほかの人に見せるときは除く */
 async function findMember(db: Db, id: string) {
   const user = await db.query.users.findFirst({
     where: eq(users.id, id),
     with: { divisions: { columns: { division: true } } },
   })
   if (!user) throw notFound('メンバーが見つかりません')
-  const { divisions, ...rest } = user
-  return addDivisionsAndGrade(rest, divisions)
+  const { divisions, ...profile } = user
+  return addDivisionsAndGrade(profile, divisions)
 }
 
 export const membersRoute = new Hono<AppEnv>()
@@ -73,6 +75,7 @@ export const membersRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     const { divisions, ...profile } = c.req.valid('json')
     const db = createDb(c.env)
+    // プロフィールを書き換え、所属部署は全部消してから入れ直す
     await db.batch([
       db.update(users).set(profile).where(eq(users.id, userId)),
       db.delete(userDivisions).where(eq(userDivisions.userId, userId)),
@@ -85,6 +88,7 @@ export const membersRoute = new Hono<AppEnv>()
     const db = createDb(c.env)
     // 学籍番号は本人以外には見せない
     const { studentId: _studentId, ...member } = await findMember(db, c.req.param('id'))
+    // そのメンバーが書いた公開済みのブログ記事（新しい順に 10 件まで）
     const posts = await db
       .select({
         id: blogPosts.id,
