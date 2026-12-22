@@ -25,8 +25,8 @@ export const REPORT_KIND_LABELS: Record<ReportKind, string> = {
   summary: 'まとめ報告書',
 }
 /** 本人が書き直せる状態（下書き・修正依頼） */
-export const EDITABLE_REPORT_STATUSES: readonly ReportStatus[] = ['draft', 'rejected']
-export const isEditableStatus = (status: ReportStatus) => EDITABLE_REPORT_STATUSES.includes(status)
+export const isEditableStatus = (status: ReportStatus) =>
+  status === 'draft' || status === 'rejected'
 
 /** 役割（講師・講師補助・展示説明員など。自由記述・任意）の上限 */
 export const REPORT_ROLE_MAX = 30
@@ -91,7 +91,7 @@ export const COMMENTABLE_FIELDS = [
 ] as const
 export type CommentableField = (typeof COMMENTABLE_FIELDS)[number]
 /** 種類ごとの、範囲コメントできる項目 */
-export const COMMENTABLE_FIELDS_OF: Record<ReportKind, readonly CommentableField[]> = {
+export const COMMENTABLE_FIELDS_BY_KIND: Record<ReportKind, readonly CommentableField[]> = {
   activity: ['content', 'reflection', 'notes'],
   summary: ['content', 'overview', 'impressions', 'notes'],
 }
@@ -157,14 +157,13 @@ export type Position = { officer: Officer | null; headOf: Division[] }
 export const isLeader = (user: Position) => !!user.officer || user.headOf.length > 0
 
 /** 部署長の表示（営業部長 など） */
-export const divisionHeadLabel = (division: Division) => `${division}長`
+export const formatDivisionHead = (division: Division) => `${division}長`
 
 /** 役職の表示（代表・本部長・営業部長 など） */
-export function positionLabels(user: Position): string[] {
-  return [
-    ...(user.officer ? [OFFICER_LABELS[user.officer]] : []),
-    ...user.headOf.map(divisionHeadLabel),
-  ]
+export function listPositionLabels(user: Position): string[] {
+  const divisionHeadLabels = user.headOf.map(formatDivisionHead)
+  if (!user.officer) return divisionHeadLabels
+  return [OFFICER_LABELS[user.officer], ...divisionHeadLabels]
 }
 
 /**
@@ -189,7 +188,7 @@ export const isOfficer = (user: Position) => !!user.officer
  * 提出者の立場から承認の流れを決める。
  * 副部長・本部長・代表を含むすべてのメンバーは所属部署の部署長、部署長は自分以外の本部長か代表から選んだ承認者
  */
-export function approvalStepsFor(author: Position): ApprovalStep[] {
+export function decideApprovalSteps(author: Position): ApprovalStep[] {
   return isDivisionHead(author) ? ['designated'] : ['division_head']
 }
 

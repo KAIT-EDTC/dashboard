@@ -8,15 +8,16 @@ export const validate = <Target extends keyof ValidationTargets, Schema extends 
   schema: Schema,
 ) =>
   baseValidator(target, schema, (result, c) => {
-    if (!result.success) {
-      const fieldErrors: Record<string, string> = {}
-      for (const issue of result.error.issues) {
-        const key = issue.path.join('.')
-        fieldErrors[key] ??= issue.message
-      }
-      return c.json(
-        { error: result.error.issues[0]?.message ?? '入力内容が正しくありません', fieldErrors },
-        400,
-      )
+    if (result.success) return
+
+    // 入力欄ごとに、最初の 1 件だけを返す
+    const { issues } = result.error
+    const fieldErrors: Record<string, string> = {}
+    for (const issue of issues) {
+      const fieldName = issue.path.join('.')
+      fieldErrors[fieldName] ??= issue.message
     }
+
+    const error = issues[0]?.message ?? '入力内容が正しくありません'
+    return c.json({ error, fieldErrors }, 400)
   })

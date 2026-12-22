@@ -16,6 +16,8 @@ import {
 /** 日本時間の YYYY-MM-DDTHH:mm */
 const dateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, '日時の形式が正しくありません')
 
+const ONE_DAY_MS = 24 * 60 * 60 * 1000
+
 const shiftHour = z.number().int().min(SHIFT_HOUR_MIN).max(SHIFT_HOUR_MAX)
 
 export const eventInputSchema = z
@@ -39,47 +41,54 @@ export const eventInputSchema = z
       .max(100, '対象者は100人までにしてください')
       .default([]),
     /**
-     * シフト（文化祭の店番など）。ありにすると、開始〜終了の時間帯を区切りで午前・午後に分けた枠を日ごとに作る。
-     * 区切りが無ければ1日1枠。枠に入った人は、その中で出られない時間を1時間ごとに指定する
+     * シフト（文化祭の店番など）。ありにすると、開始〜終了の時間帯を日ごとに1つのシフトにする。
+     * 午前と午後の区切りを決めると、1日のシフトを2つに分ける。
+     * シフトに入った人は、その中で出られない時間を1時間ごとに指定する
      */
     hasShifts: z.boolean().default(false),
     shiftStartHour: shiftHour.nullable().default(null),
     shiftEndHour: shiftHour.nullable().default(null),
     shiftSplitHour: shiftHour.nullable().default(null),
   })
-  .refine((v) => !v.endsAt || v.endsAt >= v.startsAt, {
+  .refine((event) => !event.endsAt || event.endsAt >= event.startsAt, {
     path: ['endsAt'],
     message: '終了日時は開始日時より後にしてください',
   })
-  .refine((v) => !v.hasShifts || v.shiftStartHour !== null, {
+  .refine((event) => !event.hasShifts || event.shiftStartHour !== null, {
     path: ['shiftStartHour'],
     message: 'シフトの開始時刻を選んでください',
   })
   .refine(
-    (v) =>
-      !v.hasShifts ||
-      (v.shiftEndHour !== null && v.shiftStartHour !== null && v.shiftEndHour > v.shiftStartHour),
+    (event) => {
+      if (!event.hasShifts) return true
+      if (event.shiftStartHour === null || event.shiftEndHour === null) return false
+      return event.shiftEndHour > event.shiftStartHour
+    },
     {
       path: ['shiftEndHour'],
       message: 'シフトの終了時刻は開始時刻より後にしてください',
     },
   )
   .refine(
-    (v) =>
-      !v.hasShifts ||
-      v.shiftSplitHour === null ||
-      (v.shiftSplitHour > (v.shiftStartHour ?? 0) && v.shiftSplitHour < (v.shiftEndHour ?? 0)),
+    (event) => {
+      if (!event.hasShifts || event.shiftSplitHour === null) return true
+      const isAfterStart = event.shiftSplitHour > (event.shiftStartHour ?? 0)
+      const isBeforeEnd = event.shiftSplitHour < (event.shiftEndHour ?? 0)
+      return isAfterStart && isBeforeEnd
+    },
     {
       path: ['shiftSplitHour'],
       message: '午前・午後の区切りは、開始と終了のあいだにしてください',
     },
   )
   .refine(
-    (v) =>
-      !v.hasShifts ||
-      !v.endsAt ||
-      (Date.parse(v.endsAt.slice(0, 10)) - Date.parse(v.startsAt.slice(0, 10))) / 86_400_000 <
-        SHIFT_DAYS_MAX,
+    (event) => {
+      if (!event.hasShifts || !event.endsAt) return true
+      const firstDay = Date.parse(event.startsAt.slice(0, 10))
+      const lastDay = Date.parse(event.endsAt.slice(0, 10))
+      const daysAfterFirst = (lastDay - firstDay) / ONE_DAY_MS
+      return daysAfterFirst < SHIFT_DAYS_MAX
+    },
     {
       path: ['endsAt'],
       message: `シフトを組めるのは${SHIFT_DAYS_MAX}日までです`,
@@ -153,7 +162,7 @@ export const eventCategoriesSaveSchema = z.object({
 /** 自分がシフトに入る／外れる */
 export const shiftJoinSchema = z.object({ joined: z.boolean() })
 
-/** 入っているシフトの中で出られない時間（1時間ごとの枠の開始 `YYYY-MM-DDTHH:00`）を丸ごと置き換える */
+/** 入っているシフトの中で出られない時間を丸ごと置き換える。出られない1時間の始まり（`YYYY-MM-DDTHH:00`）を並べる */
 export const availabilitySchema = z.object({
   unavailable: z
     .array(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:00$/, '時間の形式が正しくありません'))

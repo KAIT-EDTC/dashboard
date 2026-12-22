@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { lightReportSchema, nowInJst } from '@edtc/shared'
+import { lightReportSchema, getNowInJst } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { eventLightReports, eventParticipants, events } from '../../db/schema'
 import type { AppEnv } from '../../env'
@@ -14,9 +14,14 @@ import { isReportTarget } from '../reports/queries'
  */
 
 /** イベント詳細に載せる簡易報告書（書いた順） */
-export function lightReportsOf(db: Db, eventId: string) {
+export function listLightReports(db: Db, eventId: string) {
   return db.query.eventLightReports.findMany({
-    columns: { userId: true, body: true, createdAt: true, updatedAt: true },
+    columns: {
+      userId: true,
+      body: true,
+      createdAt: true,
+      updatedAt: true,
+    },
     with: { user: { columns: memberSummaryColumns } },
     where: eq(eventLightReports.eventId, eventId),
     orderBy: asc(eventLightReports.createdAt),
@@ -27,14 +32,14 @@ export function lightReportsOf(db: Db, eventId: string) {
  * 簡易報告書を書けない理由（書けるなら null）。
  * 書けるのは、簡易報告書を書くイベントに参加した人（参加と回答した・出席した）で、イベントが始まってから
  */
-export function lightReportBlocker(
+export function findLightReportBlocker(
   event: Pick<typeof events.$inferSelect, 'startsAt' | 'reportMode'>,
   participant: Pick<typeof eventParticipants.$inferSelect, 'status' | 'attended'> | undefined,
 ): string | null {
   if (event.reportMode !== 'light') return 'このイベントは簡易報告書を書きません'
   if (!participant || !isReportTarget(participant))
     return 'このイベントに参加した人だけが簡易報告書を書けます'
-  if (event.startsAt > nowInJst()) return '簡易報告書はイベントが始まってから書けます'
+  if (event.startsAt > getNowInJst()) return '簡易報告書はイベントが始まってから書けます'
   return null
 }
 
@@ -46,18 +51,26 @@ export const eventLightReportsRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     const db = createDb(c.env)
     const event = await db
-      .select({ id: events.id, startsAt: events.startsAt, reportMode: events.reportMode })
+      .select({
+        id: events.id,
+        startsAt: events.startsAt,
+        reportMode: events.reportMode,
+      })
       .from(events)
       .where(eq(events.id, c.req.param('id')!))
       .get()
     if (!event) throw notFound('イベントが見つかりません')
 
+    // 自分の出欠の回答
     const participant = await db
-      .select({ status: eventParticipants.status, attended: eventParticipants.attended })
+      .select({
+        status: eventParticipants.status,
+        attended: eventParticipants.attended,
+      })
       .from(eventParticipants)
       .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, userId)))
       .get()
-    const blocker = lightReportBlocker(event, participant)
+    const blocker = findLightReportBlocker(event, participant)
     if (blocker) throw badRequest(blocker)
 
     await db

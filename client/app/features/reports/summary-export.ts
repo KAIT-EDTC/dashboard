@@ -1,15 +1,19 @@
-import { HOSTING_LABELS, romanizedName, SUMMARY_LIMITS } from '@edtc/shared'
+import { HOSTING_LABELS, toRomanizedName, SUMMARY_LIMITS } from '@edtc/shared'
 import { zipSync } from 'fflate'
 import type { SummaryExport } from './types'
 import {
   appendRows,
-  checkRadio,
-  jstDate,
+  buildCellPattern,
+  checkRating,
+  convertToJstDate,
+  findCellStyle,
   readXml,
-  recalcOnLoad,
-  setCell,
-  slashDate,
+  forceRecalcOnLoad,
+  setCells,
+  formatSlashDate,
   writeXml,
+  type CellValue,
+  type ExtraRow,
   type XlsxFiles,
 } from './xlsx'
 
@@ -18,7 +22,6 @@ const SHEET = 'xl/worksheets/sheet1.xml'
 /** 追加記入欄（署名欄・自己評価のグラフの元データ）。様式に収まらない参加者もここに書き足す */
 const EXTRA_SHEET = 'xl/worksheets/sheet2.xml'
 const CHART = 'xl/charts/chart1.xml'
-const VML = 'xl/drawings/vmlDrawing1.vml'
 const DRAWING = 'xl/drawings/drawing1.xml'
 const DRAWING_RELS = 'xl/drawings/_rels/drawing1.xml.rels'
 const CONTENT_TYPES = '[Content_Types].xml'
@@ -34,15 +37,6 @@ const RATING_COUNT_ROWS = [11, 12, 13, 14, 15]
 /** 追加記入欄で書き足し始める行（様式は31行目まで） */
 const EXTRA_START_ROW = 34
 
-/** 総合評価のラジオボタン（左から 1:悪 〜 5:良） */
-const RATING_CONTROLS = [
-  { ctrlProp: 'xl/ctrlProps/ctrlProp1.xml', vmlShape: '_x0000_s1099' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp2.xml', vmlShape: '_x0000_s1101' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp3.xml', vmlShape: '_x0000_s1102' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp4.xml', vmlShape: '_x0000_s1103' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp5.xml', vmlShape: '_x0000_s1104' },
-]
-
 /**
  * 「図1. 活動写真」の枠（罫線は B33〜G42）。列幅（文字数）と行の高さ（pt）は様式の値。
  * 写真は枠の中に横一列で、縦横比を保ったまま上下左右の間隔をそろえて置く
@@ -57,116 +51,236 @@ const PHOTO_AREA = {
   /** 写真を置くと消す、枠の中の注意書き */
   guideCells: ['C36', 'C38'],
 }
+/** EMU は、図の位置と大きさに使う Excel の長さの単位 */
 const EMU_PER_PX = 9525
 const EMU_PER_PT = 12700
 /** 列幅（文字数）→ px（標準フォントの数字の幅を7pxとして Excel と同じ式で換算） */
-const columnPx = (width: number) => Math.trunc(((256 * width + Math.trunc(128 / 7)) / 256) * 7)
+const convertColumnWidthToPx = (width: number) =>
+  Math.trunc(((256 * width + Math.trunc(128 / 7)) / 256) * 7)
 
 export type PhotoForExcel = { bytes: Uint8Array; width: number; height: number }
 
-/** 枠の左上からの位置（EMU）を、セルとセル内のずれに直す */
-function anchorAt(sizes: number[], first: number, offset: number): [index: number, offset: number] {
-  let rest = offset
+/** 図を置く場所。左上の角があるセル（0始まりの列・行の番号）とセルの中でのずれ、図の大きさ。長さは EMU */
+type PhotoPosition = {
+  column: number
+  columnOffset: number
+  row: number
+  rowOffset: number
+  width: number
+  height: number
+}
+
+/**
+ * 枠の左端（上端）から distance だけ進んだ位置が、どの列（行）の中かを探す。
+ * sizes は枠の中の列幅（行の高さ）、first は枠の最初の列（行）の番号
+ */
+function findAnchor(
+  sizes: number[],
+  first: number,
+  distance: number,
+): [index: number, offset: number] {
+  let rest = distance
   for (let i = 0; i < sizes.length; i++) {
-    if (rest < sizes[i] || i === sizes.length - 1) return [first + i, Math.max(0, Math.round(rest))]
+    const isLast = i === sizes.length - 1
+    if (rest < sizes[i] || isLast) return [first + i, Math.max(0, Math.round(rest))]
     rest -= sizes[i]
   }
   return [first, 0]
 }
 
-/** 活動写真を図として貼る（Excelは drawing の oneCellAnchor、画像は xl/media に置く） */
-function placePhotos(files: XlsxFiles, photos: PhotoForExcel[]) {
-  if (photos.length === 0) return
-  const columns = PHOTO_AREA.columns.map((width) => columnPx(width) * EMU_PER_PX)
+/** 数字を全部足す */
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+
+/** 写真を枠の中に横一列で並べたときの、それぞれの場所と大きさ */
+function layOutPhotos(photos: PhotoForExcel[]): PhotoPosition[] {
+  const columns = PHOTO_AREA.columns.map((width) => convertColumnWidthToPx(width) * EMU_PER_PX)
   const rows = PHOTO_AREA.rows.map((height) => height * EMU_PER_PT)
-  const areaWidth = columns.reduce((a, b) => a + b, 0)
-  const areaHeight = rows.reduce((a, b) => a + b, 0)
+  const areaWidth = sum(columns)
+  const areaHeight = sum(rows)
+  // 写真の間と枠との間は同じ広さで空け、残りを写真の数で等分する
   const gap = areaHeight * 0.08
   const slotWidth = (areaWidth - gap * (photos.length + 1)) / photos.length
   const slotHeight = areaHeight - gap * 2
 
-  let anchors = ''
-  let rels = ''
-  photos.forEach((photo, index) => {
+  return photos.map((photo, index) => {
+    // 縦横比を保ったまま、等分した場所に収まる大きさにして、その真ん中に置く
     const scale = Math.min(slotWidth / photo.width, slotHeight / photo.height)
-    const cx = Math.round(photo.width * scale)
-    const cy = Math.round(photo.height * scale)
-    const x = gap + index * (slotWidth + gap) + (slotWidth - cx) / 2
-    const y = gap + (slotHeight - cy) / 2
-    const [col, colOff] = anchorAt(columns, PHOTO_AREA.firstColumn, x)
-    const [row, rowOff] = anchorAt(rows, PHOTO_AREA.firstRow, y)
-    const rId = `rIdPhoto${index + 1}`
+    const width = Math.round(photo.width * scale)
+    const height = Math.round(photo.height * scale)
+    const left = gap + index * (slotWidth + gap) + (slotWidth - width) / 2
+    const top = gap + (slotHeight - height) / 2
+    const [column, columnOffset] = findAnchor(columns, PHOTO_AREA.firstColumn, left)
+    const [row, rowOffset] = findAnchor(rows, PHOTO_AREA.firstRow, top)
+    return { column, columnOffset, row, rowOffset, width, height }
+  })
+}
+
+/** 写真 1 枚分の図の XML（左上の位置と大きさを決めて置く oneCellAnchor） */
+function buildPhotoXml(position: PhotoPosition, number: number): string {
+  const { column, columnOffset, row, rowOffset, width, height } = position
+  return (
+    `<xdr:oneCellAnchor><xdr:from><xdr:col>${column}</xdr:col><xdr:colOff>${columnOffset}</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>${rowOffset}</xdr:rowOff></xdr:from>` +
+    `<xdr:ext cx="${width}" cy="${height}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${999 + number}" name="活動写真 ${number}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
+    `<xdr:blipFill><a:blip r:embed="rIdPhoto${number}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
+    `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`
+  )
+}
+
+/** 活動写真を図として貼る。Excel に図を足すには、画像のほかに、場所・対応表・形式の宣言が必要 */
+function placePhotos(files: XlsxFiles, photos: PhotoForExcel[]) {
+  if (photos.length === 0) return
+
+  // 1. 画像そのもの
+  photos.forEach((photo, index) => {
     files[`xl/media/photo${index + 1}.jpeg`] = photo.bytes
-    rels += `<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/photo${index + 1}.jpeg"/>`
-    anchors +=
-      `<xdr:oneCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>${colOff}</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>${rowOff}</xdr:rowOff></xdr:from>` +
-      `<xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${1000 + index}" name="活動写真 ${index + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
-      `<xdr:blipFill><a:blip r:embed="${rId}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
-      `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`
   })
 
-  let drawing = readXml(files, DRAWING)
-  // r:embed を使うので、ルート要素に r の名前空間を宣言する（様式では中の図形ごとにしか宣言されていない）
-  const root = drawing.match(/<xdr:wsDr[^>]*>/)?.[0] ?? ''
-  if (!root.includes('xmlns:r=')) {
-    drawing = drawing.replace(
+  // 2. 図の場所と大きさ。画像は rIdPhoto1 のような名前で指す。
+  //    その書き方（r:embed）を使うには、いちばん外側の要素に r の宣言が要るので足す（様式には無い）
+  const photosXml = layOutPhotos(photos).map((position, index) =>
+    buildPhotoXml(position, index + 1),
+  )
+  const drawing = readXml(files, DRAWING)
+    .replace(
       '<xdr:wsDr ',
       '<xdr:wsDr xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ',
     )
-  }
-  writeXml(files, DRAWING, drawing.replace('</xdr:wsDr>', `${anchors}</xdr:wsDr>`))
-  writeXml(
-    files,
-    DRAWING_RELS,
-    readXml(files, DRAWING_RELS).replace('</Relationships>', `${rels}</Relationships>`),
-  )
-  const types = readXml(files, CONTENT_TYPES)
-  if (!types.includes('Extension="jpeg"')) {
-    writeXml(
-      files,
-      CONTENT_TYPES,
-      types.replace('<Default ', '<Default Extension="jpeg" ContentType="image/jpeg"/><Default '),
-    )
-  }
+    .replace('</xdr:wsDr>', `${photosXml.join('')}</xdr:wsDr>`)
+  writeXml(files, DRAWING, drawing)
 
-  // 写真を置いたら枠の中の注意書きは消す
+  // 3. 「rIdPhoto1 という名前は media/photo1.jpeg のこと」という対応表
+  const relationshipsXml = photos.map(
+    (_photo, index) =>
+      `<Relationship Id="rIdPhoto${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/photo${index + 1}.jpeg"/>`,
+  )
+  const relationships = readXml(files, DRAWING_RELS).replace(
+    '</Relationships>',
+    `${relationshipsXml.join('')}</Relationships>`,
+  )
+  writeXml(files, DRAWING_RELS, relationships)
+
+  // 4. .jpeg を使うという宣言（様式には無い）
+  const contentTypes = readXml(files, CONTENT_TYPES).replace(
+    '<Default ',
+    '<Default Extension="jpeg" ContentType="image/jpeg"/><Default ',
+  )
+  writeXml(files, CONTENT_TYPES, contentTypes)
+
+  // 写真を置いたら、枠の中の注意書きは消す（書式は残す）
   let sheet = readXml(files, SHEET)
   for (const ref of PHOTO_AREA.guideCells) {
     sheet = sheet.replace(
-      new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`),
-      (_m, attrs: string) => `<c r="${ref}"${attrs.match(/ s="\d+"/)?.[0] ?? ''}/>`,
+      buildCellPattern(ref),
+      (_match, attrs: string) => `<c r="${ref}"${findCellStyle(attrs)}/>`,
     )
   }
   writeXml(files, SHEET, sheet)
 }
 
-const nameOf = (person: { lastName: string; firstName: string }) =>
+const formatName = (person: { lastName: string; firstName: string }) =>
   `${person.lastName} ${person.firstName}`
 
 /** ファイル名: イベントの実施日 + 担当者のローマ字名 + _まとめ（20260912TanakaTaro_まとめ） */
-export function summaryFileName(summary: SummaryExport): string {
-  return `${summary.event.startsAt.slice(0, 10).replace(/-/g, '')}${romanizedName(summary.author.lastNameKana, summary.author.firstNameKana)}_まとめ`
+export function buildSummaryFileName({ event, author }: SummaryExport): string {
+  const eventDate = event.startsAt.slice(0, 10).replace(/-/g, '')
+  return `${eventDate}${toRomanizedName(author.lastNameKana, author.firstNameKana)}_まとめ`
 }
 
 /** 自己評価のグラフ（評価ごとの人数）。グラフの表示用の値も更新しておく */
-function fillRatingChart(files: XlsxFiles, counts: number[]) {
-  let extra = readXml(files, EXTRA_SHEET)
-  RATING_COUNT_ROWS.forEach((row, index) => {
-    extra = setCell(extra, `C${row}`, counts[index])
-  })
-  writeXml(files, EXTRA_SHEET, extra)
-
-  const points = counts
-    .map((count, index) => `<c:pt idx="${index}"><c:v>${count}</c:v></c:pt>`)
-    .join('')
-  writeXml(
-    files,
-    CHART,
-    readXml(files, CHART).replace(
-      /(\$C\$11:\$C\$15<\/c:f><c:numCache>[\s\S]*?<c:ptCount val="5"\/>)(?:<c:pt [\s\S]*?)?(<\/c:numCache>)/,
-      `$1${points}$2`,
-    ),
+function fillRatingChart(files: XlsxFiles, members: SummaryExport['members']) {
+  // 評価 1 の人数から評価 5 の人数まで
+  const counts = [1, 2, 3, 4, 5].map(
+    (rating) => members.filter((member) => member.rating === rating).length,
   )
+
+  const cells = RATING_COUNT_ROWS.map((row, index): CellValue => [`C${row}`, counts[index]])
+  writeXml(files, EXTRA_SHEET, setCells(readXml(files, EXTRA_SHEET), cells))
+
+  // グラフは元データの写しを自分の中にも持っている（<c:numCache>）ので、そちらも書き換える
+  const points = counts.map((count, index) => `<c:pt idx="${index}"><c:v>${count}</c:v></c:pt>`)
+  const chart = readXml(files, CHART).replace(
+    /(\$C\$11:\$C\$15<\/c:f><c:numCache>[\s\S]*?<c:ptCount val="5"\/>)(?:<c:pt [\s\S]*?)?(<\/c:numCache>)/,
+    `$1${points.join('')}$2`,
+  )
+  writeXml(files, CHART, chart)
+}
+
+/** 本書のシートに入れる値 */
+function buildSummaryCells(summary: SummaryExport): CellValue[] {
+  const { event, author, members } = summary
+  const contentLines = summary.content.split('\n').slice(0, SUMMARY_LIMITS.content.lines)
+  const hosting = summary.hosting ? HOSTING_LABELS[summary.hosting] : '主催 or 参加'
+  const detail = `（${formatSlashDate(event.startsAt)}）,（場所：${event.location || '—'}）\n（${hosting}）`
+
+  // 様式に欄がある人数までを入れる。残りの人は buildOverflowRows で書き足す
+  const participantCells = members
+    .slice(0, PARTICIPANT_ROWS.length)
+    .flatMap((member, index): CellValue[] => [
+      [`C${PARTICIPANT_ROWS[index]}`, member.studentId],
+      [`E${PARTICIPANT_ROWS[index]}`, formatName(member)],
+    ])
+  const analysisCells = members
+    .slice(0, ANALYSIS_ROWS.length)
+    .flatMap((member, index): CellValue[] => [
+      [`D${ANALYSIS_ROWS[index]}`, formatName(member)],
+      [`G${ANALYSIS_ROWS[index]}`, member.rating],
+      [`C${ANALYSIS_ROWS[index] + 1}`, member.analysis],
+    ])
+  const contentCells = CONTENT_ROWS.map((row, index): CellValue => {
+    const line = contentLines[index]
+    return [`C${row}`, line ? `・ ${line}` : null]
+  })
+
+  return [
+    ['G4', summary.submittedAt ? formatSlashDate(convertToJstDate(summary.submittedAt)) : null],
+    ['B8', author.studentId],
+    ['D8', summary.division],
+    ['E8', formatName(author)],
+    ['C11', event.title],
+    ...participantCells,
+    ...contentCells,
+    ['C27', detail],
+    ...analysisCells,
+    ['B111', summary.overview],
+    ['C120', summary.impressions],
+    ['C139', summary.notes],
+  ]
+}
+
+/** 様式の欄（参加者8人・自己分析7人）に収まらない人を、追加記入欄に書き足す行 */
+function buildOverflowRows(members: SummaryExport['members']): ExtraRow[] {
+  const rows: ExtraRow[] = []
+  let nextRow = EXTRA_START_ROW
+  const addRow = (cells: ExtraRow['cells']) => {
+    rows.push({ row: nextRow, cells })
+    nextRow++
+  }
+
+  const participants = members.slice(PARTICIPANT_ROWS.length)
+  if (participants.length > 0) {
+    addRow([['B', '参加者（続き）']])
+    for (const member of participants) {
+      addRow([
+        ['B', member.studentId ?? ''],
+        ['D', formatName(member)],
+      ])
+    }
+    // 自己分析との間を 1 行空ける
+    nextRow++
+  }
+
+  const analyses = members.slice(ANALYSIS_ROWS.length)
+  if (analyses.length > 0) {
+    addRow([['B', '自己分析（続き）']])
+    for (const member of analyses) {
+      addRow([
+        ['B', `氏名：${formatName(member)}`],
+        ['G', `評価：${member.rating ?? ''}`],
+      ])
+      addRow([['B', member.analysis]])
+    }
+  }
+  return rows
 }
 
 /** まとめ報告書1件分を様式に入れた .xlsx を作る */
@@ -176,84 +290,13 @@ export function fillSummaryTemplate(
   photos: PhotoForExcel[] = [],
 ): Uint8Array {
   const files = { ...template }
-  const { event, author, members } = summary
-  const contentLines = summary.content.split('\n').slice(0, SUMMARY_LIMITS.content.lines)
-  const detail = `（${slashDate(event.startsAt)}）,（場所：${event.location || '—'}）\n（${summary.hosting ? HOSTING_LABELS[summary.hosting] : '主催 or 参加'}）`
+  const { members } = summary
 
-  let sheet = readXml(files, SHEET)
-  const cells: [string, string | number | null][] = [
-    ['G4', summary.submittedAt ? slashDate(jstDate(summary.submittedAt)) : null],
-    ['B8', author.studentId],
-    ['D8', summary.division],
-    ['E8', nameOf(author)],
-    ['C11', event.title],
-    ...PARTICIPANT_ROWS.flatMap((row, index): [string, string | null][] => {
-      const member = members[index]
-      return member
-        ? [
-            [`C${row}`, member.studentId],
-            [`E${row}`, nameOf(member)],
-          ]
-        : []
-    }),
-    ...CONTENT_ROWS.map((row, index): [string, string | null] => [
-      `C${row}`,
-      contentLines[index] ? `・ ${contentLines[index]}` : null,
-    ]),
-    ['C27', detail],
-    ...ANALYSIS_ROWS.flatMap((row, index): [string, string | number | null][] => {
-      const member = members[index]
-      return member
-        ? [
-            [`D${row}`, nameOf(member)],
-            [`G${row}`, member.rating],
-            [`C${row + 1}`, member.analysis],
-          ]
-        : []
-    }),
-    ['B111', summary.overview],
-    ['C120', summary.impressions],
-    ['C139', summary.notes],
-  ]
-  for (const [ref, value] of cells) sheet = setCell(sheet, ref, value)
-  writeXml(files, SHEET, sheet)
-
-  // 様式の欄（参加者8人・自己分析7人）に収まらない人は追加記入欄に書き足す
-  const extraRows: { row: number; cells: [string, string | number][] }[] = []
-  let row = EXTRA_START_ROW
-  const overflowParticipants = members.slice(PARTICIPANT_ROWS.length)
-  if (overflowParticipants.length > 0) {
-    extraRows.push({ row: row++, cells: [['B', '参加者（続き）']] })
-    for (const member of overflowParticipants)
-      extraRows.push({
-        row: row++,
-        cells: [
-          ['B', member.studentId ?? ''],
-          ['D', nameOf(member)],
-        ],
-      })
-    row++
-  }
-  const overflowAnalyses = members.slice(ANALYSIS_ROWS.length)
-  if (overflowAnalyses.length > 0) {
-    extraRows.push({ row: row++, cells: [['B', '自己分析（続き）']] })
-    for (const member of overflowAnalyses) {
-      extraRows.push({
-        row: row++,
-        cells: [
-          ['B', `氏名：${nameOf(member)}`],
-          ['G', `評価：${member.rating ?? ''}`],
-        ],
-      })
-      extraRows.push({ row: row++, cells: [['B', member.analysis]] })
-    }
-  }
-  writeXml(files, EXTRA_SHEET, appendRows(readXml(files, EXTRA_SHEET), extraRows))
-
-  const counts = [1, 2, 3, 4, 5].map((rating) => members.filter((m) => m.rating === rating).length)
-  fillRatingChart(files, counts)
+  writeXml(files, SHEET, setCells(readXml(files, SHEET), buildSummaryCells(summary)))
+  writeXml(files, EXTRA_SHEET, appendRows(readXml(files, EXTRA_SHEET), buildOverflowRows(members)))
+  fillRatingChart(files, members)
   placePhotos(files, photos)
-  checkRadio(files, RATING_CONTROLS, VML, summary.rating)
-  recalcOnLoad(files)
+  checkRating(files, summary.rating)
+  forceRecalcOnLoad(files)
   return zipSync(files)
 }

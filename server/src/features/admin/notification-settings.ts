@@ -3,8 +3,10 @@ import type { NotificationKind } from '@edtc/shared'
 import type { Db } from '../../db'
 import { notificationSettings } from '../../db/schema'
 
+/** 通知設定は 1 件だけなので、いつもこの ID の行を読み書きする */
 const SETTINGS_ID = 1
 
+/** 通知の種類ごとに、オン/オフを保存している列の名前 */
 const ENABLED_COLUMNS = {
   eventCreated: 'onEventCreated',
   blogSubmitted: 'onBlogSubmitted',
@@ -18,13 +20,8 @@ const ENABLED_COLUMNS = {
 /** 通知の送り先。イベントとブログで別のチャンネルに送る */
 export type NotificationTarget = 'event' | 'blog'
 
-const CHANNEL_COLUMNS = {
-  event: 'eventChannelId',
-  blog: 'blogChannelId',
-} as const satisfies Record<NotificationTarget, keyof typeof notificationSettings.$inferSelect>
-
 /** 通知の種類ごとの送り先。イベント以外（ブログ関連）はブログ用 */
-export const targetOf = (kind: NotificationKind): NotificationTarget =>
+export const getNotificationTarget = (kind: NotificationKind): NotificationTarget =>
   kind === 'eventCreated' ? 'event' : 'blog'
 
 export type NotificationSettings = {
@@ -40,14 +37,19 @@ export async function getNotificationSettings(db: Db): Promise<NotificationSetti
     .from(notificationSettings)
     .where(eq(notificationSettings.id, SETTINGS_ID))
     .get()
-  const enabled = Object.fromEntries(
-    Object.entries(ENABLED_COLUMNS).map(([kind, column]) => [kind, row ? row[column] : true]),
-  ) as Record<NotificationKind, boolean>
-  const channels = {
-    event: row?.[CHANNEL_COLUMNS.event] ?? null,
-    blog: row?.[CHANNEL_COLUMNS.blog] ?? null,
+
+  // { eventCreated: true, blogSubmitted: false, … } の形にする
+  const enabledEntries = Object.entries(ENABLED_COLUMNS).map(([kind, column]) => [
+    kind,
+    row ? row[column] : true,
+  ])
+  return {
+    enabled: Object.fromEntries(enabledEntries) as Record<NotificationKind, boolean>,
+    channels: {
+      event: row?.eventChannelId ?? null,
+      blog: row?.blogChannelId ?? null,
+    },
   }
-  return { enabled, channels }
 }
 
 /** 送られた項目だけ保存する（enabled は種類ごと、チャンネルは null で解除、undefined なら変更なし） */
@@ -60,16 +62,14 @@ export async function saveNotificationSettings(
   },
 ) {
   const { enabled, eventChannelId, blogChannelId } = input
-  const values = {
-    ...Object.fromEntries(
-      Object.entries(ENABLED_COLUMNS).map(([kind, column]) => [
-        column,
-        enabled?.[kind as NotificationKind],
-      ]),
-    ),
-    eventChannelId,
-    blogChannelId,
-  }
+  // { onEventCreated: true, onBlogSubmitted: false, … } の形にする
+  const enabledEntries = Object.entries(ENABLED_COLUMNS).map(([kind, column]) => [
+    column,
+    enabled?.[kind as NotificationKind],
+  ])
+  const values = { ...Object.fromEntries(enabledEntries), eventChannelId, blogChannelId }
+
+  // 行がまだ無ければ作り、あれば書き換える
   await db
     .insert(notificationSettings)
     .values({ id: SETTINGS_ID, ...values })

@@ -22,10 +22,10 @@ const SINGLES: Record<string, string> = {
   パ: 'pa', ピ: 'pi', プ: 'pu', ペ: 'pe', ポ: 'po', ヴ: 'vu', ァ: 'a', ィ: 'i', ゥ: 'u', ェ: 'e', ォ: 'o', ャ: 'ya', ュ: 'yu', ョ: 'yo',
 }
 
-export function kanaToRomaji(kana: string): string {
+export function convertKanaToRomaji(kana: string): string {
   const chars = [...kana.replace(/[\s　・]/g, '')]
-  let out = ''
-  let sokuon = false
+  let romaji = ''
+  let hasSokuon = false
   for (let i = 0; i < chars.length; i++) {
     const pair = chars[i] + (chars[i + 1] ?? '')
     let syllable: string
@@ -33,21 +33,21 @@ export function kanaToRomaji(kana: string): string {
       syllable = DIGRAPHS[pair]
       i++
     } else if (chars[i] === 'ッ') {
-      sokuon = true
+      hasSokuon = true
       continue
     } else if (chars[i] === 'ー') {
       continue // 長音は書かない
     } else {
       syllable = SINGLES[chars[i]] ?? ''
     }
-    if (sokuon && syllable) {
+    if (hasSokuon && syllable) {
       // 促音は次の子音を重ねる（チ・チャ行は t を足す: マッチャ → matcha）
-      out += syllable.startsWith('ch') ? 't' : syllable[0]
-      sokuon = false
+      romaji += syllable.startsWith('ch') ? 't' : syllable[0]
+      hasSokuon = false
     }
-    out += syllable
+    romaji += syllable
   }
-  return out
+  return romaji
     .replace(/n(?=[bmp])/g, 'm')
     .replace(/ou/g, 'o')
     .replace(/oo/g, 'o')
@@ -57,6 +57,8 @@ export function kanaToRomaji(kana: string): string {
 const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 
 /** 山田 太郎（ヤマダ タロウ）→ YamadaTaro */
-export function romanizedName(lastNameKana: string, firstNameKana: string): string {
-  return capitalize(kanaToRomaji(lastNameKana)) + capitalize(kanaToRomaji(firstNameKana))
+export function toRomanizedName(lastNameKana: string, firstNameKana: string): string {
+  return (
+    capitalize(convertKanaToRomaji(lastNameKana)) + capitalize(convertKanaToRomaji(firstNameKana))
+  )
 }

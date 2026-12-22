@@ -1,8 +1,8 @@
-import { shiftHours } from '@edtc/shared'
+import { listShiftHours } from '@edtc/shared'
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 import type { EventShift } from './types'
 
 type Props = {
@@ -11,10 +11,24 @@ type Props = {
   unavailable: string[]
 }
 
-type Drag = { anchor: string; mode: 'add' | 'remove'; base: Set<string>; pointerId: number }
+/** なぞっている最中の状態。slot は 1 時間分のマスで、その開始日時（2026-10-10T13:00）で表す */
+type Drag = {
+  /** なぞり始めたマス */
+  firstSlot: string
+  /** なぞった範囲を「出られない」にするか、出られるように戻すか */
+  mode: 'add' | 'remove'
+  /** なぞり始める前の、出られない時間 */
+  slotsBefore: Set<string>
+  /** どの指・マウスでなぞっているか（ほかの指の動きを無視するため） */
+  pointerId: number
+}
 
-function slotAt(x: number, y: number): string | null {
-  return document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-slot]')?.dataset.slot ?? null
+/** 画面のその位置にあるマス。マスの外なら null */
+function findSlotAt(clientX: number, clientY: number): string | null {
+  return (
+    document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-slot]')?.dataset
+      .slot ?? null
+  )
 }
 
 /**
@@ -24,9 +38,10 @@ function slotAt(x: number, y: number): string | null {
 export function AvailabilityGrid({ shift, unavailable }: Props) {
   // どのシフトの行から保存しても同じ送信中の内容が見えるよう、fetcher はシフト間で共有する
   const fetcher = useFetcher<FormErrors | { ok: true }>({ key: 'shift-availability' })
-  const order = shiftHours(shift)
+  const shiftSlots = listShiftHours(shift)
 
-  const drag = useRef<Drag | null>(null)
+  // なぞっている最中の状態は、変わっても描き直す必要がないので useRef に置く
+  const dragRef = useRef<Drag | null>(null)
   const [draft, setDraftState] = useState<Set<string> | null>(null)
   // 指を離したときに最新のなぞった範囲を読めるよう ref にも持つ
   const draftRef = useRef<Set<string> | null>(null)
@@ -38,67 +53,69 @@ export function AvailabilityGrid({ shift, unavailable }: Props) {
   const pending = fetcher.formData
     ? new Set(fetcher.formData.getAll('unavailable').map(String))
     : null
-  const current = pending ?? new Set(unavailable)
-  const off = draft ?? current
-  const error =
-    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-      ? fetcher.data.error
-      : undefined
+  const savedSlots = pending ?? new Set(unavailable)
+  const shownSlots = draft ?? savedSlots
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
 
-  const save = (next: Set<string>) => {
+  const save = (nextSlots: Set<string>) => {
     const form = new FormData()
     form.set('intent', 'availability')
-    for (const slot of [...next].sort()) form.append('unavailable', slot)
+    for (const slot of [...nextSlots].sort()) form.append('unavailable', slot)
     fetcher.submit(form, { method: 'post' })
   }
 
-  const apply = (to: string) => {
-    const active = drag.current
-    if (!active) return
-    const [from, until] = [order.indexOf(active.anchor), order.indexOf(to)].sort((a, b) => a - b)
-    const next = new Set(active.base)
-    for (const slot of order.slice(from, until + 1)) {
-      if (active.mode === 'add') next.add(slot)
+  /** なぞり始めたマスから、いま指があるマスまでを塗り替える（まだ保存しない） */
+  const applyDrag = (currentSlot: string) => {
+    const drag = dragRef.current
+    if (!drag) return
+    // 右から左へなぞることもあるので、小さいほうを始まりにする
+    const firstIndex = shiftSlots.indexOf(drag.firstSlot)
+    const currentIndex = shiftSlots.indexOf(currentSlot)
+    const start = Math.min(firstIndex, currentIndex)
+    const end = Math.max(firstIndex, currentIndex)
+    const next = new Set(drag.slotsBefore)
+    for (const slot of shiftSlots.slice(start, end + 1)) {
+      if (drag.mode === 'add') next.add(slot)
       else next.delete(slot)
     }
     setDraft(next)
   }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return
-    const slot = slotAt(e.clientX, e.clientY)
-    if (!slot || !order.includes(slot)) return
+    if (e.button !== 0) return // マウスは左ボタンだけ
+    const slot = findSlotAt(e.clientX, e.clientY)
+    if (!slot || !shiftSlots.includes(slot)) return
     e.preventDefault()
+    // マスの外へ出ても、指を離すまで動きを受け取り続ける
     e.currentTarget.setPointerCapture(e.pointerId)
-    const base = new Set(current)
-    drag.current = {
-      anchor: slot,
-      mode: base.has(slot) ? 'remove' : 'add',
-      base,
+    dragRef.current = {
+      firstSlot: slot,
+      mode: savedSlots.has(slot) ? 'remove' : 'add',
+      slotsBefore: new Set(savedSlots),
       pointerId: e.pointerId,
     }
-    apply(slot)
+    applyDrag(slot)
   }
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId !== e.pointerId) return
-    const slot = slotAt(e.clientX, e.clientY)
-    if (slot && order.includes(slot)) apply(slot)
+    if (dragRef.current?.pointerId !== e.pointerId) return
+    const slot = findSlotAt(e.clientX, e.clientY)
+    if (slot && shiftSlots.includes(slot)) applyDrag(slot)
   }
-  const finish = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointerId !== e.pointerId) return
-    drag.current = null
+  const finishDrag = (e: PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId !== e.pointerId) return
+    dragRef.current = null
     if (draftRef.current) save(draftRef.current)
     setDraft(null)
   }
-  const cancel = () => {
-    drag.current = null
+  const cancelDrag = () => {
+    dragRef.current = null
     setDraft(null)
   }
   // キーボードでは1マスずつ切り替える
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>, slot: string) => {
     if (e.key !== 'Enter' && e.key !== ' ') return
     e.preventDefault()
-    const next = new Set(current)
+    const next = new Set(savedSlots)
     if (next.has(slot)) next.delete(slot)
     else next.add(slot)
     save(next)
@@ -112,14 +129,14 @@ export function AvailabilityGrid({ shift, unavailable }: Props) {
         aria-label={`${shift.label}の中で出られない時間`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={finish}
-        onPointerCancel={cancel}
-        onLostPointerCapture={finish}
+        onPointerUp={finishDrag}
+        onPointerCancel={cancelDrag}
+        onLostPointerCapture={finishDrag}
         className={css({ display: 'flex', flexWrap: 'wrap', gap: 'xs', userSelect: 'none' })}
       >
         <div role="row" className={css({ display: 'contents' })}>
-          {order.map((slot) => {
-            const isOff = off.has(slot)
+          {shiftSlots.map((slot) => {
+            const isOff = shownSlots.has(slot)
             const hour = Number(slot.slice(11, 13))
             return (
               <div

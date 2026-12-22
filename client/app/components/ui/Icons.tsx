@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from 'react'
 
 type IconProps = Omit<ComponentProps<'svg'>, 'children'> & { size?: number }
 
+/** 中の図形（<path> など）だけを渡すと、大きさや線の太さをそろえたアイコンの部品を作る */
 function icon(paths: ReactNode) {
   return function Icon({ size = 18, ...props }: IconProps) {
     return (

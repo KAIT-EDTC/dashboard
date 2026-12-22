@@ -1,38 +1,65 @@
-import { and, desc, eq, inArray, lt, ne, notInArray, or } from 'drizzle-orm'
+import { and, desc, eq, lt, ne, notInArray, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import {
   blogPostInputSchema,
-  IMAGE_FILE_PATTERN,
   MAX_IMAGE_BYTES,
-  referencedImages,
   validateForSubmit,
+  type BlogPostContent,
 } from '@edtc/shared'
-import { createDb, memberSummaryColumns } from '../../db'
+import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { blogImages, blogPosts, events, users } from '../../db/schema'
-import type { AppEnv } from '../../env'
+import type { AppEnv, Bindings } from '../../env'
 import { runInBackground } from '../../lib/background'
-import { base64ToBytes, bytesToBase64 } from '../../lib/base64'
+import { convertBase64ToBytes, convertBytesToBase64 } from '../../lib/base64'
 import { badRequest, notFound } from '../../lib/errors'
 import { isGitHubConfigured } from '../../lib/github'
+import { createFileName } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
 import { resolveArticleId } from './article-id'
-import { contentOf, hasUnsubmittedChanges, imagesOf } from './content'
+import { pickContent, hasUnsubmittedChanges, listImages } from './content'
 import { notifySubmitted } from './notifications'
 import { BlogPublisher } from './publisher'
-import { assertCanView, authorLabelOf, findPost, listReviewerIds } from './queries'
+import { assertCanView, buildAuthorLabel, findPost, listReviewerIds } from './queries'
 
-const WEBP_MAGIC = { riff: 'RIFF', webp: 'WEBP' }
-const isWebp = (bytes: Uint8Array) =>
-  String.fromCharCode(...bytes.subarray(0, 4)) === WEBP_MAGIC.riff &&
-  String.fromCharCode(...bytes.subarray(8, 12)) === WEBP_MAGIC.webp
+type PostRow = typeof blogPosts.$inferSelect
 
-/** img-xxxxxxxx.webp（記事フォルダ内で一意） */
-function newImageFileName(): string {
-  const random = crypto.getRandomValues(new Uint8Array(8))
-  return `img-${[...random].map((b) => (b % 36).toString(36)).join('')}.webp`
+/** 送られてきたファイルが WebP 画像か。WebP は、先頭 4 バイトが RIFF、9〜12 バイト目が WEBP と決まっている */
+function isWebp(bytes: Uint8Array): boolean {
+  const first = String.fromCharCode(...bytes.subarray(0, 4))
+  const format = String.fromCharCode(...bytes.subarray(8, 12))
+  return first === 'RIFF' && format === 'WEBP'
+}
+
+/** 記事を GitHub に送って PR を作り（前の PR が開いていれば更新し）、記事をレビュー中にする */
+async function submitPost(env: Bindings, db: Db, post: PostRow, content: BlogPostContent) {
+  const publisher = await BlogPublisher.create(env)
+  const articleId = await resolveArticleId(db, publisher, post, content)
+  const authorLabel = await buildAuthorLabel(db, post.authorId)
+  const pullRequest = await publisher.sync({
+    id: post.id,
+    prNumber: post.prNumber,
+    articleId,
+    submittedContent: content,
+    authorLabel,
+  })
+
+  await db
+    .update(blogPosts)
+    .set({
+      status: 'in_review',
+      submittedContent: content,
+      submittedAt: new Date().toISOString(),
+      articleId,
+      branch: pullRequest.branch,
+      prNumber: pullRequest.prNumber,
+      prUrl: pullRequest.prUrl,
+    })
+    .where(eq(blogPosts.id, post.id))
+
+  return { pullRequest, authorLabel }
 }
 
 export const blogRoute = new Hono<AppEnv>()
@@ -44,13 +71,20 @@ export const blogRoute = new Hono<AppEnv>()
     async (c) => {
       const { scope } = c.req.valid('query')
       const { userId } = c.get('session')
+      // mine は自分の記事だけ。all はそれに加えて、ほかの人の下書き以外の記事も返す
+      const condition =
+        scope === 'mine'
+          ? eq(blogPosts.authorId, userId)
+          : or(ne(blogPosts.status, 'draft'), eq(blogPosts.authorId, userId))
+      // 記事の一覧を、更新が新しい順に取得する。本文は一覧では使わないので取らない
       const posts = await createDb(c.env).query.blogPosts.findMany({
-        columns: { body: false, submittedContent: false, description: false },
+        columns: {
+          body: false,
+          submittedContent: false,
+          description: false,
+        },
         with: { author: { columns: memberSummaryColumns } },
-        where:
-          scope === 'mine'
-            ? eq(blogPosts.authorId, userId)
-            : or(ne(blogPosts.status, 'draft'), eq(blogPosts.authorId, userId)),
+        where: condition,
         orderBy: desc(blogPosts.updatedAt),
       })
       return c.json({ posts })
@@ -62,14 +96,22 @@ export const blogRoute = new Hono<AppEnv>()
     const { eventId } = c.req.valid('json')
     const { userId } = c.get('session')
     const db = createDb(c.env)
+    // 執筆者名の初期値にする、自分の名前
     const author = await db
-      .select({ lastName: users.lastName, firstName: users.firstName })
+      .select({
+        lastName: users.lastName,
+        firstName: users.firstName,
+      })
       .from(users)
       .where(eq(users.id, userId))
       .get()
+    // イベントから作るときに引き継ぐ、タイトルと日付
     const event = eventId
       ? await db
-          .select({ title: events.title, startsAt: events.startsAt })
+          .select({
+            title: events.title,
+            startsAt: events.startsAt,
+          })
           .from(events)
           .where(eq(events.id, eventId))
           .get()
@@ -89,6 +131,7 @@ export const blogRoute = new Hono<AppEnv>()
   .get('/posts/:id', async (c) => {
     const db = createDb(c.env)
     const session = c.get('session')
+    // 記事を、執筆者の情報と一緒に取得する
     const post = await db.query.blogPosts.findFirst({
       where: eq(blogPosts.id, c.req.param('id')),
       with: { author: { columns: memberSummaryColumns } },
@@ -113,21 +156,21 @@ export const blogRoute = new Hono<AppEnv>()
     if (post.publishedAt && input.eventDate !== post.eventDate)
       throw badRequest('公開済みの記事は日付を変更できません')
 
-    // 使われなくなった画像を消す。提出済みの内容が参照している画像と、
-    // 保存と入れ違いでアップロードされたばかりの画像（1時間以内）は残す
-    const keep = [...new Set([...imagesOf(input), ...imagesOf(post.submittedContent)])]
-    const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    // 今の本文か、提出済みの内容で使っている画像。同じ名前が重なるので Set で 1 つにまとめる
+    const usedImages = [...new Set([...listImages(input), ...listImages(post.submittedContent)])]
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    // 記事を保存し、使われなくなった画像を消す。
+    // 保存と入れ違いでアップロードされたばかりの画像（1時間以内）は、まだ使われていなくても残す
     await db.batch([
       db.update(blogPosts).set(input).where(eq(blogPosts.id, post.id)),
-      db
-        .delete(blogImages)
-        .where(
-          and(
-            eq(blogImages.postId, post.id),
-            lt(blogImages.createdAt, recent),
-            ...(keep.length ? [notInArray(blogImages.fileName, keep)] : []),
-          ),
+      db.delete(blogImages).where(
+        and(
+          eq(blogImages.postId, post.id),
+          lt(blogImages.createdAt, oneHourAgo),
+          // 条件に undefined を渡すと、その条件は無いものとして扱われる
+          usedImages.length > 0 ? notInArray(blogImages.fileName, usedImages) : undefined,
         ),
+      ),
     ])
     return c.json({ ok: true })
   })
@@ -156,23 +199,22 @@ export const blogRoute = new Hono<AppEnv>()
     if (bytes.length === 0 || !isWebp(bytes)) throw badRequest('WebP画像を送信してください')
     if (bytes.length > MAX_IMAGE_BYTES) throw badRequest('画像サイズが大きすぎます')
 
-    const fileName = newImageFileName()
+    const fileName = createFileName('img', 'webp')
     await db
       .insert(blogImages)
-      .values({ postId: post.id, fileName, data: bytesToBase64(bytes), size: bytes.length })
+      .values({ postId: post.id, fileName, data: convertBytesToBase64(bytes), size: bytes.length })
     return c.json({ fileName }, 201)
   })
 
   .get('/posts/:id/images/:fileName', async (c) => {
     const { id, fileName } = c.req.param()
-    if (!IMAGE_FILE_PATTERN.test(fileName)) throw notFound('画像が見つかりません')
     const image = await createDb(c.env)
       .select({ data: blogImages.data })
       .from(blogImages)
       .where(and(eq(blogImages.postId, id), eq(blogImages.fileName, fileName)))
       .get()
     if (!image) throw notFound('画像が見つかりません')
-    return c.body(base64ToBytes(image.data), 200, {
+    return c.body(convertBase64ToBytes(image.data), 200, {
       'Content-Type': 'image/webp',
       // ファイル名ごとに中身は不変
       'Cache-Control': 'private, max-age=31536000, immutable',
@@ -189,7 +231,7 @@ export const blogRoute = new Hono<AppEnv>()
     const post = await findPost(db, c.req.param('id'))
     assertCanManage(c.get('session'), post.authorId)
 
-    const content = contentOf(post)
+    const content = pickContent(post)
     const errors = validateForSubmit(content)
     if (errors.length > 0) throw badRequest(errors.join('\n'))
     if (
@@ -200,59 +242,19 @@ export const blogRoute = new Hono<AppEnv>()
       throw badRequest('公開済みの記事は日付を変更できません')
     }
 
-    const images = referencedImages(content)
-    const uploaded = images.length
-      ? await db
-          .select({ fileName: blogImages.fileName })
-          .from(blogImages)
-          .where(and(eq(blogImages.postId, post.id), inArray(blogImages.fileName, images)))
-      : []
-    const missing = images.filter((name) => !uploaded.some((image) => image.fileName === name))
-    if (missing.length > 0)
-      throw badRequest(`画像が見つかりません。アップロードし直してください: ${missing.join(', ')}`)
-
     try {
-      const publisher = await BlogPublisher.create(c.env, db)
-      const articleId = await resolveArticleId(db, publisher, post, content)
-      const authorLabel = await authorLabelOf(db, post.authorId)
-      const result = await publisher.sync({
+      const { pullRequest, authorLabel } = await submitPost(c.env, db, post, content)
+      const summary = {
         id: post.id,
-        prNumber: post.prNumber,
-        articleId,
-        submittedContent: content,
+        title: content.title,
+        authorId: post.authorId,
         authorLabel,
-      })
-
-      await db
-        .update(blogPosts)
-        .set({
-          status: 'in_review',
-          submittedContent: content,
-          submittedAt: new Date().toISOString(),
-          articleId,
-          branch: result.branch,
-          prNumber: result.prNumber,
-          prUrl: result.prUrl,
-        })
-        .where(eq(blogPosts.id, post.id))
-
-      runInBackground(
-        c,
-        notifySubmitted(
-          c.env,
-          db,
-          {
-            id: post.id,
-            title: content.title,
-            authorId: post.authorId,
-            authorLabel,
-            prUrl: result.prUrl,
-          },
-          !result.created,
-          await listReviewerIds(db),
-        ),
-      )
-      return c.json({ prUrl: result.prUrl, created: result.created })
+        prUrl: pullRequest.prUrl,
+      }
+      const isResubmission = !pullRequest.created
+      const reviewerIds = await listReviewerIds(db)
+      runInBackground(c, notifySubmitted(c.env, summary, isResubmission, reviewerIds))
+      return c.json({ prUrl: pullRequest.prUrl, created: pullRequest.created })
     } catch (error) {
       if (error instanceof HTTPException) throw error
       console.error('ブログのPR作成に失敗しました', error)

@@ -11,8 +11,8 @@ import { useCurrentUser } from '~/features/auth/use-current-user'
 import { MemberPicker } from '~/features/members/MemberPicker'
 import type { MemberListItem } from '~/features/members/types'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, type FormErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { catchApiError, getErrorMessage, type FormErrors } from '~/lib/form'
+import { formatFullName } from '~/lib/format'
 import type { Route } from './+types/users'
 
 export const meta: Route.MetaFunction = () => [{ title: 'ユーザー管理 | EDTC ダッシュボード' }]
@@ -23,6 +23,7 @@ export async function clientLoader() {
   return unwrap(api.members.$get())
 }
 
+/** intent は、権限（role）と役職（positions）のどちらの変更かを表す */
 type ActionInput =
   | { intent: 'role'; userId: string; role: Role }
   | { intent: 'positions'; positions: PositionsInput }
@@ -32,49 +33,43 @@ export async function clientAction({
   request,
 }: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
   const input = (await request.json()) as ActionInput
-  const result = await catchApiError(() =>
-    input.intent === 'positions'
-      ? unwrap(api.admin.positions.$put({ json: input.positions }))
-      : unwrap(
-          api.admin.users[':id'].role.$put({
-            param: { id: input.userId },
-            json: { role: input.role },
-          }),
-        ),
-  )
+  const result = await catchApiError(() => saveChange(input))
   return result.errors ?? { ok: true }
 }
 
+function saveChange(input: ActionInput): Promise<unknown> {
+  if (input.intent === 'positions') {
+    return unwrap(api.admin.positions.$put({ json: input.positions }))
+  }
+  return unwrap(
+    api.admin.users[':id'].role.$put({
+      param: { id: input.userId },
+      json: { role: input.role },
+    }),
+  )
+}
+
 /** いまの役職を、役職ごとのメンバー一覧にする */
-function positionsOf(members: MemberListItem[]): PositionsInput {
+function groupByPosition(members: MemberListItem[]): PositionsInput {
+  // 部署ごとの部署長。最初は空で、下の for で 1 部署ずつ入れるので Partial（全部そろっていなくてよい型）にする
   const divisionHeads: Partial<Record<Division, string[]>> = {}
-  for (const division of DIVISIONS)
-    divisionHeads[division] = members.filter((m) => m.headOf.includes(division)).map((m) => m.id)
+  for (const division of DIVISIONS) {
+    const heads = members.filter((member) => member.headOf.includes(division))
+    divisionHeads[division] = heads.map((member) => member.id)
+  }
+  const representatives = members.filter((member) => member.officer === 'representative')
+  const generalManagers = members.filter((member) => member.officer === 'general_manager')
   return {
-    representatives: members.filter((m) => m.officer === 'representative').map((m) => m.id),
-    generalManagers: members.filter((m) => m.officer === 'general_manager').map((m) => m.id),
+    representatives: representatives.map((member) => member.id),
+    generalManagers: generalManagers.map((member) => member.id),
     divisionHeads,
   }
 }
 
-/** 役職（活動報告書の承認者）。変更はその場で保存する */
-function PositionsCard({ members }: { members: MemberListItem[] }) {
-  const fetcher = useFetcher<FormErrors | { ok: true }>()
-  const error =
-    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-      ? fetcher.data.error
-      : undefined
-  const positions = positionsOf(members)
-  const saving = fetcher.state !== 'idle'
-  const save = (next: PositionsInput) =>
-    fetcher.submit(
-      { intent: 'positions', positions: next },
-      { method: 'post', encType: 'application/json' },
-    )
-
-  const row = (label: string, picker: ReactNode) => (
+/** 役職の名前と、その役職の人を選ぶ欄を横に並べた 1 行 */
+function PositionRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
     <div
-      key={label}
       className={css({
         display: 'grid',
         gridTemplateColumns: { base: '1fr', sm: '96px 1fr' },
@@ -83,51 +78,61 @@ function PositionsCard({ members }: { members: MemberListItem[] }) {
       })}
     >
       <span className={css({ fontSize: 'sm', fontWeight: '600', pt: { sm: '8px' } })}>{label}</span>
-      {picker}
+      {children}
     </div>
   )
+}
+
+/** 役職（活動報告書の承認者）。変更はその場で保存する */
+function PositionsCard({ members }: { members: MemberListItem[] }) {
+  const fetcher = useFetcher<FormErrors | { ok: true }>()
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
+  const positions = groupByPosition(members)
+  const saving = fetcher.state !== 'idle'
+  const save = (next: PositionsInput) =>
+    fetcher.submit(
+      { intent: 'positions', positions: next },
+      { method: 'post', encType: 'application/json' },
+    )
 
   return (
     <Card title="役職">
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}>
         {error && <Alert>{error}</Alert>}
-        {row(
-          '代表',
+        <PositionRow label="代表">
           <MemberPicker
-            members={members.filter((m) => !positions.generalManagers.includes(m.id))}
+            members={members.filter((member) => !positions.generalManagers.includes(member.id))}
             value={positions.representatives}
             onChange={(representatives) => save({ ...positions, representatives })}
             label={<span className={css({ srOnly: true })}>代表を追加</span>}
             disabled={saving}
-          />,
-        )}
-        {row(
-          '本部長',
+          />
+        </PositionRow>
+        <PositionRow label="本部長">
           <MemberPicker
-            members={members.filter((m) => !positions.representatives.includes(m.id))}
+            members={members.filter((member) => !positions.representatives.includes(member.id))}
             value={positions.generalManagers}
             onChange={(generalManagers) => save({ ...positions, generalManagers })}
             label={<span className={css({ srOnly: true })}>本部長を追加</span>}
             disabled={saving}
-          />,
-        )}
-        {DIVISIONS.map((division) =>
-          row(
-            `${division}長`,
+          />
+        </PositionRow>
+        {DIVISIONS.map((division) => (
+          <PositionRow key={division} label={`${division}長`}>
             <MemberPicker
               members={members}
               value={positions.divisionHeads[division] ?? []}
-              onChange={(ids) =>
+              onChange={(userIds) =>
                 save({
                   ...positions,
-                  divisionHeads: { ...positions.divisionHeads, [division]: ids },
+                  divisionHeads: { ...positions.divisionHeads, [division]: userIds },
                 })
               }
               label={<span className={css({ srOnly: true })}>{division}長を追加</span>}
               disabled={saving}
-            />,
-          ),
-        )}
+            />
+          </PositionRow>
+        ))}
       </div>
     </Card>
   )
@@ -143,11 +148,8 @@ export default function UsersPage({ loaderData }: Route.ComponentProps) {
   if (me.role !== 'admin') return <Navigate to="/" replace />
 
   const saving = fetcher.state !== 'idle'
-  const error =
-    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-      ? fetcher.data.error
-      : undefined
-  const adminCount = members.filter((m) => m.role === 'admin').length
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
+  const adminCount = members.filter((member) => member.role === 'admin').length
 
   return (
     <>
@@ -183,14 +185,16 @@ export default function UsersPage({ loaderData }: Route.ComponentProps) {
                 <Avatar user={member} size={32} />
                 <div className={css({ flex: 1, minW: 0 })}>
                   <p className={css({ fontSize: 'sm', fontWeight: '600', truncate: true })}>
-                    {fullName(member)}
+                    {formatFullName(member)}
                   </p>
                   <p className={css({ fontSize: 'xs', color: 'fg.subtle', truncate: true })}>
                     @{member.discordUsername}
                   </p>
                 </div>
                 <SelectField
-                  label={<span className={css({ srOnly: true })}>{fullName(member)}の権限</span>}
+                  label={
+                    <span className={css({ srOnly: true })}>{formatFullName(member)}の権限</span>
+                  }
                   value={member.role}
                   disabled={saving || member.id === me.id}
                   onChange={(e) =>
