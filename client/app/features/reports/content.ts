@@ -4,7 +4,9 @@ import {
   type ReportDraftInput,
   type SummaryDraftInput,
 } from '@edtc/shared'
-import type { ReportContext, ReportDetail, ReportReview } from './types'
+import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
+import type { AnnualReviewItem } from '~/features/annual-reports/types'
+import type { ReportContext, ReportDetail, ReportReview, ReviewItem } from './types'
 
 export type ReportContent = Required<ReportDraftInput>
 export type SummaryContent = Required<SummaryDraftInput>
@@ -75,4 +77,33 @@ export function buildReportPath(reportId: string | null, eventId: string): strin
 export function buildSummaryPath(reportId: string | null, eventId: string): string {
   if (reportId) return `/reports/${reportId}`
   return `/reports/summaries/new?eventId=${encodeURIComponent(eventId)}`
+}
+
+/** 承認待ちの報告書と年間報告書を、同じ形の行にそろえて、提出の古い順に混ぜて並べる */
+export function buildReviewRows(reports: ReviewItem[], annual: AnnualReviewItem[]) {
+  const reportRows = reports.map((report) => ({
+    key: report.id,
+    to: `/reports/${report.id}`,
+    author: report.author,
+    title: report.event.title,
+    kind: report.kind,
+    division: report.division,
+    status: report.status,
+    step: report.approvalSteps[report.currentStep],
+    submittedAt: report.submittedAt,
+  }))
+  const annualRows = annual.map((report) => ({
+    key: report.id,
+    to: buildAnnualReportPath(report.id),
+    author: report.author,
+    title: formatAnnualReportTitle(report.fiscalYear),
+    kind: 'annual' as const,
+    division: report.division,
+    status: report.status,
+    step: report.approvalSteps[report.currentStep],
+    submittedAt: report.submittedAt,
+  }))
+  return [...reportRows, ...annualRows].sort((a, b) =>
+    (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''),
+  )
 }
