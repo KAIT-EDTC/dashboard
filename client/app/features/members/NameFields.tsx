@@ -11,10 +11,10 @@ export function NameFields({
   defaultValue?: Partial<Names>
   errors?: Record<string, string>
 }) {
-  const grid = css({ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'md' })
+  const gridStyle = css({ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'md' })
   return (
     <>
-      <div className={grid}>
+      <div className={gridStyle}>
         <TextField
           label="姓"
           name="lastName"
@@ -32,7 +32,7 @@ export function NameFields({
           error={errors.firstName}
         />
       </div>
-      <div className={grid}>
+      <div className={gridStyle}>
         <TextField
           label="姓（フリガナ）"
           name="lastNameKana"

@@ -9,11 +9,12 @@ import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import { MemberPicker } from '~/features/members/MemberPicker'
 import { api, ApiError, unwrap } from '~/lib/api'
-import { catchApiError, type FormErrors } from '~/lib/form'
+import { catchApiError, getErrorMessage, type FormErrors } from '~/lib/form'
 import type { Route } from './+types/notifications'
 
 export const meta: Route.MetaFunction = () => [{ title: '通知設定 | EDTC ダッシュボード' }]
 
+/** 画面から送る変更。intent は、どの操作か（保存・通知先・テスト送信・レビュー担当）を表す */
 type Change =
   | { intent: 'save'; enabled: Record<NotificationKind, boolean> }
   | { intent: 'channel'; target: Target; channelId: string | null }
@@ -61,9 +62,6 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
-
-const errorOf = (data: ActionResult | undefined) =>
-  data && 'error' in data ? data.error : undefined
 
 export default function NotificationsPage({ loaderData }: Route.ComponentProps) {
   const me = useCurrentUser()
@@ -141,9 +139,9 @@ function ChannelRow({
 }) {
   const fetcher = useFetcher<ActionResult>()
   const testFetcher = useFetcher<ActionResult>()
-  const error = fetcher.state === 'idle' ? errorOf(fetcher.data) : undefined
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
   const testResult = testFetcher.state === 'idle' ? testFetcher.data : undefined
-  const testError = errorOf(testResult)
+  const testError = getErrorMessage(testResult)
   // 保存中は選んだ値を見せる（反映を待つ間に選択が元に戻って見えないように）
   const sent = fetcher.json as Extract<Change, { intent: 'channel' }> | undefined
   const value = (fetcher.state !== 'idle' ? sent?.channelId : channelId) ?? ''
@@ -202,7 +200,7 @@ function ChannelRow({
 
 function KindsCard({ enabled: saved }: { enabled: Record<NotificationKind, boolean> }) {
   const fetcher = useFetcher<ActionResult>()
-  const error = fetcher.state === 'idle' ? errorOf(fetcher.data) : undefined
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
   // 保存中は送信した値を見せる（反映を待つ間にチェックが元に戻って見えないように）
   const sent = fetcher.json as Extract<Change, { intent: 'save' }> | undefined
   const enabled = (fetcher.state !== 'idle' && sent?.enabled) || saved
@@ -252,7 +250,7 @@ function ReviewersCard({
   reviewerIds: string[]
 }) {
   const fetcher = useFetcher<ActionResult>()
-  const error = fetcher.state === 'idle' ? errorOf(fetcher.data) : undefined
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
   return (
     <Card title="ブログのレビュー担当">
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}>

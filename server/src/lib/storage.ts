@@ -8,6 +8,14 @@ import { badRequest } from './errors'
 export const buildPhotoKey = (reportId: string, fileName: string) =>
   `reports/${reportId}/${fileName}`
 
+/** ほかと重ならないファイル名を作る（photo-xxxxxxxx.jpg など） */
+export function createFileName(prefix: string, extension: string): string {
+  const randomBytes = [...crypto.getRandomValues(new Uint8Array(8))]
+  // 0〜35 の数を 36 進数にすると、0〜9 と a〜z の 1 文字になる
+  const randomName = randomBytes.map((byte) => (byte % 36).toString(36)).join('')
+  return `${prefix}-${randomName}.${extension}`
+}
+
 // R2の無料枠(10GB)を超えないよう、R2（FILES）に置くファイルの合計がこれを超えたらアップロードを止める
 const STORAGE_MAX_BYTES = 8 * 1024 * 1024 * 1024
 

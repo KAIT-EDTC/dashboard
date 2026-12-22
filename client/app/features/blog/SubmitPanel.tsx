@@ -16,6 +16,12 @@ type Props = {
   onSubmit: () => void
 }
 
+function getSubmitLabel(post: PostDetail): string {
+  if (post.status === 'in_review') return '修正版を提出'
+  if (post.publishedAt) return '修正を提出'
+  return '提出する'
+}
+
 /** 公開フローの説明・状態・提出ボタン */
 export function SubmitPanel({
   post,
@@ -25,8 +31,6 @@ export function SubmitPanel({
   submitting,
   onSubmit,
 }: Props) {
-  const label =
-    post.status === 'in_review' ? '修正版を提出' : post.publishedAt ? '修正を提出' : '提出する'
   return (
     <Card title="公開">
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md', fontSize: 'sm' })}>
@@ -68,7 +72,7 @@ export function SubmitPanel({
           disabled={problems.length > 0 || !githubConfigured}
         >
           <SendIcon size={16} />
-          {label}
+          {getSubmitLabel(post)}
         </Button>
       </div>
     </Card>

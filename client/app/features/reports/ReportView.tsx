@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { CommentableText } from './CommentableText'
-import { contextOf } from './content'
+import { pickReportContext } from './content'
 import { RatingMeter } from './Rating'
 import { ReportInfo } from './ReportInfo'
 import type { ReportDetail } from './types'
@@ -46,7 +46,7 @@ type Props = {
 
 /** 報告書の読み取り表示（Excel様式の本書と同じ並び） */
 export function ReportView({ report, aside, renderText, renderAfter, hint }: Props) {
-  const text = (field: ActivityTextField) => {
+  const renderBody = (field: ActivityTextField) => {
     const value = report[field]
     if (!value) return EMPTY_TEXT[field]
     return renderText ? renderText(field, value) : <CommentableText text={value} />
@@ -67,20 +67,20 @@ export function ReportView({ report, aside, renderText, renderAfter, hint }: Pro
           <Section label="役割">{report.role || '—'}</Section>
           {(['content', 'reflection'] as const).map((field) => (
             <Section key={field} label={REPORT_FIELD_LABELS[field]} after={renderAfter?.(field)}>
-              {text(field)}
+              {renderBody(field)}
             </Section>
           ))}
           <Section label={REPORT_FIELD_LABELS.rating}>
             <RatingMeter value={report.rating} />
           </Section>
           <Section label={REPORT_FIELD_LABELS.notes} after={renderAfter?.('notes')}>
-            {text('notes')}
+            {renderBody('notes')}
           </Section>
         </div>
       </Card>
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
         {aside}
-        <ReportInfo context={contextOf(report)} />
+        <ReportInfo context={pickReportContext(report)} />
       </div>
     </div>
   )

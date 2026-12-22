@@ -1,12 +1,13 @@
-import { isDivisionHead, reportDraftSchema, reportSubmitSchema } from '@edtc/shared'
-import { useMemo } from 'react'
+import { reportDraftSchema, reportSubmitSchema } from '@edtc/shared'
+import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { useCurrentUser } from '~/features/auth/use-current-user'
+import { toActionErrors } from '~/features/reports/action'
 import { createDraft } from '~/features/reports/autosave'
+import type { ReportContent } from '~/features/reports/content'
 import { ReportForm, type ReportActionData, type ReportIntent } from '~/features/reports/ReportForm'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, zodErrors } from '~/lib/form'
+import { catchApiError } from '~/lib/form'
 import type { Route } from './+types/new'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -32,14 +33,16 @@ export async function clientAction({
   const { intent, content } = (await request.json()) as { intent: ReportIntent; content?: unknown }
   const eventId = new URL(request.url).searchParams.get('eventId') ?? ''
 
+  // 下書きなら空の欄があってもよい。提出なら、必要な欄がそろっているかも調べる
   const schema = intent === 'submit' ? reportSubmitSchema : reportDraftSchema
   const parsed = schema.safeParse(content)
-  if (!parsed.success) return { ...zodErrors(parsed.error), intent }
+  if (!parsed.success) return toActionErrors(intent, parsed.error)
 
   const created = await catchApiError(() =>
     unwrap(api.reports.$post({ json: { ...parsed.data, eventId } })),
   )
   if (created.errors) return { ...created.errors, intent }
+
   const param = { id: created.data.id }
   if (intent === 'submit') {
     // 提出に失敗しても下書きは残っているので、報告書のページでやり直せる
@@ -56,8 +59,8 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 
 export default function NewReportPage({ loaderData }: Route.ComponentProps) {
   const { eventId, event, author, division, approvers } = loaderData
-  const me = useCurrentUser()
-  const autosave = useMemo(() => createDraft(eventId), [eventId])
+  // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
+  const autosave = useCallback((content: ReportContent) => createDraft(eventId, content), [eventId])
   return (
     <>
       <PageHeader
@@ -77,10 +80,8 @@ export default function NewReportPage({ loaderData }: Route.ComponentProps) {
           approverId: null,
         }}
         status="draft"
-        divisions={me.divisions}
         canDelete={false}
         autosave={autosave}
-        isLeader={isDivisionHead(me)}
         approvers={approvers}
       />
     </>

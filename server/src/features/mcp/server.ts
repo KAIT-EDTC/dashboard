@@ -24,13 +24,13 @@ export const mcpHandler = {
   async fetch(request: Request, env: Bindings, ctx: ExecutionContext) {
     // props は許可したときに入れたもの（authorize.ts の completeAuthorization）
     const { userId } = ctx.props as McpProps
-    const api = await apiAs(env, ctx, userId)
+    const api = await createApiClient(env, ctx, userId)
     return createMcpHandler(() => createServer(api)).fetch(request)
   },
 }
 
 /** client の lib/api.ts と同じ型付きクライアント。ネットワークには出ず、同じ Worker の app.fetch を直接呼ぶ */
-async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
+async function createApiClient(env: Bindings, ctx: ExecutionContext, userId: string) {
   const cookie = await createInternalSessionCookie(env.JWT_SECRET, userId)
   return hc<AppType>(env.FRONTEND_URL, {
     // csrf ミドルウェアは本文のない DELETE も Origin を確かめるので、画面からの呼び出しと同じ Origin を付ける
@@ -40,7 +40,7 @@ async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
   }).api
 }
 
-type Api = Awaited<ReturnType<typeof apiAs>>
+type Api = Awaited<ReturnType<typeof createApiClient>>
 
 const input = eventInputSchema.shape
 
@@ -84,7 +84,7 @@ function createServer(api: Api) {
       }),
       annotations: { readOnlyHint: true },
     },
-    async (query) => toolResult(await api.events.$get({ query })),
+    async (query) => buildToolResult(await api.events.$get({ query })),
   )
 
   server.registerTool(
@@ -99,7 +99,8 @@ function createServer(api: Api) {
       inputSchema: z.object({ eventId: z.string().min(1).describe('list_events の id') }),
       annotations: { readOnlyHint: true },
     },
-    async ({ eventId }) => toolResult(await api.events[':id'].$get({ param: { id: eventId } })),
+    async ({ eventId }) =>
+      buildToolResult(await api.events[':id'].$get({ param: { id: eventId } })),
   )
 
   server.registerTool(
@@ -112,7 +113,7 @@ function createServer(api: Api) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => toolResult(await api.events.categories.$get()),
+    async () => buildToolResult(await api.events.categories.$get()),
   )
 
   server.registerTool(
@@ -124,7 +125,7 @@ function createServer(api: Api) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => toolResult(await api.members.$get()),
+    async () => buildToolResult(await api.members.$get()),
   )
 
   server.registerTool(
@@ -147,7 +148,7 @@ function createServer(api: Api) {
       inputSchema: eventInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async (json) => toolResult(await api.events.$post({ json })),
+    async (json) => buildToolResult(await api.events.$post({ json })),
   )
 
   server.registerTool(
@@ -173,7 +174,7 @@ function createServer(api: Api) {
     async ({ eventId, ...changes }) => {
       const param = { id: eventId }
       const current = await api.events[':id'].$get({ param })
-      if (current.status !== 200) return toolResult(current)
+      if (current.status !== 200) return buildToolResult(current)
       const { event } = await current.json()
       // PUT は全項目を置き換えるので、今の値に変えたい項目だけを重ねて送る
       const json = {
@@ -195,7 +196,7 @@ function createServer(api: Api) {
         shiftSplitHour: event.shiftSplitHour,
         ...changes,
       }
-      return toolResult(await api.events[':id'].$put({ param, json }))
+      return buildToolResult(await api.events[':id'].$put({ param, json }))
     },
   )
 
@@ -224,7 +225,7 @@ function createServer(api: Api) {
       },
     },
     async ({ eventId, ...json }) =>
-      toolResult(await api.events[':id'].rsvp.$put({ param: { id: eventId }, json })),
+      buildToolResult(await api.events[':id'].rsvp.$put({ param: { id: eventId }, json })),
   )
 
   server.registerTool(
@@ -244,7 +245,8 @@ function createServer(api: Api) {
         openWorldHint: false,
       },
     },
-    async ({ eventId }) => toolResult(await api.events[':id'].$delete({ param: { id: eventId } })),
+    async ({ eventId }) =>
+      buildToolResult(await api.events[':id'].$delete({ param: { id: eventId } })),
   )
 
   const itemIds = {
@@ -273,7 +275,7 @@ function createServer(api: Api) {
       },
     },
     async ({ eventId, ...json }) =>
-      toolResult(await api.events[':id'].items.$post({ param: { id: eventId }, json })),
+      buildToolResult(await api.events[':id'].items.$post({ param: { id: eventId }, json })),
   )
 
   server.registerTool(
@@ -294,7 +296,7 @@ function createServer(api: Api) {
       },
     },
     async ({ eventId, itemId, ...json }) =>
-      toolResult(
+      buildToolResult(
         await api.events[':id'].items[':itemId'].$patch({ param: { id: eventId, itemId }, json }),
       ),
   )
@@ -313,7 +315,7 @@ function createServer(api: Api) {
       },
     },
     async ({ eventId, itemId }) =>
-      toolResult(
+      buildToolResult(
         await api.events[':id'].items[':itemId'].$delete({ param: { id: eventId, itemId } }),
       ),
   )
@@ -326,7 +328,7 @@ function createServer(api: Api) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => toolResult(await api.events['my-items'].$get()),
+    async () => buildToolResult(await api.events['my-items'].$get()),
   )
 
   server.registerTool(
@@ -349,7 +351,7 @@ function createServer(api: Api) {
       },
     },
     async ({ eventId, shiftId, ...json }) =>
-      toolResult(
+      buildToolResult(
         await api.events[':id'].shifts[':shiftId'].me.$put({
           param: { id: eventId, shiftId },
           json,
@@ -377,7 +379,7 @@ function createServer(api: Api) {
       },
     },
     async ({ eventId, ...json }) =>
-      toolResult(
+      buildToolResult(
         await api.events[':id'].shifts.availability.$put({ param: { id: eventId }, json }),
       ),
   )
@@ -390,7 +392,7 @@ function createServer(api: Api) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => toolResult(await api.events['my-shifts'].$get()),
+    async () => buildToolResult(await api.events['my-shifts'].$get()),
   )
 
   server.registerTool(
@@ -414,7 +416,9 @@ function createServer(api: Api) {
       },
     },
     async ({ eventId, ...json }) =>
-      toolResult(await api.events[':id']['summary-writer'].$put({ param: { id: eventId }, json })),
+      buildToolResult(
+        await api.events[':id']['summary-writer'].$put({ param: { id: eventId }, json }),
+      ),
   )
 
   server.registerTool(
@@ -429,7 +433,8 @@ function createServer(api: Api) {
       inputSchema: z.object({ reportId: z.string().min(1).describe('報告書の id') }),
       annotations: { readOnlyHint: true },
     },
-    async ({ reportId }) => toolResult(await api.reports[':id'].$get({ param: { id: reportId } })),
+    async ({ reportId }) =>
+      buildToolResult(await api.reports[':id'].$get({ param: { id: reportId } })),
   )
 
   server.registerTool(
@@ -441,7 +446,7 @@ function createServer(api: Api) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => toolResult(await api.reports.mine.$get()),
+    async () => buildToolResult(await api.reports.mine.$get()),
   )
 
   server.registerTool(
@@ -456,41 +461,55 @@ function createServer(api: Api) {
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true },
     },
-    async () => toolResult(await api.reports.status.$get()),
+    async () => buildToolResult(await api.reports.status.$get()),
   )
 
   return server
 }
 
 /** API のレスポンスをツールの結果にする。失敗したら API のエラーメッセージ（日本語）をそのまま AI に見せる */
-async function toolResult(res: { ok: boolean; status: number; json(): Promise<unknown> }) {
-  const body: unknown = await res.json()
-  if (!res.ok) {
-    // 入力の誤りは項目ごと(fieldErrors)見せて、AI がわかりやすいようにする。
-    const { error, fieldErrors } = body as { error?: string; fieldErrors?: Record<string, string> }
-    const text = [
-      error ?? `API がエラーを返しました (${res.status})`,
-      ...Object.entries(fieldErrors ?? {}).map(([field, message]) => `- ${field}: ${message}`),
-    ].join('\n')
-    return { isError: true, content: [{ type: 'text' as const, text: text }] }
+async function buildToolResult(response: {
+  ok: boolean
+  status: number
+  json(): Promise<unknown>
+}) {
+  const body: unknown = await response.json()
+  if (!response.ok) {
+    const text = formatApiError(body, response.status)
+    return { isError: true, content: [{ type: 'text' as const, text }] }
   }
-  return { content: [{ type: 'text' as const, text: JSON.stringify(body, onlyMemberBasics) }] }
+
+  // JSON.stringify の 2 つ目に関数を渡すと、値を 1 つずつその関数に通してから文字列にする
+  const text = JSON.stringify(body, pickMemberBasics)
+  return { content: [{ type: 'text' as const, text }] }
+}
+
+/** API のエラーを文章にする。入力の誤りは、AI がどこを直せばよいかわかるように、項目ごと(fieldErrors)に並べる */
+function formatApiError(body: unknown, status: number): string {
+  const { error, fieldErrors = {} } = body as {
+    error?: string
+    fieldErrors?: Record<string, string>
+  }
+  const lines = [error ?? `API がエラーを返しました (${status})`]
+  for (const [field, message] of Object.entries(fieldErrors)) {
+    lines.push(`- ${field}: ${message}`)
+  }
+  return lines.join('\n')
 }
 
 /** MCP で AI に渡してよいメンバーの項目。Discord のユーザー ID・姓名・部署だけにする */
 const MEMBER_KEYS = ['id', 'lastName', 'firstName', 'divisions']
 
 /**
- * JSON.stringify の replacer。メンバーの情報（姓名を持つオブジェクト）は MEMBER_KEYS だけ残す。
+ * メンバーの情報（姓名を持つオブジェクト）は MEMBER_KEYS の項目だけ残し、ほかの値はそのまま返す。
  * レスポンスは AI のプロバイダーに送られるので、他のメンバーのニックネーム・Discord の名前・学籍番号・プロフィールなどは出さない
  */
-function onlyMemberBasics(_key: string, value: unknown) {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('lastName' in value) ||
-    !('firstName' in value)
-  )
-    return value
-  return Object.fromEntries(Object.entries(value).filter(([key]) => MEMBER_KEYS.includes(key)))
+function pickMemberBasics(_key: string, value: unknown) {
+  if (typeof value !== 'object' || value === null) return value
+
+  const isMember = 'lastName' in value && 'firstName' in value
+  if (!isMember) return value
+
+  const basics = Object.entries(value).filter(([key]) => MEMBER_KEYS.includes(key))
+  return Object.fromEntries(basics)
 }
