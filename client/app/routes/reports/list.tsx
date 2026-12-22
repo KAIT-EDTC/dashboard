@@ -19,9 +19,10 @@ export const meta: Route.MetaFunction = () => [{ title: '活動報告書 | EDTC 
 const TABS = ['targets', 'mine', 'review', 'status'] as const
 type Tab = (typeof TABS)[number]
 
+/** URL の ?tab= から、開くタブを決める。無い・知らない名前なら「対象イベント」 */
 function readTab(params: URLSearchParams): Tab {
   const param = params.get('tab')
-  return (TABS as readonly string[]).includes(param ?? '') ? (param as Tab) : 'targets'
+  return TABS.find((tab) => tab === param) ?? 'targets'
 }
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
@@ -64,13 +65,13 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
   nextUrl,
   formMethod,
   defaultShouldRevalidate,
-}) =>
-  !formMethod &&
-  currentUrl.pathname === nextUrl.pathname &&
-  currentUrl.search !== nextUrl.search &&
-  readTab(nextUrl.searchParams) !== 'status'
-    ? false
-    : defaultShouldRevalidate
+}) => {
+  // フォームの送信でなく、同じページの中で ? の後ろだけが変わったなら、タブの切り替え
+  const isTabChange =
+    !formMethod && currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search
+  if (isTabChange && readTab(nextUrl.searchParams) !== 'status') return false
+  return defaultShouldRevalidate
+}
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 

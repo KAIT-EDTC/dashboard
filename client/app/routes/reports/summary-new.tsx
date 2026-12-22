@@ -3,12 +3,13 @@ import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { useCurrentUser } from '~/features/auth/use-current-user'
+import { toActionErrors } from '~/features/reports/action'
 import { createSummaryDraft } from '~/features/reports/autosave'
 import type { SummaryContent } from '~/features/reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { SummaryForm } from '~/features/reports/SummaryForm'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, toFormErrors } from '~/lib/form'
+import { catchApiError } from '~/lib/form'
 import type { Route } from './+types/summary-new'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
@@ -34,14 +35,16 @@ export async function clientAction({
   const { intent, content } = (await request.json()) as { intent: ReportIntent; content?: unknown }
   const eventId = new URL(request.url).searchParams.get('eventId') ?? ''
 
+  // 下書きなら空の欄があってもよい。提出なら、必要な欄がそろっているかも調べる
   const schema = intent === 'submit' ? summarySubmitSchema : summaryDraftSchema
   const parsed = schema.safeParse(content)
-  if (!parsed.success) return { ...toFormErrors(parsed.error), intent }
+  if (!parsed.success) return toActionErrors(intent, parsed.error)
 
   const created = await catchApiError(() =>
     unwrap(api.reports.summaries.$post({ json: { ...parsed.data, eventId } })),
   )
   if (created.errors) return { ...created.errors, intent }
+
   const param = { id: created.data.id }
   if (intent === 'submit') {
     // 提出に失敗しても下書きは残っているので、まとめ報告書のページでやり直せる
