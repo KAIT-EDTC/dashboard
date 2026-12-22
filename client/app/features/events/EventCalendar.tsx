@@ -1,4 +1,4 @@
-import { todayInJst } from '@edtc/shared'
+import { getTodayInJst } from '@edtc/shared'
 import { Link } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { buttonStyle } from '~/components/ui/Button'
@@ -39,7 +39,7 @@ export function EventCalendar({
   monthHref: (month: string) => string
 }) {
   const { days } = calendarRange(month)
-  const today = todayInJst()
+  const today = getTodayInJst()
   const [y, m] = month.split('-').map(Number)
   const byDay = new Map<string, EventListItem[]>()
   for (const event of events) {

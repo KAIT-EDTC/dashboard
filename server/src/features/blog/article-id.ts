@@ -1,5 +1,5 @@
 import { and, eq, ne } from 'drizzle-orm'
-import { articleIdBase, isArticleIdOf, type BlogPostContent } from '@edtc/shared'
+import { buildArticleIdBase, matchesArticleIdBase, type BlogPostContent } from '@edtc/shared'
 import type { Db } from '../../db'
 import { blogPosts } from '../../db/schema'
 import { badRequest } from '../../lib/errors'
@@ -21,8 +21,8 @@ export async function resolveArticleId(
 ): Promise<string> {
   if (post.publishedAt && post.articleId) return post.articleId
 
-  const base = articleIdBase(content.eventDate, content.category)
-  if (post.articleId && (!content.category || isArticleIdOf(post.articleId, base)))
+  const base = buildArticleIdBase(content.eventDate, content.category)
+  if (post.articleId && (!content.category || matchesArticleIdBase(post.articleId, base)))
     return post.articleId
   if (!base) throw badRequest('イベント実施日とカテゴリを入力してください')
 

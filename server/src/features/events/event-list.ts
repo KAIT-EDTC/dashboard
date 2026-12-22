@@ -18,7 +18,7 @@ import { z } from 'zod'
 import {
   DIVISIONS,
   MY_RSVP_FILTERS,
-  nowInJst,
+  getNowInJst,
   type CategoryTone,
   type RsvpStatus,
 } from '@edtc/shared'
@@ -82,7 +82,7 @@ export function findEventList(db: Db, filter: EventListFilter, userId: string) {
 
 /** 絞り込み条件を、DB に渡す条件の一覧に直す。指定が無いものは入れない */
 function buildConditions(db: Db, filter: EventListFilter, userId: string) {
-  const now = nowInJst()
+  const now = getNowInJst()
   const conditions: (SQL | undefined)[] = []
 
   // 時期: 開催中のイベントは「これから」に入れる

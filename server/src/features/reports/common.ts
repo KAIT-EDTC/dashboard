@@ -2,8 +2,8 @@ import { and, eq, inArray } from 'drizzle-orm'
 import type { Context } from 'hono'
 import type { z } from 'zod'
 import {
-  approvalStepsFor,
-  COMMENTABLE_FIELDS_OF,
+  decideApprovalSteps,
+  COMMENTABLE_FIELDS_BY_KIND,
   EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isOfficer,
@@ -161,7 +161,7 @@ export const activityReportStore: ReportStore<typeof activityReports> = {
   reviews: activityReportReviews,
   comments: activityReportComments,
   summaryOf,
-  commentableFields: (report) => COMMENTABLE_FIELDS_OF[report.kind],
+  commentableFields: (report) => COMMENTABLE_FIELDS_BY_KIND[report.kind],
 }
 
 /**
@@ -176,7 +176,7 @@ export async function submitReport<T extends ReportTable>(
   input: Partial<T['$inferInsert']> & { division: Division; approverId: string | null },
 ) {
   const session = c.get('session')
-  const approvalSteps = approvalStepsFor(session)
+  const approvalSteps = decideApprovalSteps(session)
   const designated = approvalSteps[0] === 'designated'
   if (designated && !input.approverId) throw badRequest('承認者を選んでください')
   const approverId = designated ? input.approverId : null

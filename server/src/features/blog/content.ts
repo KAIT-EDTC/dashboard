@@ -1,4 +1,4 @@
-import { isBlogCategoryId, referencedImages, type BlogPostContent } from '@edtc/shared'
+import { isBlogCategoryId, listReferencedImages, type BlogPostContent } from '@edtc/shared'
 import type { blogPosts } from '../../db/schema'
 
 type PostRow = typeof blogPosts.$inferSelect
@@ -18,7 +18,7 @@ export function contentOf(post: Pick<PostRow, keyof BlogPostContent>): BlogPostC
 }
 
 export function imagesOf(content: BlogPostContent | null | undefined): string[] {
-  return content ? referencedImages(content) : []
+  return content ? listReferencedImages(content) : []
 }
 
 type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & {

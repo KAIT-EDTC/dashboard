@@ -13,7 +13,7 @@ const SESSION_TTL = 60 * 60 * 24 * 7
 const REGISTRATION_TTL = 60 * 15
 const OAUTH_STATE_TTL = 60 * 10
 
-function cookieOptions(c: Context<AppEnv>, maxAge?: number): CookieOptions {
+function buildCookieOptions(c: Context<AppEnv>, maxAge?: number): CookieOptions {
   return {
     path: '/',
     httpOnly: true,
@@ -34,7 +34,7 @@ async function signCookie(
     c.env.JWT_SECRET,
     'HS256',
   )
-  setCookie(c, name, token, cookieOptions(c, ttl))
+  setCookie(c, name, token, buildCookieOptions(c, ttl))
 }
 
 async function verifyCookie<T>(c: Context<AppEnv>, name: string): Promise<T | null> {
@@ -50,7 +50,7 @@ async function verifyCookie<T>(c: Context<AppEnv>, name: string): Promise<T | nu
 // --- ログインセッション ---------------------------------------------------
 
 export async function startSession(c: Context<AppEnv>, userId: string) {
-  deleteCookie(c, REGISTRATION_COOKIE, cookieOptions(c))
+  deleteCookie(c, REGISTRATION_COOKIE, buildCookieOptions(c))
   await signCookie(c, SESSION_COOKIE, { sub: userId, typ: 'session' }, SESSION_TTL)
 }
 
@@ -60,7 +60,7 @@ export async function readSessionUserId(c: Context<AppEnv>): Promise<string | nu
 }
 
 /** MCP のツールが Worker の中から API を呼ぶときの Cookie ヘッダー（features/mcp/server.ts）。Worker の外には出さないので 60 秒で切る */
-export async function internalSessionCookie(secret: string, userId: string): Promise<string> {
+export async function createInternalSessionCookie(secret: string, userId: string): Promise<string> {
   const token = await sign(
     { sub: userId, typ: 'session', exp: Math.floor(Date.now() / 1000) + 60 },
     secret,
@@ -70,8 +70,8 @@ export async function internalSessionCookie(secret: string, userId: string): Pro
 }
 
 export function endSession(c: Context<AppEnv>) {
-  deleteCookie(c, SESSION_COOKIE, cookieOptions(c))
-  deleteCookie(c, REGISTRATION_COOKIE, cookieOptions(c))
+  deleteCookie(c, SESSION_COOKIE, buildCookieOptions(c))
+  deleteCookie(c, REGISTRATION_COOKIE, buildCookieOptions(c))
 }
 
 // --- 新規登録（Discord認証済み・未登録の状態） -----------------------------
@@ -96,13 +96,13 @@ export async function readRegistration(c: Context<AppEnv>): Promise<Registration
 
 export function issueOAuthState(c: Context<AppEnv>): string {
   const state = crypto.randomUUID()
-  setCookie(c, OAUTH_STATE_COOKIE, state, cookieOptions(c, OAUTH_STATE_TTL))
+  setCookie(c, OAUTH_STATE_COOKIE, state, buildCookieOptions(c, OAUTH_STATE_TTL))
   return state
 }
 
 export function consumeOAuthState(c: Context<AppEnv>, state: string | undefined): boolean {
   const expected = getCookie(c, OAUTH_STATE_COOKIE)
-  deleteCookie(c, OAUTH_STATE_COOKIE, cookieOptions(c))
+  deleteCookie(c, OAUTH_STATE_COOKIE, buildCookieOptions(c))
   return !!state && !!expected && state === expected
 }
 
@@ -113,13 +113,14 @@ const isLoginNext = (next: string | undefined): next is string =>
   !!next?.startsWith('/oauth/authorize?')
 
 export function rememberLoginNext(c: Context<AppEnv>, next: string | undefined) {
-  if (isLoginNext(next)) setCookie(c, LOGIN_NEXT_COOKIE, next, cookieOptions(c, OAUTH_STATE_TTL))
-  else deleteCookie(c, LOGIN_NEXT_COOKIE, cookieOptions(c))
+  if (isLoginNext(next))
+    setCookie(c, LOGIN_NEXT_COOKIE, next, buildCookieOptions(c, OAUTH_STATE_TTL))
+  else deleteCookie(c, LOGIN_NEXT_COOKIE, buildCookieOptions(c))
 }
 
 /** 戻る先のパス。無ければ null */
 export function consumeLoginNext(c: Context<AppEnv>): string | null {
   const next = getCookie(c, LOGIN_NEXT_COOKIE)
-  deleteCookie(c, LOGIN_NEXT_COOKIE, cookieOptions(c))
+  deleteCookie(c, LOGIN_NEXT_COOKIE, buildCookieOptions(c))
   return isLoginNext(next) ? next : null
 }

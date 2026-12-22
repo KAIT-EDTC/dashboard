@@ -1,4 +1,4 @@
-import { HOSTING_LABELS, romanizedName, SUMMARY_LIMITS } from '@edtc/shared'
+import { HOSTING_LABELS, toRomanizedName, SUMMARY_LIMITS } from '@edtc/shared'
 import { zipSync } from 'fflate'
 import type { SummaryExport } from './types'
 import {
@@ -145,7 +145,7 @@ const nameOf = (person: { lastName: string; firstName: string }) =>
 
 /** ファイル名: イベントの実施日 + 担当者のローマ字名 + _まとめ（20260912TanakaTaro_まとめ） */
 export function summaryFileName(summary: SummaryExport): string {
-  return `${summary.event.startsAt.slice(0, 10).replace(/-/g, '')}${romanizedName(summary.author.lastNameKana, summary.author.firstNameKana)}_まとめ`
+  return `${summary.event.startsAt.slice(0, 10).replace(/-/g, '')}${toRomanizedName(summary.author.lastNameKana, summary.author.firstNameKana)}_まとめ`
 }
 
 /** 自己評価のグラフ（評価ごとの人数）。グラフの表示用の値も更新しておく */

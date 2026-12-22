@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { eventInputSchema, nowInJst, type CategoryTone, type Division } from '@edtc/shared'
+import { eventInputSchema, getNowInJst, type CategoryTone, type Division } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import {
   eventAttachments,
@@ -133,7 +133,7 @@ export const eventsRoute = new Hono<AppEnv>()
       .where(
         and(
           eq(eventItems.assigneeId, c.get('session').userId),
-          sql`${eventEndsAt} >= ${nowInJst()}`,
+          sql`${eventEndsAt} >= ${getNowInJst()}`,
         ),
       )
       .orderBy(asc(events.startsAt))
@@ -142,7 +142,7 @@ export const eventsRoute = new Hono<AppEnv>()
 
   // 自分が入っている、これからのシフト
   .get('/my-shifts', async (c) => {
-    const shifts = await myUpcomingShifts(createDb(c.env), c.get('session').userId, nowInJst())
+    const shifts = await myUpcomingShifts(createDb(c.env), c.get('session').userId, getNowInJst())
     return c.json({ shifts })
   })
 

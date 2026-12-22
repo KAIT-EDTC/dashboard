@@ -2,7 +2,7 @@ import { and, asc, eq, isNotNull, ne, or } from 'drizzle-orm'
 import {
   canApproveStep,
   isOfficer,
-  positionLabels,
+  listPositionLabels,
   type ApprovalStep,
   type Division,
 } from '@edtc/shared'
@@ -164,7 +164,7 @@ export async function approverCandidatesFor(db: Db, userId: string) {
     .filter(isOfficer)
     .map(({ headOf, officer, ...member }) => ({
       ...member,
-      positions: positionLabels({ headOf, officer }),
+      positions: listPositionLabels({ headOf, officer }),
     }))
     .sort((a, b) => a.positions.join().localeCompare(b.positions.join(), 'ja'))
 }

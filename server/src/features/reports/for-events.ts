@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm'
-import { nowInJst } from '@edtc/shared'
+import { getNowInJst } from '@edtc/shared'
 import type { Db } from '../../db'
 import { activityReports, reportPhotos } from '../../db/schema'
-import { photoKey } from '../../lib/storage'
+import { buildPhotoKey } from '../../lib/storage'
 import {
   approvedReportsOf,
   isReportTarget,
@@ -53,7 +53,7 @@ export async function reportSectionOf<User>(
       hasReport &&
       !!mine &&
       isReportTarget(mine) &&
-      event.startsAt <= nowInJst() &&
+      event.startsAt <= getNowInJst() &&
       writerId !== userId,
     /** まとめ報告書。下書きは担当者にだけ見せる */
     summary: {
@@ -78,5 +78,5 @@ export async function summaryPhotoKeysOf(db: Db, eventId: string): Promise<strin
     .from(reportPhotos)
     .innerJoin(activityReports, eq(activityReports.id, reportPhotos.reportId))
     .where(eq(activityReports.eventId, eventId))
-  return photos.map((p) => photoKey(p.reportId, p.fileName))
+  return photos.map((p) => buildPhotoKey(p.reportId, p.fileName))
 }

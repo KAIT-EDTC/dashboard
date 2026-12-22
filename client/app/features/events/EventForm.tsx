@@ -1,7 +1,7 @@
 import {
   EVENT_REPORT_MODES,
   EVENT_REPORT_MODE_LABELS,
-  hourLabel,
+  formatHour,
   type Division,
   type EventInput,
   type EventReportMode,
@@ -142,7 +142,7 @@ function ShiftSettings({
               >
                 {HOURS.slice(0, 24).map((hour) => (
                   <option key={hour} value={hour}>
-                    {hourLabel(hour)}
+                    {formatHour(hour)}
                   </option>
                 ))}
               </SelectField>
@@ -155,7 +155,7 @@ function ShiftSettings({
               >
                 {HOURS.slice(1).map((hour) => (
                   <option key={hour} value={hour}>
-                    {hourLabel(hour)}
+                    {formatHour(hour)}
                   </option>
                 ))}
               </SelectField>
@@ -171,7 +171,7 @@ function ShiftSettings({
                 <option value="">区切らない</option>
                 {HOURS.filter((hour) => hour > start && hour < end).map((hour) => (
                   <option key={hour} value={hour}>
-                    {hourLabel(hour)}
+                    {formatHour(hour)}
                   </option>
                 ))}
               </SelectField>
@@ -179,8 +179,8 @@ function ShiftSettings({
             <p className={css({ fontSize: 'sm', color: 'fg.muted' })}>
               {end > start &&
                 (validSplit
-                  ? `イベントの日ごとに「午前 ${hourLabel(start)}〜${hourLabel(split)}」「午後 ${hourLabel(split)}〜${hourLabel(end)}」の枠を作ります。`
-                  : `イベントの日ごとに ${hourLabel(start)}〜${hourLabel(end)} の枠を1つ作ります。`)}
+                  ? `イベントの日ごとに「午前 ${formatHour(start)}〜${formatHour(split)}」「午後 ${formatHour(split)}〜${formatHour(end)}」の枠を作ります。`
+                  : `イベントの日ごとに ${formatHour(start)}〜${formatHour(end)} の枠を1つ作ります。`)}
             </p>
           </>
         )}

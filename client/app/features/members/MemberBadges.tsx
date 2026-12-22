@@ -1,4 +1,4 @@
-import { positionLabels, type Division, type Officer } from '@edtc/shared'
+import { listPositionLabels, type Division, type Officer } from '@edtc/shared'
 import { css } from 'styled-system/css'
 import { Badge } from '~/components/ui/Badge'
 
@@ -19,7 +19,7 @@ export function MemberBadges({ member }: { member: BadgeMember }) {
           {division}
         </Badge>
       ))}
-      {positionLabels({ officer: member.officer ?? null, headOf: member.headOf ?? [] }).map(
+      {listPositionLabels({ officer: member.officer ?? null, headOf: member.headOf ?? [] }).map(
         (label) => (
           <Badge key={label} tone="warning">
             {label}

@@ -12,7 +12,7 @@ import { hc } from 'hono/client'
 import { z } from 'zod'
 import app, { type AppType } from '../../app'
 import type { Bindings } from '../../env'
-import { internalSessionCookie } from '../auth/session'
+import { createInternalSessionCookie } from '../auth/session'
 import type { McpProps } from './authorize'
 
 /**
@@ -31,7 +31,7 @@ export const mcpHandler = {
 
 /** client の lib/api.ts と同じ型付きクライアント。ネットワークには出ず、同じ Worker の app.fetch を直接呼ぶ */
 async function apiAs(env: Bindings, ctx: ExecutionContext, userId: string) {
-  const cookie = await internalSessionCookie(env.JWT_SECRET, userId)
+  const cookie = await createInternalSessionCookie(env.JWT_SECRET, userId)
   return hc<AppType>(env.FRONTEND_URL, {
     // csrf ミドルウェアは本文のない DELETE も Origin を確かめるので、画面からの呼び出しと同じ Origin を付ける
     headers: { Cookie: cookie, Origin: new URL(env.FRONTEND_URL).origin },

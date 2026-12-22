@@ -1,6 +1,6 @@
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { gradeOf, profileSchema, type Division } from '@edtc/shared'
+import { calculateGrade, profileSchema, type Division } from '@edtc/shared'
 import { createDb, type Db } from '../../db'
 import { blogPosts, userDivisions, users } from '../../db/schema'
 import type { AppEnv } from '../../env'
@@ -10,14 +10,14 @@ import { requireAuth } from '../../middleware/auth'
 
 type UserRow = typeof users.$inferSelect
 
-function withDerived<T extends Pick<UserRow, 'enrollmentYear'>>(
+function addDivisionsAndGrade<T extends Pick<UserRow, 'enrollmentYear'>>(
   user: T,
   divisions: { division: Division }[],
 ) {
   return {
     ...user,
     divisions: divisions.map((divisionRow) => divisionRow.division),
-    grade: gradeOf(user.enrollmentYear),
+    grade: calculateGrade(user.enrollmentYear),
   }
 }
 
@@ -28,7 +28,7 @@ async function findMember(db: Db, id: string) {
   })
   if (!user) throw notFound('メンバーが見つかりません')
   const { divisions, ...rest } = user
-  return withDerived(rest, divisions)
+  return addDivisionsAndGrade(rest, divisions)
 }
 
 export const membersRoute = new Hono<AppEnv>()
@@ -59,7 +59,9 @@ export const membersRoute = new Hono<AppEnv>()
       with: { divisions: { columns: { division: true } } },
       orderBy: [asc(users.enrollmentYear), asc(users.lastNameKana), asc(users.firstNameKana)],
     })
-    return c.json({ members: rows.map(({ divisions, ...user }) => withDerived(user, divisions)) })
+    return c.json({
+      members: rows.map(({ divisions, ...user }) => addDivisionsAndGrade(user, divisions)),
+    })
   })
 
   // ログイン中のユーザー

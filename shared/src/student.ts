@@ -1,4 +1,4 @@
-import { fiscalYearOf } from './date'
+import { getFiscalYear } from './date'
 
 /** 学籍番号 YYFFNNN の FF → 学部・学科 */
 export const DEPARTMENT_MAP: Record<string, { faculty: string; department: string }> = {
@@ -55,6 +55,6 @@ export function parseStudentId(studentId: string): StudentInfo | null {
 }
 
 /** 入学年度から現在の学年を求める（留年等は考慮しない） */
-export function gradeOf(enrollmentYear: number, today: string | Date = new Date()): number {
-  return Math.max(1, fiscalYearOf(today) - enrollmentYear + 1)
+export function calculateGrade(enrollmentYear: number, today: string | Date = new Date()): number {
+  return Math.max(1, getFiscalYear(today) - enrollmentYear + 1)
 }

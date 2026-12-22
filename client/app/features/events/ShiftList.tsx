@@ -1,4 +1,4 @@
-import { shiftHours } from '@edtc/shared'
+import { listShiftHours } from '@edtc/shared'
 import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
@@ -80,7 +80,7 @@ function ShiftRow({
 }) {
   const fetcher = useFetcher<FormErrors>()
   const busy = fetcher.state !== 'idle'
-  const hours = new Set(shiftHours(shift))
+  const hours = new Set(listShiftHours(shift))
   const joined = shift.members.some((m) => m.userId === userId)
   const join = (value: boolean) =>
     fetcher.submit(

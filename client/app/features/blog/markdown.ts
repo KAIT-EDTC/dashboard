@@ -1,4 +1,4 @@
-import { uploadedImageName } from '@edtc/shared'
+import { parseUploadedImageName } from '@edtc/shared'
 import DOMPurify from 'dompurify'
 import { Marked } from 'marked'
 import { blogImageUrl } from './image'
@@ -13,7 +13,7 @@ export function renderMarkdown(body: string, postId: string): string {
     gfm: true,
     walkTokens(token) {
       if (token.type !== 'image') return
-      const fileName = uploadedImageName(token.href)
+      const fileName = parseUploadedImageName(token.href)
       if (fileName) token.href = blogImageUrl(postId, fileName)
     },
   })

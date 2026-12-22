@@ -2,11 +2,11 @@ import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import {
   availabilitySchema,
-  dayTime,
-  shiftDays,
-  shiftHours,
+  toDateTime,
+  listShiftDays,
+  listShiftHours,
   shiftJoinSchema,
-  timesOverlap,
+  isOverlapping,
 } from '@edtc/shared'
 import type { Db } from '../../db'
 import { createDb } from '../../db'
@@ -25,7 +25,7 @@ type ShiftSettings = Pick<
 function slotsOf(event: ShiftSettings) {
   const { shiftStartHour: start, shiftEndHour: end, shiftSplitHour: split } = event
   if (!event.hasShifts || start === null || end === null) return []
-  return shiftDays(event).flatMap((day) =>
+  return listShiftDays(event).flatMap((day) =>
     (split === null
       ? [{ label: 'シフト', from: start, to: end }]
       : [
@@ -34,8 +34,8 @@ function slotsOf(event: ShiftSettings) {
         ]
     ).map(({ label, from, to }) => ({
       label,
-      startsAt: dayTime(day, from),
-      endsAt: dayTime(day, to),
+      startsAt: toDateTime(day, from),
+      endsAt: toDateTime(day, to),
     })),
   )
 }
@@ -78,7 +78,7 @@ export async function syncShifts(
     )
     const to =
       sameDay.find((slot) => slot.label === member.label) ??
-      sameDay.find((slot) => timesOverlap(slot, member))
+      sameDay.find((slot) => isOverlapping(slot, member))
     if (to) moved.set(`${to.id}:${member.userId}`, { shiftId: to.id, userId: member.userId })
   }
   return [
@@ -131,7 +131,7 @@ async function assertNoOverlap(
         ne(eventShifts.id, shift.id),
       ),
     )
-  const clash = others.find((other) => timesOverlap(other, shift))
+  const clash = others.find((other) => isOverlapping(other, shift))
   if (clash)
     throw conflict(
       `同じ時間帯の「${clash.label}」（${clash.startsAt.slice(11)}〜${clash.endsAt.slice(11)}）に入っています`,
@@ -152,7 +152,7 @@ export const eventShiftsRoute = new Hono<AppEnv>()
       .from(eventShiftMembers)
       .innerJoin(eventShifts, eq(eventShifts.id, eventShiftMembers.shiftId))
       .where(and(eq(eventShifts.eventId, event.id), eq(eventShiftMembers.userId, userId)))
-    const slots = new Set(mine.flatMap(shiftHours))
+    const slots = new Set(mine.flatMap(listShiftHours))
     const unavailable = [...new Set(c.req.valid('json').unavailable)]
       .filter((slot) => slots.has(slot))
       .sort()

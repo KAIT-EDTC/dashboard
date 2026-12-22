@@ -63,7 +63,7 @@ export const ITEM_KINDS = ['personal', 'shared'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
 /** 2つの時間帯が重なるか（`YYYY-MM-DDTHH:mm` の文字列比較。終わりと始まりが同じ時刻なら重ならない） */
-export const timesOverlap = (
+export const isOverlapping = (
   first: { startsAt: string; endsAt: string },
   second: { startsAt: string; endsAt: string },
 ) => first.startsAt < second.endsAt && second.startsAt < first.endsAt
@@ -74,24 +74,24 @@ export const SHIFT_HOUR_MAX = 24
 /** シフトを組める日数の上限（イベントの開始日から終了日まで） */
 export const SHIFT_DAYS_MAX = 7
 
-const pad2 = (value: number) => String(value).padStart(2, '0')
+const padToTwoDigits = (value: number) => String(value).padStart(2, '0')
 
 /** 時（9）→ 09:00。24 は 24:00 と書く */
-export const hourLabel = (hour: number) => `${pad2(hour)}:00`
+export const formatHour = (hour: number) => `${padToTwoDigits(hour)}:00`
 
 /** 1時間の枠の開始（`YYYY-MM-DDTHH:00`）。出られない時間はこの形で保存する */
-export const hourSlot = (day: string, hour: number) => `${day}T${pad2(hour)}:00`
+export const toHourStart = (day: string, hour: number) => `${day}T${padToTwoDigits(hour)}:00`
 
 /** 枠の終わりの日時。24時は翌日の0時にする（文字列比較で前後が分かるように） */
-export function dayTime(day: string, hour: number): string {
-  if (hour < 24) return hourSlot(day, hour)
+export function toDateTime(day: string, hour: number): string {
+  if (hour < 24) return toHourStart(day, hour)
   const next = new Date(`${day}T00:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)
   return `${next.toISOString().slice(0, 10)}T00:00`
 }
 
 /** シフトを組む日（イベントの開始日〜終了日。終了日が無ければ開始日だけ）。多すぎる分は切る */
-export function shiftDays(event: { startsAt: string; endsAt: string | null }): string[] {
+export function listShiftDays(event: { startsAt: string; endsAt: string | null }): string[] {
   const first = event.startsAt.slice(0, 10)
   const last = (event.endsAt ?? event.startsAt).slice(0, 10)
   const days: string[] = []
@@ -108,7 +108,7 @@ export function shiftDays(event: { startsAt: string; endsAt: string | null }): s
 }
 
 /** シフトの時間帯にかかる1時間ごとの枠（`YYYY-MM-DDTHH:00`）。出られない時間はこの中から選ぶ */
-export function shiftHours(range: { startsAt: string; endsAt: string }): string[] {
+export function listShiftHours(range: { startsAt: string; endsAt: string }): string[] {
   const slots: string[] = []
   for (
     const date = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`);

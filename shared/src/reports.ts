@@ -91,7 +91,7 @@ export const COMMENTABLE_FIELDS = [
 ] as const
 export type CommentableField = (typeof COMMENTABLE_FIELDS)[number]
 /** 種類ごとの、範囲コメントできる項目 */
-export const COMMENTABLE_FIELDS_OF: Record<ReportKind, readonly CommentableField[]> = {
+export const COMMENTABLE_FIELDS_BY_KIND: Record<ReportKind, readonly CommentableField[]> = {
   activity: ['content', 'reflection', 'notes'],
   summary: ['content', 'overview', 'impressions', 'notes'],
 }
@@ -157,13 +157,13 @@ export type Position = { officer: Officer | null; headOf: Division[] }
 export const isLeader = (user: Position) => !!user.officer || user.headOf.length > 0
 
 /** 部署長の表示（営業部長 など） */
-export const divisionHeadLabel = (division: Division) => `${division}長`
+export const formatDivisionHead = (division: Division) => `${division}長`
 
 /** 役職の表示（代表・本部長・営業部長 など） */
-export function positionLabels(user: Position): string[] {
+export function listPositionLabels(user: Position): string[] {
   return [
     ...(user.officer ? [OFFICER_LABELS[user.officer]] : []),
-    ...user.headOf.map(divisionHeadLabel),
+    ...user.headOf.map(formatDivisionHead),
   ]
 }
 
@@ -189,7 +189,7 @@ export const isOfficer = (user: Position) => !!user.officer
  * 提出者の立場から承認の流れを決める。
  * 副部長・本部長・代表を含むすべてのメンバーは所属部署の部署長、部署長は自分以外の本部長か代表から選んだ承認者
  */
-export function approvalStepsFor(author: Position): ApprovalStep[] {
+export function decideApprovalSteps(author: Position): ApprovalStep[] {
   return isDivisionHead(author) ? ['designated'] : ['division_head']
 }
 

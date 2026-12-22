@@ -14,15 +14,15 @@ import {
   SUMMARY_LIMITS,
 } from '../reports'
 
-const maxText = (label: string, max: number) =>
+const buildTextSchema = (label: string, max: number) =>
   z
     .string()
     .trim()
     .refine((text) => countChars(text) <= max, `${label}は${max}文字以内にしてください`)
 
 /** 活動報告書の文章の項目 */
-const maxChars = (field: 'content' | 'reflection' | 'notes') =>
-  maxText(REPORT_FIELD_LABELS[field], REPORT_LIMITS[field].max)
+const buildReportTextSchema = (field: 'content' | 'reflection' | 'notes') =>
+  buildTextSchema(REPORT_FIELD_LABELS[field], REPORT_LIMITS[field].max)
 
 const rating = z.number().int().min(RATING_MIN).max(RATING_MAX)
 
@@ -34,10 +34,10 @@ export const reportDraftSchema = z.object({
     .trim()
     .max(REPORT_ROLE_MAX, `役割は${REPORT_ROLE_MAX}文字以内にしてください`)
     .default(''),
-  content: maxChars('content'),
-  reflection: maxChars('reflection'),
+  content: buildReportTextSchema('content'),
+  reflection: buildReportTextSchema('reflection'),
   rating: rating.nullable(),
-  notes: maxChars('notes'),
+  notes: buildReportTextSchema('notes'),
   /** 役職者が選ぶ承認者（部員は不要） */
   approverId: z.string().min(1).nullable(),
 })
@@ -77,23 +77,23 @@ export const reportCreateSchema = reportDraftSchema.extend({ eventId: z.string()
 /** 参加者1人分の自己分析 */
 const analysis = z.object({
   userId: z.string().min(1),
-  text: maxText(SUMMARY_FIELD_LABELS.analyses, SUMMARY_LIMITS.analysis.max),
+  text: buildTextSchema(SUMMARY_FIELD_LABELS.analyses, SUMMARY_LIMITS.analysis.max),
 })
 const analysisMinMessage = `自己分析は${SUMMARY_LIMITS.analysis.min}文字以上にしてください`
 
 /** 下書き保存。上限だけ確認し、未入力でもよい */
 export const summaryDraftSchema = z.object({
   division: z.enum(DIVISIONS).nullable(),
-  content: maxText(SUMMARY_FIELD_LABELS.content, SUMMARY_LIMITS.content.max).refine(
+  content: buildTextSchema(SUMMARY_FIELD_LABELS.content, SUMMARY_LIMITS.content.max).refine(
     (content) => content.split('\n').length <= SUMMARY_LIMITS.content.lines,
     `活動内容は${SUMMARY_LIMITS.content.lines}行以内にしてください`,
   ),
   hosting: z.enum(HOSTINGS).nullable(),
   analyses: z.array(analysis).max(200),
-  overview: maxText(SUMMARY_FIELD_LABELS.overview, SUMMARY_LIMITS.overview.max),
-  impressions: maxText(SUMMARY_FIELD_LABELS.impressions, SUMMARY_LIMITS.impressions.max),
+  overview: buildTextSchema(SUMMARY_FIELD_LABELS.overview, SUMMARY_LIMITS.overview.max),
+  impressions: buildTextSchema(SUMMARY_FIELD_LABELS.impressions, SUMMARY_LIMITS.impressions.max),
   rating: rating.nullable(),
-  notes: maxText(SUMMARY_FIELD_LABELS.notes, SUMMARY_LIMITS.notes.max),
+  notes: buildTextSchema(SUMMARY_FIELD_LABELS.notes, SUMMARY_LIMITS.notes.max),
   approverId: z.string().min(1).nullable(),
 })
 export type SummaryDraftInput = z.input<typeof summaryDraftSchema>

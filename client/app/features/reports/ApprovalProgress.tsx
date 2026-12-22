@@ -1,4 +1,4 @@
-import { APPROVAL_STEP_LABELS, divisionHeadLabel, type ApprovalStep } from '@edtc/shared'
+import { APPROVAL_STEP_LABELS, formatDivisionHead, type ApprovalStep } from '@edtc/shared'
 import { css, cva } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { CheckIcon, ClockIcon, XIcon } from '~/components/ui/Icons'
@@ -51,7 +51,7 @@ function stepState(report: Progress, index: number): { state: StepState; note: s
 
 function stepLabel(report: Progress, step: ApprovalStep): string {
   if (step === 'designated' && report.approver) return `${fullName(report.approver)}（承認者）`
-  if (step === 'division_head' && report.division) return divisionHeadLabel(report.division)
+  if (step === 'division_head' && report.division) return formatDivisionHead(report.division)
   return APPROVAL_STEP_LABELS[step]
 }
 

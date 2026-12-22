@@ -7,7 +7,7 @@ import type { Bindings } from '../env'
  * 権限もインストール先リポジトリの contents / pull_requests に限定できる。
  */
 
-const API = 'https://api.github.com'
+const API_URL = 'https://api.github.com'
 
 export class GitHubError extends Error {
   constructor(
@@ -29,7 +29,7 @@ async function importPrivateKey(base64Der: string): Promise<CryptoKey> {
       'GITHUB_APP_PRIVATE_KEY は PEM ではなく PKCS#8 DER の base64 で設定してください',
     )
   }
-  const der = Uint8Array.from(atob(base64Der.trim()), (ch) => ch.charCodeAt(0))
+  const der = Uint8Array.from(atob(base64Der.trim()), (character) => character.charCodeAt(0))
   return crypto.subtle.importKey(
     'pkcs8',
     der,
@@ -46,14 +46,14 @@ async function createAppJwt(appId: string, privateKey: string): Promise<string> 
   return sign({ iat: now - 60, exp: now + 9 * 60, iss: appId }, key, 'RS256')
 }
 
-async function rawRequest<T>(
+async function sendRequest<T>(
   token: string,
   scheme: 'Bearer' | 'token',
   method: string,
   path: string,
   body?: unknown,
 ) {
-  const res = await fetch(`${API}${path}`, {
+  const response = await fetch(`${API_URL}${path}`, {
     method,
     headers: {
       Authorization: `${scheme} ${token}`,
@@ -64,8 +64,8 @@ async function rawRequest<T>(
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!res.ok) {
-    const text = await res.text()
+  if (!response.ok) {
+    const text = await response.text()
     let message = text
     try {
       message = (JSON.parse(text) as { message?: string }).message ?? text
@@ -73,17 +73,17 @@ async function rawRequest<T>(
       // JSONでなければ本文をそのまま使う
     }
     throw new GitHubError(
-      res.status,
-      `GitHub API ${method} ${path} failed (${res.status}): ${message}`,
+      response.status,
+      `GitHub API ${method} ${path} failed (${response.status}): ${message}`,
     )
   }
-  return (res.status === 204 ? undefined : await res.json()) as T
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
 
 // isolate が生きている間はトークンを使い回す（有効期限1時間）
 let cachedToken: { repo: string; token: string; expiresAt: number } | undefined
 
-async function installationToken(env: Bindings): Promise<string> {
+async function getInstallationToken(env: Bindings): Promise<string> {
   if (
     cachedToken &&
     cachedToken.repo === env.BLOG_REPO &&
@@ -95,13 +95,13 @@ async function installationToken(env: Bindings): Promise<string> {
     throw new Error('GitHub App が設定されていません (GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY)')
   }
   const jwt = await createAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY)
-  const installation = await rawRequest<{ id: number }>(
+  const installation = await sendRequest<{ id: number }>(
     jwt,
     'Bearer',
     'GET',
     `/repos/${env.BLOG_REPO}/installation`,
   )
-  const { token, expires_at } = await rawRequest<{ token: string; expires_at: string }>(
+  const { token, expires_at } = await sendRequest<{ token: string; expires_at: string }>(
     jwt,
     'Bearer',
     'POST',
@@ -118,11 +118,11 @@ export type GitHubRepoClient = {
 
 /** path は `/repos/{owner}/{repo}` からの相対パス（例: `/pulls`） */
 export async function createRepoClient(env: Bindings): Promise<GitHubRepoClient> {
-  const token = await installationToken(env)
+  const token = await getInstallationToken(env)
   return {
     repo: env.BLOG_REPO,
     request: (method, path, body) =>
-      rawRequest(token, 'token', method, `/repos/${env.BLOG_REPO}${path}`, body),
+      sendRequest(token, 'token', method, `/repos/${env.BLOG_REPO}${path}`, body),
   }
 }
 
@@ -134,7 +134,7 @@ export function isGitHubConfigured(env: Bindings): boolean {
 // Webhook
 // ---------------------------------------------------------------------------
 
-function timingSafeEqual(a: string, b: string): boolean {
+function isEqualInConstantTime(a: string, b: string): boolean {
   if (a.length !== b.length) return false
   let diff = 0
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
@@ -154,7 +154,9 @@ export async function verifyWebhookSignature(
     false,
     ['sign'],
   )
-  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))
-  const hex = [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  return timingSafeEqual(`sha256=${hex}`, signature)
+  const expectedSignature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))
+  const hex = [...new Uint8Array(expectedSignature)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+  return isEqualInConstantTime(`sha256=${hex}`, signature)
 }

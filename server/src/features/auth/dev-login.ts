@@ -18,7 +18,7 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
  * - PRプレビュー: DEV_LOGIN=preview で、workers.dev で配信している
  * 本番は DEV_LOGIN を設定しないうえ FRONTEND_URL が https で独自ドメインなので、どちらの条件でも弾かれる
  */
-function devLoginEnabled(env: Bindings, requestUrl: string): boolean {
+function canUseDevLogin(env: Bindings, requestUrl: string): boolean {
   // PRプレビュー: wrangler.jsonc の env.preview.previews だけが "preview" を設定する。
   // 本番は独自ドメインで配信しているので、workers.dev の条件で必ず弾かれる
   if (env.DEV_LOGIN === 'preview') return new URL(requestUrl).hostname.endsWith('.workers.dev')
@@ -35,7 +35,7 @@ function devLoginEnabled(env: Bindings, requestUrl: string): boolean {
 export const devLoginRoute = new Hono<AppEnv>()
   .use((c, next) => {
     // 無効なときはエンドポイントがないのと同じに見せる
-    if (!devLoginEnabled(c.env, c.req.url)) throw notFound()
+    if (!canUseDevLogin(c.env, c.req.url)) throw notFound()
     return next()
   })
 

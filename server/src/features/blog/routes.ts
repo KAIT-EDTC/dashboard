@@ -6,14 +6,14 @@ import {
   blogPostInputSchema,
   IMAGE_FILE_PATTERN,
   MAX_IMAGE_BYTES,
-  referencedImages,
+  listReferencedImages,
   validateForSubmit,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns } from '../../db'
 import { blogImages, blogPosts, events, users } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { runInBackground } from '../../lib/background'
-import { base64ToBytes, bytesToBase64 } from '../../lib/base64'
+import { convertBase64ToBytes, convertBytesToBase64 } from '../../lib/base64'
 import { badRequest, notFound } from '../../lib/errors'
 import { isGitHubConfigured } from '../../lib/github'
 import { validate } from '../../lib/validator'
@@ -159,7 +159,7 @@ export const blogRoute = new Hono<AppEnv>()
     const fileName = newImageFileName()
     await db
       .insert(blogImages)
-      .values({ postId: post.id, fileName, data: bytesToBase64(bytes), size: bytes.length })
+      .values({ postId: post.id, fileName, data: convertBytesToBase64(bytes), size: bytes.length })
     return c.json({ fileName }, 201)
   })
 
@@ -172,7 +172,7 @@ export const blogRoute = new Hono<AppEnv>()
       .where(and(eq(blogImages.postId, id), eq(blogImages.fileName, fileName)))
       .get()
     if (!image) throw notFound('画像が見つかりません')
-    return c.body(base64ToBytes(image.data), 200, {
+    return c.body(convertBase64ToBytes(image.data), 200, {
       'Content-Type': 'image/webp',
       // ファイル名ごとに中身は不変
       'Cache-Control': 'private, max-age=31536000, immutable',
@@ -200,7 +200,7 @@ export const blogRoute = new Hono<AppEnv>()
       throw badRequest('公開済みの記事は日付を変更できません')
     }
 
-    const images = referencedImages(content)
+    const images = listReferencedImages(content)
     const uploaded = images.length
       ? await db
           .select({ fileName: blogImages.fileName })

@@ -1,4 +1,4 @@
-import { positionLabels } from '@edtc/shared'
+import { listPositionLabels } from '@edtc/shared'
 import type { InferResponseType } from 'hono/client'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -80,7 +80,7 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
           })}
         >
           {users.map((user) => {
-            const positions = positionLabels(user)
+            const positions = listPositionLabels(user)
             return (
               <li key={user.id}>
                 <button

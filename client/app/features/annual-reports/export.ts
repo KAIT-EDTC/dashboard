@@ -1,4 +1,4 @@
-import { romanizedName } from '@edtc/shared'
+import { toRomanizedName } from '@edtc/shared'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { api, unwrap } from '~/lib/api'
 import { download } from '~/features/reports/xlsx'
@@ -110,7 +110,7 @@ function fillTemplate(
 
 /** ファイル名: 年度 + 書いた人のローマ字名（2026年度_年間報告書_TanakaTaro） */
 const fileNameOf = (report: AnnualReportExport) =>
-  `${report.fiscalYear}年度_年間報告書_${romanizedName(report.author.lastNameKana, report.author.firstNameKana)}`
+  `${report.fiscalYear}年度_年間報告書_${toRomanizedName(report.author.lastNameKana, report.author.firstNameKana)}`
 
 /**
  * 承認済みの年間報告書を Word 様式で書き出す。1件なら .docx、複数なら1人1ファイルにまとめた .zip。

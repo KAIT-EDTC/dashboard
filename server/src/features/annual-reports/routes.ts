@@ -6,18 +6,18 @@ import {
   ANNUAL_REPORT_FIRST_YEAR,
   ANNUAL_REPORT_LABEL,
   annualReportCreateSchema,
-  annualReportDeadline,
+  getAnnualReportDeadline,
   annualReportDraftSchema,
-  annualReportOpensOn,
+  getAnnualReportOpenDate,
   annualReportSubmitSchema,
-  annualReportYearsFor,
-  latestOpenAnnualReportYear,
+  listAnnualReportYears,
+  getLatestOpenAnnualReportYear,
   writesAnnualReport,
   EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
   reportReviewSchema,
-  todayInJst,
+  getTodayInJst,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import {
@@ -89,12 +89,12 @@ function myReportOf(db: Db, userId: string, fiscalYear: number) {
 /** 年度と、その提出期限・出し始める日 */
 const yearInfo = (fiscalYear: number) => ({
   fiscalYear,
-  deadline: annualReportDeadline(fiscalYear),
-  opensOn: annualReportOpensOn(fiscalYear),
+  deadline: getAnnualReportDeadline(fiscalYear),
+  opensOn: getAnnualReportOpenDate(fiscalYear),
 })
 
 /** 入部（ダッシュボードに登録）した日（日本時間） */
-const joinedOnOf = (createdAt: string) => todayInJst(new Date(createdAt))
+const joinedOnOf = (createdAt: string) => getTodayInJst(new Date(createdAt))
 
 /** その年度の年間報告書を新しく書けるか（出し始めた年度で、その期限までに入部していた） */
 async function assertCanWrite(db: Db, userId: string, fiscalYear: number) {
@@ -103,7 +103,7 @@ async function assertCanWrite(db: Db, userId: string, fiscalYear: number) {
     .from(users)
     .where(eq(users.id, userId))
     .get()
-  if (!user || !annualReportYearsFor(joinedOnOf(user.createdAt)).includes(fiscalYear)) {
+  if (!user || !listAnnualReportYears(joinedOnOf(user.createdAt)).includes(fiscalYear)) {
     throw badRequest(`${fiscalYear}年度の年間報告書は書けません`)
   }
 }
@@ -137,7 +137,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     ])
     // 書く年度でなくても、書いた報告書があれば入れる
     const years = new Set([
-      ...(user ? annualReportYearsFor(joinedOnOf(user.createdAt)) : []),
+      ...(user ? listAnnualReportYears(joinedOnOf(user.createdAt)) : []),
       ...reports.map((r) => r.fiscalYear),
     ])
     const targets = [...years]
@@ -201,7 +201,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
         .from(annualReports),
     ])
     // 書く年度に加えて、誰かが書いた報告書がある年度も出す（まだ出し始めていない年度は除く）
-    const latest = latestOpenAnnualReportYear()
+    const latest = getLatestOpenAnnualReportYear()
     const yearSet = new Set(reports.map((r) => r.fiscalYear).filter((year) => year <= latest))
     for (let year = latest; year >= ANNUAL_REPORT_FIRST_YEAR; year--) yearSet.add(year)
     const years = [...yearSet].sort((a, b) => b - a)
@@ -295,7 +295,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
   .get('/new', validate('query', fiscalYearQuery), async (c) => {
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    const fiscalYear = c.req.valid('query').fiscalYear ?? latestOpenAnnualReportYear()
+    const fiscalYear = c.req.valid('query').fiscalYear ?? getLatestOpenAnnualReportYear()
     const existing = await myReportOf(db, userId, fiscalYear)
     if (existing) return c.json({ existingId: existing.id, draft: null })
     await assertCanWrite(db, userId, fiscalYear)
@@ -370,7 +370,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
       report: {
         ...row,
         author: { ...author, studentId: isAuthor || isApprover(session, row) ? studentId : null },
-        deadline: annualReportDeadline(row.fiscalYear),
+        deadline: getAnnualReportDeadline(row.fiscalYear),
       },
       canEdit: isAuthor && isEditableStatus(row.status),
       canDelete: isAuthor && row.status === 'draft',

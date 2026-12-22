@@ -1,6 +1,6 @@
 import type { Db } from '../../db'
 import type { Bindings } from '../../env'
-import { EMBED_COLORS, mention, notify } from '../../lib/discord'
+import { EMBED_COLORS, formatMention, notify } from '../../lib/discord'
 
 type EventSummary = {
   id: string
@@ -24,7 +24,7 @@ export function notifyEventCreated(
 ) {
   return notify(env, db, 'eventCreated', {
     content: [
-      target.mentionIds.map(mention).join(' '),
+      target.mentionIds.map(formatMention).join(' '),
       target.label
         ? `📅 ${target.label}向けのイベントが登録されました。出欠の回答をお願いします！`
         : '📅 新しいイベントが登録されました。出欠の回答をお願いします！',

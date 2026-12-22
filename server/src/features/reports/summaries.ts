@@ -6,7 +6,7 @@ import {
   EDITABLE_REPORT_STATUSES,
   isLeader,
   SUMMARY_LIMITS,
-  nowInJst,
+  getNowInJst,
   summaryCreateSchema,
   summaryDraftSchema,
   summarySubmitSchema,
@@ -16,7 +16,7 @@ import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { activityReports, events, reportPhotos, userDivisions, users } from '../../db/schema'
 import type { AppEnv, Session } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
-import { assertStorageAvailable, photoKey } from '../../lib/storage'
+import { assertStorageAvailable, buildPhotoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { canView, isApprover } from './access'
 import {
@@ -83,7 +83,8 @@ async function assertSummaryWriter(db: Db, eventId: string, userId: string) {
   if (event.reportMode !== 'full') throw badRequest('このイベントは報告書を書きません')
   if ((await summaryWriterOf(db, event)).writerId !== userId)
     throw forbidden('まとめ報告書は担当者だけが書けます')
-  if (event.startsAt > nowInJst()) throw badRequest('まとめ報告書はイベントが始まってから書けます')
+  if (event.startsAt > getNowInJst())
+    throw badRequest('まとめ報告書はイベントが始まってから書けます')
   return event
 }
 
@@ -328,7 +329,7 @@ export const summariesRoute = new Hono<AppEnv>()
     }
     await assertStorageAvailable(db, bytes.length)
     const fileName = newPhotoFileName()
-    await c.env.FILES.put(photoKey(report.id, fileName), bytes, {
+    await c.env.FILES.put(buildPhotoKey(report.id, fileName), bytes, {
       httpMetadata: { contentType: 'image/jpeg' },
     })
     await db.insert(reportPhotos).values({ reportId: report.id, fileName, size: bytes.length })
@@ -343,7 +344,7 @@ export const summariesRoute = new Hono<AppEnv>()
     await db
       .delete(reportPhotos)
       .where(and(eq(reportPhotos.reportId, report.id), eq(reportPhotos.fileName, fileName)))
-    await c.env.FILES.delete(photoKey(report.id, fileName))
+    await c.env.FILES.delete(buildPhotoKey(report.id, fileName))
     return c.json({ ok: true })
   })
 
@@ -354,7 +355,7 @@ export const summariesRoute = new Hono<AppEnv>()
     const db = createDb(c.env)
     const report = await findReport(db, id, 'summary')
     if (!canView(c.get('session'), report)) throw notFound('写真が見つかりません')
-    const photo = await c.env.FILES.get(photoKey(id, fileName))
+    const photo = await c.env.FILES.get(buildPhotoKey(id, fileName))
     if (!photo) throw notFound('写真が見つかりません')
     return c.body(await photo.arrayBuffer(), 200, {
       'Content-Type': 'image/jpeg',

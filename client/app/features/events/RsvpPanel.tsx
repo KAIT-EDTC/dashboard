@@ -1,4 +1,4 @@
-import { nowInJst, RSVP_STATUS_LABELS, RSVP_STATUSES, type RsvpStatus } from '@edtc/shared'
+import { getNowInJst, RSVP_STATUS_LABELS, RSVP_STATUSES, type RsvpStatus } from '@edtc/shared'
 import { useFetcher } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { Alert } from '~/components/ui/Alert'
@@ -39,7 +39,7 @@ export function RsvpPanel({
 }) {
   const fetcher = useFetcher<FormErrors | { ok: true }>()
   const mine = event.participants.find((p) => p.userId === userId)
-  const now = nowInJst()
+  const now = getNowInJst()
   const pastDeadline = !!event.rsvpDeadline && now > event.rsvpDeadline && !canManage
   // 回答し忘れたまま始まったイベントは、後から報告書を書けるように期限後でも回答できる
   const lateAnswer = pastDeadline && !mine && event.startsAt <= now

@@ -1,4 +1,4 @@
-import { romanizedName } from '@edtc/shared'
+import { toRomanizedName } from '@edtc/shared'
 import { unzipSync, zipSync } from 'fflate'
 import type { InferResponseType } from 'hono/client'
 import { api, unwrap } from '~/lib/api'
@@ -41,7 +41,7 @@ const minute = (dateTime: string | null) => (dateTime ? Number(dateTime.slice(14
 
 /** ファイル名: イベントの実施日 + 書いた人のローマ字名（20260912TanakaTaro） */
 export function reportFileName(report: ExportedReport): string {
-  return `${report.event.startsAt.slice(0, 10).replace(/-/g, '')}${romanizedName(report.author.lastNameKana, report.author.firstNameKana)}`
+  return `${report.event.startsAt.slice(0, 10).replace(/-/g, '')}${toRomanizedName(report.author.lastNameKana, report.author.firstNameKana)}`
 }
 
 /** 活動報告書の様式（シン・活動報告書）に1枚分を入れた .xlsx を作る */

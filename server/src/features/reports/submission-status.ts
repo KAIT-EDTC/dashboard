@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, lte } from 'drizzle-orm'
-import { nowInJst, SUBMISSION_STATUS_EVENT_LIMIT } from '@edtc/shared'
+import { getNowInJst, SUBMISSION_STATUS_EVENT_LIMIT } from '@edtc/shared'
 import { memberSummaryColumns, type Db } from '../../db'
 import { activityReports, eventParticipants, events } from '../../db/schema'
 import { isTargetParticipant } from './queries'
@@ -43,7 +43,7 @@ function findRecentEvents(db: Db) {
       summaryWriterId: events.summaryWriterId,
     })
     .from(events)
-    .where(and(lte(events.startsAt, nowInJst()), eq(events.reportMode, 'full')))
+    .where(and(lte(events.startsAt, getNowInJst()), eq(events.reportMode, 'full')))
     .orderBy(desc(events.startsAt))
     .limit(SUBMISSION_STATUS_EVENT_LIMIT)
 }

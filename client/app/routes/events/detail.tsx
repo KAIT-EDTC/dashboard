@@ -1,4 +1,4 @@
-import { isEditableStatus, nowInJst, RSVP_STATUSES } from '@edtc/shared'
+import { isEditableStatus, getNowInJst, RSVP_STATUSES } from '@edtc/shared'
 import { Form, useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
 import { Button, ButtonLink } from '~/components/ui/Button'
@@ -164,7 +164,7 @@ export default function EventDetailPage({ loaderData }: Route.ComponentProps) {
   const me = useCurrentUser()
   const [params] = useSearchParams()
   const attachFailed = Number(params.get('attachFailed')) || 0
-  const started = event.startsAt <= nowInJst()
+  const started = event.startsAt <= getNowInJst()
 
   return (
     <>

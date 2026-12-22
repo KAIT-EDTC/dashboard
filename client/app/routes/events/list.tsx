@@ -1,4 +1,4 @@
-import { MY_RSVP_FILTER_LABELS, MY_RSVP_FILTERS, todayInJst } from '@edtc/shared'
+import { MY_RSVP_FILTER_LABELS, MY_RSVP_FILTERS, getTodayInJst } from '@edtc/shared'
 import { useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
 import { ButtonLink } from '~/components/ui/Button'
@@ -22,7 +22,7 @@ function viewOf(url: URL): View {
     const month = params.get('month')
     return {
       kind: 'calendar',
-      month: month && /^\d{4}-\d{2}$/.test(month) ? month : todayInJst().slice(0, 7),
+      month: month && /^\d{4}-\d{2}$/.test(month) ? month : getTodayInJst().slice(0, 7),
     }
   }
   return { kind: 'list', scope: params.get('scope') === 'past' ? 'past' : 'upcoming' }

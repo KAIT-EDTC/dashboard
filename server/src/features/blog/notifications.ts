@@ -1,6 +1,6 @@
 import type { Db } from '../../db'
 import type { Bindings } from '../../env'
-import { EMBED_COLORS, mention, notify } from '../../lib/discord'
+import { EMBED_COLORS, formatMention, notify } from '../../lib/discord'
 
 type PostSummary = {
   id: string
@@ -21,7 +21,7 @@ export function notifySubmitted(
 ) {
   return notify(env, db, 'blogSubmitted', {
     content: [
-      reviewerIds.map(mention).join(' '),
+      reviewerIds.map(formatMention).join(' '),
       isResubmission
         ? '🔄 ブログ記事の修正版が提出されました。'
         : '📝 ブログ記事が提出されました。レビューをお願いします！',
@@ -54,7 +54,7 @@ export function notifyPublished(
       ? `${env.BLOG_SITE_URL.replace(/\/+$/, '')}/blog/${articleId}`
       : undefined
   return notify(env, db, 'blogPublished', {
-    content: `🎉 ${mention(post.authorId)} さんのブログ記事のレビューが完了しました！まもなくホームページ（kaitedtc.com）に公開されます。`,
+    content: `🎉 ${formatMention(post.authorId)} さんのブログ記事のレビューが完了しました！まもなくホームページ（kaitedtc.com）に公開されます。`,
     mentionUserIds: [post.authorId],
     embeds: [{ title: post.title, url: siteUrl ?? post.prUrl, color: EMBED_COLORS.success }],
   })
@@ -62,7 +62,7 @@ export function notifyPublished(
 
 export function notifyClosed(env: Bindings, db: Db, post: PostSummary) {
   return notify(env, db, 'blogClosed', {
-    content: `↩️ ${mention(post.authorId)} さんのブログ記事のレビュー依頼が取り下げられました（ホームページには載っていません）。内容を確認して再提出してください。`,
+    content: `↩️ ${formatMention(post.authorId)} さんのブログ記事のレビュー依頼が取り下げられました（ホームページには載っていません）。内容を確認して再提出してください。`,
     mentionUserIds: [post.authorId],
     embeds: [{ title: post.title, url: dashboardUrl(env, post.id), color: EMBED_COLORS.warning }],
   })
@@ -86,7 +86,7 @@ export function notifyFeedback(
   }[feedback.kind]
   const body = feedback.body.length > 500 ? `${feedback.body.slice(0, 500)}…` : feedback.body
   return notify(env, db, 'blogFeedback', {
-    content: `${heading} ${mention(post.authorId)}`,
+    content: `${heading} ${formatMention(post.authorId)}`,
     mentionUserIds: [post.authorId],
     embeds: [
       {

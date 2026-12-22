@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { lightReportSchema, nowInJst } from '@edtc/shared'
+import { lightReportSchema, getNowInJst } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { eventLightReports, eventParticipants, events } from '../../db/schema'
 import type { AppEnv } from '../../env'
@@ -34,7 +34,7 @@ export function lightReportBlocker(
   if (event.reportMode !== 'light') return 'このイベントは簡易報告書を書きません'
   if (!participant || !isReportTarget(participant))
     return 'このイベントに参加した人だけが簡易報告書を書けます'
-  if (event.startsAt > nowInJst()) return '簡易報告書はイベントが始まってから書けます'
+  if (event.startsAt > getNowInJst()) return '簡易報告書はイベントが始まってから書けます'
   return null
 }
 

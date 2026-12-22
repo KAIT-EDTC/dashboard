@@ -1,5 +1,10 @@
 import { and, eq, inArray } from 'drizzle-orm'
-import { buildMarkdown, referencedImages, categoryLabel, type BlogPostContent } from '@edtc/shared'
+import {
+  buildMarkdown,
+  listReferencedImages,
+  getCategoryLabel,
+  type BlogPostContent,
+} from '@edtc/shared'
 import type { Db } from '../../db'
 import { blogImages } from '../../db/schema'
 import type { Bindings } from '../../env'
@@ -92,7 +97,7 @@ export class BlogPublisher {
     const dir = this.articleDir(articleId)
     const branch = `blog/${target.id}`
 
-    const fileNames = referencedImages(content)
+    const fileNames = listReferencedImages(content)
     const rows = fileNames.length
       ? await this.db
           .select()
@@ -190,7 +195,7 @@ export class BlogPublisher {
       `| 記事ID | \`${articleId}\` |`,
       `| イベント実施日 | ${content.eventDate} |`,
       `| 執筆者 | ${target.authorLabel} |`,
-      `| カテゴリ | ${categoryLabel(content.category)}${content.pickup ? '（ピックアップ）' : ''} |`,
+      `| カテゴリ | ${getCategoryLabel(content.category)}${content.pickup ? '（ピックアップ）' : ''} |`,
       '',
       `本文は \`${dir}/index.md\` の「Files changed」で画像つきで確認できます。`,
       '',

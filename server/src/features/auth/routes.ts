@@ -1,10 +1,21 @@
 import { eq, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { gradeOf, parseNickname, parseStudentId, registrationSchema, splitName } from '@edtc/shared'
+import {
+  calculateGrade,
+  parseNickname,
+  parseStudentId,
+  registrationSchema,
+  splitName,
+} from '@edtc/shared'
 import { createDb } from '../../db'
 import { userDivisions, users } from '../../db/schema'
 import type { AppEnv } from '../../env'
-import { authorizeUrl, exchangeCode, fetchCurrentUser, fetchGuildMember } from '../../lib/discord'
+import {
+  buildAuthorizeUrl,
+  exchangeCode,
+  fetchCurrentUser,
+  fetchGuildMember,
+} from '../../lib/discord'
 import { badRequest, conflict, unauthorized } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import {
@@ -26,15 +37,15 @@ export const authRoute = new Hono<AppEnv>()
   .get('/login', (c) => {
     rememberLoginNext(c, c.req.query('next'))
     const state = issueOAuthState(c)
-    return c.redirect(authorizeUrl(c.env, state))
+    return c.redirect(buildAuthorizeUrl(c.env, state))
   })
 
   .get('/callback', async (c) => {
-    const loginPage = (error: LoginError) =>
+    const redirectToLogin = (error: LoginError) =>
       c.redirect(`${c.env.FRONTEND_URL}/login?error=${error}`)
 
     const { code, state } = c.req.query()
-    if (!consumeOAuthState(c, state) || !code) return loginPage('invalid_state')
+    if (!consumeOAuthState(c, state) || !code) return redirectToLogin('invalid_state')
 
     try {
       const accessToken = await exchangeCode(c.env, code)
@@ -42,7 +53,7 @@ export const authRoute = new Hono<AppEnv>()
         fetchCurrentUser(accessToken),
         fetchGuildMember(accessToken, c.env.DISCORD_GUILD_ID),
       ])
-      if (!member) return loginPage('not_a_member')
+      if (!member) return redirectToLogin('not_a_member')
 
       const db = createDb(c.env)
       const existing = await db
@@ -72,7 +83,7 @@ export const authRoute = new Hono<AppEnv>()
       return c.redirect(`${c.env.FRONTEND_URL}/register`)
     } catch (error) {
       console.error('Discord認証エラー:', error)
-      return loginPage('auth_failed')
+      return redirectToLogin('auth_failed')
     }
   })
 
@@ -93,7 +104,7 @@ export const authRoute = new Hono<AppEnv>()
       discordUsername: claims.username,
       discordAvatar: claims.avatar,
       nickname: claims.nick,
-      student: student && { ...student, grade: gradeOf(student.enrollmentYear) },
+      student: student && { ...student, grade: calculateGrade(student.enrollmentYear) },
       suggestedName: parsed ? splitName(parsed.name) : null,
     })
   })

@@ -5,7 +5,7 @@ import {
   EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
-  nowInJst,
+  getNowInJst,
   reportCreateSchema,
   reportDraftSchema,
   reportReviewSchema,
@@ -23,7 +23,7 @@ import {
 } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
-import { photoKey } from '../../lib/storage'
+import { buildPhotoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
 import { canReviewNow, canView, isApprover } from './access'
@@ -76,7 +76,7 @@ async function assertCanWrite(db: Db, eventId: string, userId: string) {
     .get()
   if (!participation) throw forbidden('このイベントに参加した人だけが報告書を書けます')
   if (participation.reportMode !== 'full') throw badRequest('このイベントは報告書を書きません')
-  if (participation.startsAt > nowInJst())
+  if (participation.startsAt > getNowInJst())
     throw badRequest('報告書はイベントが始まってから書けます')
 }
 
@@ -98,7 +98,7 @@ async function summaryTargetsOf(db: Db, userId: string) {
     )
     .where(
       and(
-        lte(events.startsAt, nowInJst()),
+        lte(events.startsAt, getNowInJst()),
         eventHasReport,
         or(isDefaultSummaryWriter(userId), eq(activityReports.authorId, userId)),
       ),
@@ -146,7 +146,7 @@ export const reportsRoute = new Hono<AppEnv>()
         and(
           eq(eventParticipants.userId, userId),
           isTargetParticipant,
-          lte(events.startsAt, nowInJst()),
+          lte(events.startsAt, getNowInJst()),
           eventHasReport,
         ),
       )
@@ -456,6 +456,6 @@ export const reportsRoute = new Hono<AppEnv>()
       .delete(activityReports)
       .where(and(eq(activityReports.id, report.id), eq(activityReports.status, 'draft')))
     if (photos.length > 0)
-      await c.env.FILES.delete(photos.map((fileName) => photoKey(report.id, fileName)))
+      await c.env.FILES.delete(photos.map((fileName) => buildPhotoKey(report.id, fileName)))
     return c.json({ ok: true })
   })

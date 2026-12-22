@@ -5,7 +5,8 @@ import type { Bindings } from '../env'
 import { badRequest } from './errors'
 
 /** まとめ報告書の写真の R2 での置き場所 */
-export const photoKey = (reportId: string, fileName: string) => `reports/${reportId}/${fileName}`
+export const buildPhotoKey = (reportId: string, fileName: string) =>
+  `reports/${reportId}/${fileName}`
 
 // R2の無料枠(10GB)を超えないよう、R2（FILES）に置くファイルの合計がこれを超えたらアップロードを止める
 const STORAGE_MAX_BYTES = 8 * 1024 * 1024 * 1024
@@ -50,7 +51,7 @@ export async function deleteExpiredFiles(env: Pick<Bindings, 'DB' | 'FILES'>) {
   ])
   const keys = [
     ...attachments.map((attachment) => attachment.r2Key),
-    ...photos.map((photo) => photoKey(photo.reportId, photo.fileName)),
+    ...photos.map((photo) => buildPhotoKey(photo.reportId, photo.fileName)),
   ]
   if (keys.length === 0) return
   // 先に R2 から消す。行の削除に失敗しても翌日やり直せる

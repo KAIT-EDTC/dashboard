@@ -10,7 +10,7 @@ import { deleteExpiredFiles } from './lib/storage'
  * MCP のリソースの URL はオリジンごとに決まる（本番・PR プレビュー・ローカルで違う）ので、オリジンごとに作る
  */
 const providers = new Map<string, OAuthProvider<Bindings>>()
-function providerFor(origin: string) {
+function getOAuthProvider(origin: string) {
   let provider = providers.get(origin)
   if (!provider) {
     provider = new OAuthProvider<Bindings>({
@@ -31,7 +31,7 @@ function providerFor(origin: string) {
 
 export default {
   fetch: (request: Request, env: Bindings, ctx: ExecutionContext) =>
-    providerFor(new URL(request.url).origin).fetch(request, env, ctx),
+    getOAuthProvider(new URL(request.url).origin).fetch(request, env, ctx),
   scheduled: async (_controller: unknown, env: Bindings) => {
     await deleteExpiredFiles(env)
   },

@@ -10,7 +10,7 @@ import { countChars } from '../reports'
 const { min, max } = ANNUAL_REPORT_LIMITS
 
 /** 下書き。上限だけ確認し、未入力でもよい */
-const draftText = (field: AnnualReportField) =>
+const buildDraftTextSchema = (field: AnnualReportField) =>
   z
     .string()
     .trim()
@@ -20,8 +20,8 @@ const draftText = (field: AnnualReportField) =>
     )
 
 /** 提出。最低文字数も確認する */
-const submitText = (field: AnnualReportField) =>
-  draftText(field).refine(
+const buildSubmitTextSchema = (field: AnnualReportField) =>
+  buildDraftTextSchema(field).refine(
     (text) => countChars(text) >= min,
     `${ANNUAL_REPORT_FIELD_LABELS[field]}は${min}文字以上書いてください`,
   )
@@ -29,9 +29,9 @@ const submitText = (field: AnnualReportField) =>
 /** 下書き保存 */
 export const annualReportDraftSchema = z.object({
   division: z.enum(DIVISIONS).nullable(),
-  activities: draftText('activities'),
-  learnings: draftText('learnings'),
-  outlook: draftText('outlook'),
+  activities: buildDraftTextSchema('activities'),
+  learnings: buildDraftTextSchema('learnings'),
+  outlook: buildDraftTextSchema('outlook'),
   /** 役職者が選ぶ承認者（部員は不要） */
   approverId: z.string().min(1).nullable(),
 })
@@ -40,9 +40,9 @@ export type AnnualReportDraftInput = z.input<typeof annualReportDraftSchema>
 /** 提出。所属部署と、それぞれの項目の文字数（200〜500字）を確認する */
 export const annualReportSubmitSchema = annualReportDraftSchema.extend({
   division: z.enum(DIVISIONS, '所属部署を選んでください'),
-  activities: submitText('activities'),
-  learnings: submitText('learnings'),
-  outlook: submitText('outlook'),
+  activities: buildSubmitTextSchema('activities'),
+  learnings: buildSubmitTextSchema('learnings'),
+  outlook: buildSubmitTextSchema('outlook'),
 })
 
 /** 新しく作るとき（作成ページから）。期限を過ぎた年度の分も作れる */

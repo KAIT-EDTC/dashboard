@@ -1,6 +1,6 @@
 import { and, count, eq, ne } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { nowInJst, participantUpdateSchema, rsvpSchema } from '@edtc/shared'
+import { getNowInJst, participantUpdateSchema, rsvpSchema } from '@edtc/shared'
 import { createDb } from '../../db'
 import { eventItems, eventParticipants } from '../../db/schema'
 import type { AppEnv } from '../../env'
@@ -21,7 +21,7 @@ export const eventRsvpRoute = new Hono<AppEnv>().put(
     const db = createDb(c.env)
     const event = await findEvent(db, c.req.param('id')!)
 
-    const nowJst = nowInJst()
+    const nowJst = getNowInJst()
     if (event.rsvpDeadline && nowJst > event.rsvpDeadline && !canManage(session, event.createdBy)) {
       // 回答し忘れたまま始まったイベントは、後から報告書を書けるように期限後でも回答できる
       const answered = await db

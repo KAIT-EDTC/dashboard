@@ -24,7 +24,7 @@ const CHANNEL_COLUMNS = {
 } as const satisfies Record<NotificationTarget, keyof typeof notificationSettings.$inferSelect>
 
 /** 通知の種類ごとの送り先。イベント以外（ブログ関連）はブログ用 */
-export const targetOf = (kind: NotificationKind): NotificationTarget =>
+export const getNotificationTarget = (kind: NotificationKind): NotificationTarget =>
   kind === 'eventCreated' ? 'event' : 'blog'
 
 export type NotificationSettings = {

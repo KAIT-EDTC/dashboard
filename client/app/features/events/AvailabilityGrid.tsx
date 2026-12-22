@@ -1,4 +1,4 @@
-import { shiftHours } from '@edtc/shared'
+import { listShiftHours } from '@edtc/shared'
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
@@ -24,7 +24,7 @@ function slotAt(x: number, y: number): string | null {
 export function AvailabilityGrid({ shift, unavailable }: Props) {
   // どのシフトの行から保存しても同じ送信中の内容が見えるよう、fetcher はシフト間で共有する
   const fetcher = useFetcher<FormErrors | { ok: true }>({ key: 'shift-availability' })
-  const order = shiftHours(shift)
+  const order = listShiftHours(shift)
 
   const drag = useRef<Drag | null>(null)
   const [draft, setDraftState] = useState<Set<string> | null>(null)
