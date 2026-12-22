@@ -3,7 +3,6 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import {
   countChars,
-  EDITABLE_REPORT_STATUSES,
   SUMMARY_LIMITS,
   getNowInJst,
   summaryCreateSchema,
@@ -321,7 +320,7 @@ export const summariesRoute = new Hono<AppEnv>()
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
     const members = await listSummaryMembers(db, report.eventId)
-    await updateIfUnchanged(db, activityReports, report, EDITABLE_REPORT_STATUSES, {
+    await updateIfUnchanged(db, activityReports, report, {
       ...input,
       analyses: pickAnalyses(members, analyses),
     })
@@ -341,7 +340,7 @@ export const summariesRoute = new Hono<AppEnv>()
     const memberAnalyses = pickAnalyses(members, analyses)
     assertReadyToSubmit(members, report.authorId, memberAnalyses)
 
-    await submitReport(c, db, activityReportDefinition, report, {
+    await submitReport(c, activityReportDefinition, report, {
       ...input,
       analyses: memberAnalyses,
     })

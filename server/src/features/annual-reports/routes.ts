@@ -10,7 +10,6 @@ import {
   annualReportSubmitSchema,
   listAnnualReportYears,
   getLatestOpenAnnualReportYear,
-  EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
   reportReviewSchema,
@@ -331,7 +330,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
-    await updateIfUnchanged(db, annualReports, report, EDITABLE_REPORT_STATUSES, input)
+    await updateIfUnchanged(db, annualReports, report, input)
     return c.json({ ok: true })
   })
 
@@ -343,7 +342,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const report = await findAnnualReport(db, c.req.param('id'))
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-    await submitReport(c, db, annualReportDefinition, report, input)
+    await submitReport(c, annualReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
@@ -351,7 +350,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
   .post('/:id/withdraw', async (c) => {
     const db = createDb(c.env)
     const report = await findAnnualReport(db, c.req.param('id'))
-    await withdrawReport(c, db, annualReportDefinition, report)
+    await withdrawReport(c, annualReportDefinition, report)
     return c.json({ ok: true })
   })
 
@@ -360,7 +359,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const input = c.req.valid('json')
     const db = createDb(c.env)
     const report = await findAnnualReport(db, c.req.param('id'))
-    await reviewReport(c, db, annualReportDefinition, report, input)
+    await reviewReport(c, annualReportDefinition, report, input)
     return c.json({ ok: true })
   })
 

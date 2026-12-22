@@ -1,10 +1,9 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { Context } from 'hono'
 import type { z } from 'zod'
 import {
   decideApprovalSteps,
   COMMENTABLE_FIELDS_BY_KIND,
-  EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isOfficer,
   type reportReviewSchema,
@@ -14,7 +13,7 @@ import {
   type ReportKind,
   type ReportStatus,
 } from '@edtc/shared'
-import type { Db } from '../../db'
+import { createDb, type Db } from '../../db'
 import {
   activityReportComments,
   activityReportReviews,
@@ -132,28 +131,27 @@ export async function assertApprover(db: Db, userId: string, approverId: string 
 
 /**
  * 報告書を、読み込んだときから状態が変わっていないときだけ書き換える。
- * 読み込んだ後にほかの人が承認・再提出していたら、その結果を上書きしないようにエラーにする。
- * from は、書き換えてよい状態の一覧
+ * 読み込んだ後にほかの人が承認・再提出していたら、その結果を上書きしないようにエラーにする
  */
 export async function updateIfUnchanged<Table extends ReportTable>(
   db: Db,
   table: Table,
-  report: { id: string; currentStep: number },
-  from: readonly ReportStatus[],
+  report: { id: string; status: ReportStatus; currentStep: number },
   values: Partial<Table['$inferInsert']> | ApprovalValues,
 ) {
   // ここで使う列はどのテーブルにも同じ名前であるので、活動報告書のテーブルとして扱う
+  const reports = table as typeof activityReports
   const updated = await db
-    .update(table as typeof activityReports)
+    .update(reports)
     .set(values as Partial<ReportRow>)
     .where(
       and(
-        eq(table.id, report.id),
-        inArray(table.status, from),
-        eq(table.currentStep, report.currentStep),
+        eq(reports.id, report.id),
+        eq(reports.status, report.status),
+        eq(reports.currentStep, report.currentStep),
       ),
     )
-    .returning({ id: table.id })
+    .returning({ id: reports.id })
   if (updated.length === 0)
     throw conflict('報告書の状態が変わりました。ページを再読み込みしてください。')
 }
@@ -191,19 +189,19 @@ export const activityReportDefinition: ReportDefinition<typeof activityReports> 
  */
 export async function submitReport<Table extends ReportTable>(
   c: Context<AppEnv>,
-  db: Db,
   definition: ReportDefinition<Table>,
   report: Table['$inferSelect'],
   input: Partial<Table['$inferInsert']> & { division: Division; approverId: string | null },
 ) {
   const session = c.get('session')
+  const db = createDb(c.env)
   const approvalSteps = decideApprovalSteps(session)
   // 部署長が提出するときは、最初に承認する人を自分で選ぶ（designated）
   const needsApprover = approvalSteps[0] === 'designated'
   if (needsApprover && !input.approverId) throw badRequest('承認者を選んでください')
   const approverId = needsApprover ? input.approverId : null
   await assertApprover(db, session.userId, approverId)
-  await updateIfUnchanged(db, definition.reports, report, EDITABLE_REPORT_STATUSES, {
+  await updateIfUnchanged(db, definition.reports, report, {
     ...input,
     approverId,
     status: 'submitted',
@@ -224,58 +222,76 @@ export async function submitReport<Table extends ReportTable>(
 /** 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ */
 export async function withdrawReport<Table extends ReportTable>(
   c: Context<AppEnv>,
-  db: Db,
   definition: ReportDefinition<Table>,
   report: Table['$inferSelect'],
 ) {
   if (report.authorId !== c.get('session').userId) throw forbidden()
   if (report.status !== 'submitted')
     throw conflict('承認待ちの報告書ではありません。ページを再読み込みしてください。')
-  await updateIfUnchanged(db, definition.reports, report, ['submitted'], { status: 'draft' })
+  await updateIfUnchanged(createDb(c.env), definition.reports, report, { status: 'draft' })
 }
-
-/**
- * 確認した結果。
- * rejected: 修正を依頼した / advanced: 承認して、次の承認者に回した / approved: 最後の承認者まで承認した
- */
-type ReviewResult = 'rejected' | 'advanced' | 'approved'
 
 type ReviewInput = z.output<typeof reportReviewSchema>
 type InlineComment = Extract<ReviewInput, { decision: 'reject' }>['comments'][number]
 
-/**
- * 提出された報告書を、承認するか修正を依頼する。
- *
- * 1. 確認してよい報告書か、コメントの位置が正しいかを確かめる
- * 2. 報告書の状態を変える
- * 3. 確認の記録（誰が・どう判断したか・コメント）を残す
- * 4. 次の承認者か本人に Discord で知らせる
- */
+/** 提出された報告書を、承認するか修正を依頼する */
 export async function reviewReport<Table extends ReportTable>(
   c: Context<AppEnv>,
-  db: Db,
   definition: ReportDefinition<Table>,
   report: Table['$inferSelect'],
   input: ReviewInput,
 ) {
   const session = c.get('session')
+  const db = createDb(c.env)
+  const step = report.approvalSteps[report.currentStep]
+  // 次の承認者の役職。最後の承認者なら、次は無いので undefined になる
+  const nextStep: ApprovalStep | undefined = report.approvalSteps[report.currentStep + 1]
+
+  // 1. 確認してよい報告書か、コメントの位置が正しいかを確かめる
   if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません')
   if (!canReviewNow(session, report)) throw forbidden()
-
   // 本文の一部を選んで付けたコメント。付けられるのは修正を依頼するときだけ
   const inlineComments = input.decision === 'reject' ? input.comments : []
   assertCommentsMatchText(definition, report, inlineComments)
 
-  const result = decideReviewResult(report, input.decision)
-  await updateIfUnchanged(
-    db,
-    definition.reports,
-    report,
-    ['submitted'],
-    buildReviewedValues(report, result),
-  )
-  await saveReview(db, definition, report, session.userId, input, inlineComments)
-  await notifyReviewResult(c, db, definition, report, result, input.comment, inlineComments.length)
+  // 2. 報告書の状態を変える
+  let changes: ApprovalValues
+  if (input.decision === 'reject') changes = { status: 'rejected' }
+  else if (nextStep) changes = { currentStep: report.currentStep + 1 }
+  else changes = { status: 'approved', approvedAt: new Date().toISOString() }
+  await updateIfUnchanged(db, definition.reports, report, changes)
+
+  // 3. 確認の記録と本文へのコメントを残す。片方だけが残らないように、まとめて保存する。
+  //    年間報告書のテーブルも同じ列を持つので、活動報告書のテーブルとして扱う
+  const reviewId = crypto.randomUUID()
+  await db.batch([
+    db.insert(definition.reviews as typeof activityReportReviews).values({
+      id: reviewId,
+      reportId: report.id,
+      reviewerId: session.userId,
+      step,
+      decision: input.decision,
+      comment: input.comment,
+    }),
+    ...inlineComments.map((comment) =>
+      db
+        .insert(definition.comments as typeof activityReportComments)
+        .values({ id: crypto.randomUUID(), reviewId, ...comment }),
+    ),
+  ])
+
+  // 4. Discord で知らせる。修正依頼と承認の完了は本人に、途中の承認は次の承認者に送る
+  const summary = await definition.buildSummary(db, report)
+  if (input.decision === 'reject') {
+    const reviewerName = await findUserName(db, session.userId)
+    const inlineCount = inlineComments.length
+    const review = { reviewerName, step, comment: input.comment, inlineCount }
+    runInBackground(c, notifyRejected(c.env, summary, review))
+  } else if (nextStep) {
+    runInBackground(c, notifyAwaitingReview(c.env, summary, nextStep, 'advanced'))
+  } else {
+    runInBackground(c, notifyApproved(c.env, summary))
+  }
 }
 
 /** コメントが指す範囲の文章が、いまの報告書の本文と同じか確かめる */
@@ -297,83 +313,4 @@ function assertCommentsMatchText<Table extends ReportTable>(
       throw badRequest('コメントした範囲の本文が変わっています。ページを再読み込みしてください。')
     }
   }
-}
-
-/** 承認か修正依頼かと、承認者がまだ残っているかから、確認の結果を決める */
-function decideReviewResult(
-  report: { currentStep: number; approvalSteps: ApprovalStep[] },
-  decision: ReviewInput['decision'],
-): ReviewResult {
-  if (decision === 'reject') return 'rejected'
-
-  const isLastStep = report.currentStep + 1 >= report.approvalSteps.length
-  return isLastStep ? 'approved' : 'advanced'
-}
-
-/** 確認の結果に合わせて、報告書のどの値を変えるかを決める */
-function buildReviewedValues(
-  report: { currentStep: number },
-  result: ReviewResult,
-): ApprovalValues {
-  if (result === 'rejected') return { status: 'rejected' }
-  if (result === 'approved') return { status: 'approved', approvedAt: new Date().toISOString() }
-  return { currentStep: report.currentStep + 1 }
-}
-
-/** 確認の記録と、本文に付けたコメントを保存する */
-async function saveReview<Table extends ReportTable>(
-  db: Db,
-  definition: ReportDefinition<Table>,
-  report: Table['$inferSelect'],
-  reviewerId: string,
-  input: ReviewInput,
-  inlineComments: InlineComment[],
-) {
-  // 年間報告書のテーブルも同じ列を持つので、活動報告書のテーブルとして扱う
-  const reviewTable = definition.reviews as typeof activityReportReviews
-  const commentTable = definition.comments as typeof activityReportComments
-
-  const reviewId = crypto.randomUUID()
-  const insertReview = db.insert(reviewTable).values({
-    id: reviewId,
-    reportId: report.id,
-    reviewerId,
-    step: report.approvalSteps[report.currentStep],
-    decision: input.decision,
-    comment: input.comment,
-  })
-  const insertComments = inlineComments.map((comment) =>
-    db.insert(commentTable).values({ id: crypto.randomUUID(), reviewId, ...comment }),
-  )
-  // 記録だけ、コメントだけが残らないように、まとめて保存する
-  await db.batch([insertReview, ...insertComments])
-}
-
-/** 確認の結果を Discord で知らせる。修正依頼と承認の完了は本人に、途中の承認は次の承認者に送る */
-async function notifyReviewResult<Table extends ReportTable>(
-  c: Context<AppEnv>,
-  db: Db,
-  definition: ReportDefinition<Table>,
-  report: Table['$inferSelect'],
-  result: ReviewResult,
-  comment: string,
-  inlineCount: number,
-) {
-  const summary = await definition.buildSummary(db, report)
-
-  if (result === 'rejected') {
-    const reviewerName = await findUserName(db, c.get('session').userId)
-    const step = report.approvalSteps[report.currentStep]
-    const review = { reviewerName, step, comment, inlineCount }
-    runInBackground(c, notifyRejected(c.env, summary, review))
-    return
-  }
-
-  if (result === 'approved') {
-    runInBackground(c, notifyApproved(c.env, summary))
-    return
-  }
-
-  const nextStep = report.approvalSteps[report.currentStep + 1]
-  runInBackground(c, notifyAwaitingReview(c.env, summary, nextStep, 'advanced'))
 }

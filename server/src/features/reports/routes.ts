@@ -2,7 +2,6 @@ import { and, asc, desc, eq, lte, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
-  EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
   getNowInJst,
@@ -409,7 +408,7 @@ export const reportsRoute = new Hono<AppEnv>()
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
-    await updateIfUnchanged(db, activityReports, report, EDITABLE_REPORT_STATUSES, input)
+    await updateIfUnchanged(db, activityReports, report, input)
     return c.json({ ok: true })
   })
 
@@ -421,7 +420,7 @@ export const reportsRoute = new Hono<AppEnv>()
     const report = await findReport(db, c.req.param('id'), 'activity')
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-    await submitReport(c, db, activityReportDefinition, report, input)
+    await submitReport(c, activityReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
@@ -429,7 +428,7 @@ export const reportsRoute = new Hono<AppEnv>()
   .post('/:id/withdraw', async (c) => {
     const db = createDb(c.env)
     const report = await findReport(db, c.req.param('id'))
-    await withdrawReport(c, db, activityReportDefinition, report)
+    await withdrawReport(c, activityReportDefinition, report)
     return c.json({ ok: true })
   })
 
@@ -438,7 +437,7 @@ export const reportsRoute = new Hono<AppEnv>()
     const input = c.req.valid('json')
     const db = createDb(c.env)
     const report = await findReport(db, c.req.param('id'))
-    await reviewReport(c, db, activityReportDefinition, report, input)
+    await reviewReport(c, activityReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
