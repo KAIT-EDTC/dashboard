@@ -50,7 +50,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
   const foundIndex = STEPS.findIndex((step) => step.id === searchParams.get('step'))
   const stepIndex = Math.max(0, foundIndex) // 見つからない（-1）ときは最初のステップ
   const currentStepId = STEPS[stepIndex].id
-  const previousStep = STEPS[stepIndex - 1]
+  const prevStep = STEPS[stepIndex - 1]
   const nextStep = STEPS[stepIndex + 1]
   const stepProblems = STEPS.map((step) => step.validate(content))
   const problems = stepProblems.flat()
@@ -184,8 +184,8 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
       />
 
       <div className={css({ display: 'flex', gap: 'sm' })}>
-        {previousStep && (
-          <ButtonLink to={`?step=${previousStep.id}`} replace>
+        {prevStep && (
+          <ButtonLink to={`?step=${prevStep.id}`} replace>
             <ChevronLeftIcon size={16} />
             戻る
           </ButtonLink>

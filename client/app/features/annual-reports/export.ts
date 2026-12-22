@@ -124,8 +124,8 @@ function buildFileName({ fiscalYear, author }: AnnualReportExport): string {
 
 /** Word 様式（.docx）を読み込んで展開する。.docx の中身は、XML などをまとめた zip になっている */
 async function loadTemplate(): Promise<Record<string, Uint8Array>> {
-  const response = await fetch(templateUrl)
-  return unzipSync(new Uint8Array(await response.arrayBuffer()))
+  const res = await fetch(templateUrl)
+  return unzipSync(new Uint8Array(await res.arrayBuffer()))
 }
 
 /**

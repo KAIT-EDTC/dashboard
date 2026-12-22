@@ -70,10 +70,10 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
   /** 絞り込みを URL に反映する。空（「すべて」）なら URL から消す */
   const setFilter = (key: keyof typeof filter, value: string) => {
     setParams(
-      (params) => {
-        if (value) params.set(key, value)
-        else params.delete(key)
-        return params
+      (prev) => {
+        if (value) prev.set(key, value)
+        else prev.delete(key)
+        return prev
       },
       { replace: true, preventScrollReset: true },
     )

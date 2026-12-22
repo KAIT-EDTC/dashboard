@@ -51,14 +51,13 @@ async function encodeJpeg(bitmap: ImageBitmap, maxSide: number, quality: number)
 
 /** 写真の API を呼ぶ。失敗したら、画面に出すメッセージのエラーを投げる */
 async function sendRequest(path: string, init: RequestInit): Promise<void> {
-  const response = await fetch(`${API_URL}/api/reports/summaries/${path}`, {
+  const res = await fetch(`${API_URL}/api/reports/summaries/${path}`, {
     credentials: 'include',
     ...init,
   })
-  if (response.status === 401)
-    throw new Error('ログインの有効期限が切れました。再読み込みしてください')
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string }
+  if (res.status === 401) throw new Error('ログインの有効期限が切れました。再読み込みしてください')
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string }
     throw new Error(body.error ?? '写真を保存できませんでした')
   }
 }
@@ -82,9 +81,9 @@ export async function loadSummaryPhoto(
   reportId: string,
   fileName: string,
 ): Promise<{ bytes: Uint8Array; width: number; height: number }> {
-  const response = await fetch(buildSummaryPhotoUrl(reportId, fileName), { credentials: 'include' })
-  if (!response.ok) throw new Error('写真を読み込めませんでした')
-  const blob = await response.blob()
+  const res = await fetch(buildSummaryPhotoUrl(reportId, fileName), { credentials: 'include' })
+  if (!res.ok) throw new Error('写真を読み込めませんでした')
+  const blob = await res.blob()
   const bitmap = await createImageBitmap(blob)
   try {
     return {

@@ -43,15 +43,15 @@ type SuccessBody<ApiResponse> =
 export async function unwrap<ApiResponse extends ClientResponse<unknown, number, string>>(
   request: Promise<ApiResponse>,
 ): Promise<SuccessBody<ApiResponse>> {
-  const response = await request
-  if (response.status === 401) throw redirect('/login')
-  if (!response.ok) {
+  const res = await request
+  if (res.status === 401) throw redirect('/login')
+  if (!res.ok) {
     // 本文が JSON でないエラー（通信経路のエラーなど）は、空の本文として扱う
-    const body = (await response.json().catch(() => ({}))) as {
+    const body = (await res.json().catch(() => ({}))) as {
       error?: string
       fieldErrors?: Record<string, string>
     }
-    throw new ApiError(response.status, body.error ?? 'エラーが発生しました', body.fieldErrors)
+    throw new ApiError(res.status, body.error ?? 'エラーが発生しました', body.fieldErrors)
   }
-  return (await response.json()) as SuccessBody<ApiResponse>
+  return (await res.json()) as SuccessBody<ApiResponse>
 }

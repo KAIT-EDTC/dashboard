@@ -51,24 +51,24 @@ function buildShiftTime(label: string, day: string, startHour: number, endHour: 
  * - シフトの時間が変わっていない: 何もしない
  * - シフトの時間が変わった: 今あるシフトを消して作り直し、入っていた人を新しいシフトに入れ直す
  *
- * previous は保存する前の設定。新しく作るイベントなら null
+ * prev は保存する前の設定。新しく作るイベントなら null
  */
 export async function buildShiftStatements(
   db: Db,
   eventId: string,
   next: ShiftSettings,
-  previous: ShiftSettings | null,
+  prev: ShiftSettings | null,
 ): Promise<BatchItem<'sqlite'>[]> {
   const deleteShifts = db.delete(eventShifts).where(eq(eventShifts.eventId, eventId))
-  if (!next.hasShifts) return previous?.hasShifts ? [deleteShifts] : []
+  if (!next.hasShifts) return prev?.hasShifts ? [deleteShifts] : []
 
   const shiftTimes = buildShiftTimes(next)
   // 前の設定から作るシフトと、名前も時間もすべて同じか
   const isUnchanged =
-    previous?.hasShifts && JSON.stringify(buildShiftTimes(previous)) === JSON.stringify(shiftTimes)
+    prev?.hasShifts && JSON.stringify(buildShiftTimes(prev)) === JSON.stringify(shiftTimes)
   if (isUnchanged) return []
 
-  const currentMembers = previous ? await listShiftMembers(db, eventId) : []
+  const currentMembers = prev ? await listShiftMembers(db, eventId) : []
   const newShifts = shiftTimes.map((shiftTime) => ({
     ...shiftTime,
     id: crypto.randomUUID(),
