@@ -51,6 +51,7 @@ export function MemberFilters({ value, grades }: { value: MemberFilter; grades: 
   )
 }
 
+/** 部署・学年・キーワード（名前・フリガナ・呼び名・趣味）のすべてに合うメンバーだけを残す */
 export function filterMembers<
   T extends {
     lastName: string
@@ -68,7 +69,7 @@ export function filterMembers<
     if (filter.division && !member.divisions.includes(filter.division)) return false
     if (filter.grade && member.grade !== Number(filter.grade)) return false
     if (!keyword) return true
-    const haystack = [
+    const searchTarget = [
       member.lastName + member.firstName,
       member.lastNameKana + member.firstNameKana,
       member.nickname,
@@ -76,6 +77,6 @@ export function filterMembers<
     ]
       .join(' ')
       .toLowerCase()
-    return haystack.includes(keyword)
+    return searchTarget.includes(keyword)
   })
 }

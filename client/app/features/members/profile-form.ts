@@ -3,14 +3,9 @@ import { readText, readTexts } from '~/lib/form'
 
 /** 「電子工作、Rust, 旅行」のような入力を配列にする */
 export function splitInterests(value: string): string[] {
-  return [
-    ...new Set(
-      value
-        .split(/[,、，\n]+/)
-        .map((interest) => interest.trim())
-        .filter(Boolean),
-    ),
-  ]
+  const interests = value.split(/[,、，\n]+/).map((interest) => interest.trim())
+  const filled = interests.filter((interest) => interest !== '')
+  return [...new Set(filled)] // 重複を取り除く
 }
 
 export function parseProfileForm(form: FormData) {

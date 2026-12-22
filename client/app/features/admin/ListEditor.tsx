@@ -13,7 +13,7 @@ import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { inputStyleRaw } from '~/components/ui/Field'
 import { GripIcon, PlusIcon, SaveIcon, TrashIcon } from '~/components/ui/Icons'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 
 /** 編集中の1行。id がなければ新規。key は並べ替え・編集のあいだ行を識別する。Extra は行ごとの追加項目 */
 export type EditorRow<Extra extends object = object> = {
@@ -50,13 +50,16 @@ type Props<Extra extends object> = {
   onDirtyChange?: (dirty: boolean) => void
 }
 
-const toRows = <Extra extends object>(saved: SavedItem<Extra>[]): EditorRow<Extra>[] =>
-  saved.map((item) => ({ ...item, key: item.id }))
-/** 並べ替え用の key を除いた内容。編集前後の比較に使う */
-const serializeRows = (rows: { key?: string }[]) =>
-  JSON.stringify(
-    rows.map((row) => Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'key'))),
-  )
+/** 保存済みの一覧を、編集用の行にする（key には保存済みの id をそのまま使う） */
+function toRows<Extra extends object>(saved: SavedItem<Extra>[]): EditorRow<Extra>[] {
+  return saved.map((item) => ({ ...item, key: item.id }))
+}
+
+/** 並べ替え用の key を除いた内容を 1 つの文字列にする。編集前後で同じかどうかの比較に使う */
+function serializeRows(rows: { key?: string }[]): string {
+  const contents = rows.map((row) => ({ ...row, key: undefined })) // undefined の項目は JSON に出ない
+  return JSON.stringify(contents)
+}
 
 /**
  * 名前の一覧を、追加・名前変更・ドラッグでの並べ替え・削除して、まとめて保存する編集画面。
@@ -70,7 +73,7 @@ export function ListEditor<Extra extends object = object>({
   labelMax,
   newRowExtra,
   toPayload,
-  columnBeforeName: before,
+  columnBeforeName,
   undeletableReason,
   minRows = 0,
   onDirtyChange,
@@ -86,21 +89,21 @@ export function ListEditor<Extra extends object = object>({
   const labels = rows.map((row) => row.label.trim())
   const duplicatedLabel = labels.find((label, index) => label && labels.indexOf(label) !== index)
   const hasInvalidLabel = labels.some((label) => !label) || !!duplicatedLabel
-  const error =
-    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-      ? fetcher.data.error
-      : undefined
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
 
   // 呼び出し側が毎回新しい関数を渡しても、dirty が変わったときだけ知らせる（依存に入れると無限ループになる）
   const notifyDirty = useEffectEvent((value: boolean) => onDirtyChange?.(value))
   useEffect(() => notifyDirty(dirty), [dirty])
 
+  /** 行を to 番目（0 から数える）に移す */
   const moveRow = (key: string, to: number) =>
     setRows((prev) => {
       const from = prev.findIndex((row) => row.key === key)
-      if (from < 0 || to < 0 || to >= prev.length || from === to) return prev
+      const isOutside = from < 0 || to < 0 || to >= prev.length
+      if (isOutside || from === to) return prev
       const next = [...prev]
-      next.splice(to, 0, next.splice(from, 1)[0])
+      const [moved] = next.splice(from, 1) // 元の位置から抜いて
+      next.splice(to, 0, moved) // 移す先に入れる
       return next
     })
 
@@ -114,6 +117,7 @@ export function ListEditor<Extra extends object = object>({
     setAddedKey(key)
   }
 
+  /** 行を消す。消せない行なら、消さずに理由を出す */
   const removeRow = (row: EditorRow<Extra>) => {
     const reason = undeletableReason?.(row)
     if (reason) return setBlocked({ key: row.key, reason })
@@ -132,6 +136,7 @@ export function ListEditor<Extra extends object = object>({
     if (row) e.dataTransfer.setDragImage(row, 16, 16)
     setDragKey(key)
   }
+  /** 行の左端のつまみは、上下キーでも並べ替えられる */
   const onHandleKeyDown = (e: KeyboardEvent<HTMLButtonElement>, key: string, index: number) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
@@ -139,7 +144,7 @@ export function ListEditor<Extra extends object = object>({
   }
 
   // 列の幅を全行でそろえるため、一覧を1つのグリッドにして各行は subgrid で並べる
-  const gridTemplateColumns = ['auto', before && 'auto', 'minmax(0, 1fr)', 'auto']
+  const gridTemplateColumns = ['auto', columnBeforeName && 'auto', 'minmax(0, 1fr)', 'auto']
     .filter(Boolean)
     .join(' ')
   const rowStyle = css({
@@ -203,7 +208,9 @@ export function ListEditor<Extra extends object = object>({
             )}
           >
             <span />
-            {before && <span className={css({ textAlign: 'center' })}>{before.header}</span>}
+            {columnBeforeName && (
+              <span className={css({ textAlign: 'center' })}>{columnBeforeName.header}</span>
+            )}
             <span className={css({ px: '12px' })}>名前</span>
             <span />
           </li>
@@ -235,7 +242,7 @@ export function ListEditor<Extra extends object = object>({
               >
                 <GripIcon size={18} />
               </button>
-              {before?.render(row, (changes) =>
+              {columnBeforeName?.render(row, (changes) =>
                 updateRow(row.key, changes as Partial<EditorRow<Extra>>),
               )}
               <input

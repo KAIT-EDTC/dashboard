@@ -26,6 +26,7 @@ type Props = {
 /** メンバーの複数選択。ドロップダウンで選んで追加し、チップの×で外す */
 export function MemberPicker({ members, value, onChange, label, disabled }: Props) {
   const [picked, setPicked] = useState('')
+  // 選んだ順に並べる。flatMap は空の配列を返した要素を取り除くので、members にいない ID は飛ばされる
   const selected = value.flatMap((id) => members.find((member) => member.id === id) ?? [])
   const candidates = members.filter((member) => !value.includes(member.id))
 
