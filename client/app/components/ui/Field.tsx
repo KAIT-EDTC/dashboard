@@ -28,7 +28,11 @@ type FieldProps = {
   required?: boolean
   className?: string
   /** 入力要素に渡す id と aria 属性を受け取って描画する */
-  children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode
+  children: (props: {
+    id: string
+    'aria-invalid'?: boolean
+    'aria-describedby'?: string
+  }) => ReactNode
 }
 
 export function Field({ label, error, hint, required, className, children }: FieldProps) {
@@ -46,7 +50,16 @@ export function Field({ label, error, hint, required, className, children }: Fie
         ...((error || hint) && { 'aria-describedby': messageId }),
       })}
       {(error || hint) && (
-        <div id={messageId} className={css({ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: 'xs', color: 'fg.subtle' })}>
+        <div
+          id={messageId}
+          className={css({
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2px',
+            fontSize: 'xs',
+            color: 'fg.subtle',
+          })}
+        >
           {error && <p className={css({ color: 'danger.fg' })}>{error}</p>}
           {hint}
         </div>
@@ -57,7 +70,13 @@ export function Field({ label, error, hint, required, className, children }: Fie
 
 type Common = { label: ReactNode; error?: string; hint?: ReactNode; className?: string }
 
-export function TextField({ label, error, hint, className, ...props }: Common & ComponentProps<'input'>) {
+export function TextField({
+  label,
+  error,
+  hint,
+  className,
+  ...props
+}: Common & ComponentProps<'input'>) {
   return (
     <Field label={label} error={error} hint={hint} required={props.required} className={className}>
       {(a11y) => <input className={inputStyle} {...a11y} {...props} />}
@@ -65,15 +84,33 @@ export function TextField({ label, error, hint, className, ...props }: Common & 
   )
 }
 
-export function TextareaField({ label, error, hint, className, ...props }: Common & ComponentProps<'textarea'>) {
+export function TextareaField({
+  label,
+  error,
+  hint,
+  className,
+  ...props
+}: Common & ComponentProps<'textarea'>) {
   return (
     <Field label={label} error={error} hint={hint} required={props.required} className={className}>
-      {(a11y) => <textarea className={cx(inputStyle, css({ resize: 'vertical', lineHeight: '1.7' }))} {...a11y} {...props} />}
+      {(a11y) => (
+        <textarea
+          className={cx(inputStyle, css({ resize: 'vertical', lineHeight: '1.7' }))}
+          {...a11y}
+          {...props}
+        />
+      )}
     </Field>
   )
 }
 
-export function SelectField({ label, error, hint, className, ...props }: Common & ComponentProps<'select'>) {
+export function SelectField({
+  label,
+  error,
+  hint,
+  className,
+  ...props
+}: Common & ComponentProps<'select'>) {
   return (
     <Field label={label} error={error} hint={hint} required={props.required} className={className}>
       {(a11y) => <select className={inputStyle} {...a11y} {...props} />}
@@ -82,7 +119,10 @@ export function SelectField({ label, error, hint, className, ...props }: Common 
 }
 
 /** チェックボックスをチップ状に見せる（複数選択用） */
-export function ChipCheckbox({ label, ...props }: { label: ReactNode } & Omit<ComponentProps<'input'>, 'type'>) {
+export function ChipCheckbox({
+  label,
+  ...props
+}: { label: ReactNode } & Omit<ComponentProps<'input'>, 'type'>) {
   return (
     <label
       className={css({
@@ -105,7 +145,11 @@ export function ChipCheckbox({ label, ...props }: { label: ReactNode } & Omit<Co
         _hover: { borderColor: 'border.strong' },
         '&:has(input:checked)': { bg: 'accent.subtle', borderColor: 'accent', color: 'accent.fg' },
         '&:has(input:focus-visible)': { shadow: 'focus' },
-        '&:has(input:disabled)': { opacity: 0.5, cursor: 'not-allowed', _hover: { borderColor: 'border' } },
+        '&:has(input:disabled)': {
+          opacity: 0.5,
+          cursor: 'not-allowed',
+          _hover: { borderColor: 'border' },
+        },
       })}
     >
       <input type="checkbox" className={css({ srOnly: true })} {...props} />
@@ -115,10 +159,25 @@ export function ChipCheckbox({ label, ...props }: { label: ReactNode } & Omit<Co
 }
 
 /** チェックボックス付きの一行 */
-export function Checkbox({ label, ...props }: { label: ReactNode } & Omit<ComponentProps<'input'>, 'type'>) {
+export function Checkbox({
+  label,
+  ...props
+}: { label: ReactNode } & Omit<ComponentProps<'input'>, 'type'>) {
   return (
-    <label className={css({ display: 'inline-flex', alignItems: 'center', gap: 'sm', fontSize: 'sm', cursor: 'pointer' })}>
-      <input type="checkbox" className={css({ w: '16px', h: '16px', accentColor: 'accent' })} {...props} />
+    <label
+      className={css({
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 'sm',
+        fontSize: 'sm',
+        cursor: 'pointer',
+      })}
+    >
+      <input
+        type="checkbox"
+        className={css({ w: '16px', h: '16px', accentColor: 'accent' })}
+        {...props}
+      />
       {label}
     </label>
   )

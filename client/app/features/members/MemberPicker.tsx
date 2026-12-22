@@ -6,7 +6,13 @@ import { SelectField } from '~/components/ui/Field'
 import { XIcon } from '~/components/ui/Icons'
 import { fullName } from '~/lib/format'
 
-type PickableMember = { id: string; discordUsername: string; discordAvatar: string | null; lastName: string; firstName: string }
+type PickableMember = {
+  id: string
+  discordUsername: string
+  discordAvatar: string | null
+  lastName: string
+  firstName: string
+}
 
 type Props = {
   members: PickableMember[]
@@ -36,7 +42,18 @@ export function MemberPicker({ members, value, onChange, label, disabled }: Prop
           {selected.map((member) => (
             <li
               key={member.id}
-              className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs', py: '2px', pl: 'xs', pr: '2px', borderRadius: 'full', borderWidth: '1px', borderColor: 'border', bg: 'surface' })}
+              className={css({
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 'xs',
+                py: '2px',
+                pl: 'xs',
+                pr: '2px',
+                borderRadius: 'full',
+                borderWidth: '1px',
+                borderColor: 'border',
+                bg: 'surface',
+              })}
             >
               <Avatar user={member} size={22} />
               <span className={css({ fontSize: 'sm', fontWeight: '500' })}>{fullName(member)}</span>
@@ -45,7 +62,15 @@ export function MemberPicker({ members, value, onChange, label, disabled }: Prop
                 disabled={disabled}
                 onClick={() => onChange(value.filter((id) => id !== member.id))}
                 aria-label={`${fullName(member)}を外す`}
-                className={css({ display: 'inline-flex', p: 'xs', borderRadius: 'full', color: 'fg.subtle', cursor: 'pointer', _hover: { color: 'fg', bg: 'surface.hover' }, _disabled: { opacity: 0.6, cursor: 'not-allowed' } })}
+                className={css({
+                  display: 'inline-flex',
+                  p: 'xs',
+                  borderRadius: 'full',
+                  color: 'fg.subtle',
+                  cursor: 'pointer',
+                  _hover: { color: 'fg', bg: 'surface.hover' },
+                  _disabled: { opacity: 0.6, cursor: 'not-allowed' },
+                })}
               >
                 <XIcon size={14} />
               </button>

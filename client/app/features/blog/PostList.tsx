@@ -9,7 +9,13 @@ import type { PostListItem } from './types'
 
 export function PostList({ posts }: { posts: PostListItem[] }) {
   return (
-    <ul className={css({ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 'md' })}>
+    <ul
+      className={css({
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+        gap: 'md',
+      })}
+    >
       {posts.map((post) => (
         <li key={post.id}>
           <Link
@@ -27,20 +33,57 @@ export function PostList({ posts }: { posts: PostListItem[] }) {
               _hover: { color: 'fg', borderColor: 'border.strong', shadow: 'card' },
             })}
           >
-            <div className={css({ aspectRatio: '16 / 9', bg: 'surface.muted', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'fg.subtle' })}>
+            <div
+              className={css({
+                aspectRatio: '16 / 9',
+                bg: 'surface.muted',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'fg.subtle',
+              })}
+            >
               {post.thumbnail ? (
-                <img src={blogImageUrl(post.id, post.thumbnail)} alt="" loading="lazy" className={css({ w: 'full', h: 'full', objectFit: 'cover' })} />
+                <img
+                  src={blogImageUrl(post.id, post.thumbnail)}
+                  alt=""
+                  loading="lazy"
+                  className={css({ w: 'full', h: 'full', objectFit: 'cover' })}
+                />
               ) : (
                 <ImageIcon size={28} />
               )}
             </div>
-            <div className={css({ flex: 1, display: 'flex', flexDirection: 'column', gap: 'xs', p: 'md' })}>
+            <div
+              className={css({
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 'xs',
+                p: 'md',
+              })}
+            >
               <div className={css({ display: 'flex', alignItems: 'center', gap: 'xs' })}>
                 <PostStatusBadge status={post.status} />
-                {post.eventDate && <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>{formatDate(post.eventDate, { withYear: true })}</span>}
+                {post.eventDate && (
+                  <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>
+                    {formatDate(post.eventDate, { withYear: true })}
+                  </span>
+                )}
               </div>
-              <p className={css({ fontWeight: '600', lineClamp: 2 })}>{post.title || '無題の記事'}</p>
-              <div className={css({ mt: 'auto', display: 'flex', alignItems: 'center', gap: 'xs', fontSize: 'xs', color: 'fg.muted' })}>
+              <p className={css({ fontWeight: '600', lineClamp: 2 })}>
+                {post.title || '無題の記事'}
+              </p>
+              <div
+                className={css({
+                  mt: 'auto',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 'xs',
+                  fontSize: 'xs',
+                  color: 'fg.muted',
+                })}
+              >
                 <Avatar user={post.author} size={20} />
                 <span className={css({ flex: 1, truncate: true })}>{fullName(post.author)}</span>
                 <span>{formatTimestamp(post.updatedAt)}</span>

@@ -14,7 +14,14 @@ type Props = {
 type Edit = { text: string; selectionStart: number; selectionEnd: number }
 
 /** 選択範囲を before/after で囲む。未選択なら placeholder を挿入して選択状態にする */
-function wrap(value: string, start: number, end: number, before: string, after: string, placeholder: string): Edit {
+function wrap(
+  value: string,
+  start: number,
+  end: number,
+  before: string,
+  after: string,
+  placeholder: string,
+): Edit {
   const selected = value.slice(start, end) || placeholder
   return {
     text: value.slice(0, start) + before + selected + after + value.slice(end),
@@ -24,7 +31,12 @@ function wrap(value: string, start: number, end: number, before: string, after: 
 }
 
 /** 選択範囲を含む各行の先頭に prefix を付ける */
-function prefixLines(value: string, start: number, end: number, prefix: (i: number) => string): Edit {
+function prefixLines(
+  value: string,
+  start: number,
+  end: number,
+  prefix: (i: number) => string,
+): Edit {
   const lineStart = value.lastIndexOf('\n', start - 1) + 1
   const lines = value.slice(lineStart, end).split('\n')
   const replaced = lines.map((line, i) => prefix(i) + line).join('\n')
@@ -49,13 +61,25 @@ function insertImage(value: string, at: number, fileName: string): Edit {
   }
 }
 
-const TOOLS: { title: string; content: ReactNode; build: (value: string, start: number, end: number) => Edit }[] = [
+const TOOLS: {
+  title: string
+  content: ReactNode
+  build: (value: string, start: number, end: number) => Edit
+}[] = [
   { title: '見出し', content: 'H', build: (v, s, e) => prefixLines(v, s, e, () => '## ') },
   { title: '太字', content: 'B', build: (v, s, e) => wrap(v, s, e, '**', '**', '太字') },
   { title: '箇条書き', content: '・', build: (v, s, e) => prefixLines(v, s, e, () => '- ') },
-  { title: '番号付きリスト', content: '1.', build: (v, s, e) => prefixLines(v, s, e, (i) => `${i + 1}. `) },
+  {
+    title: '番号付きリスト',
+    content: '1.',
+    build: (v, s, e) => prefixLines(v, s, e, (i) => `${i + 1}. `),
+  },
   { title: '引用', content: '“', build: (v, s, e) => prefixLines(v, s, e, () => '> ') },
-  { title: 'リンク', content: <LinkIcon size={15} />, build: (v, s, e) => wrap(v, s, e, '[', '](https://)', 'リンクの文字') },
+  {
+    title: 'リンク',
+    content: <LinkIcon size={15} />,
+    build: (v, s, e) => wrap(v, s, e, '[', '](https://)', 'リンクの文字'),
+  },
 ]
 
 const toolButton = css.raw({
@@ -124,15 +148,34 @@ export function MarkdownEditor({ postId, value, onChange }: Props) {
       <div
         role="toolbar"
         aria-label="書式"
-        className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px', p: '4px', bg: 'surface.muted', borderRadius: 'md' })}
+        className={css({
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '2px',
+          p: '4px',
+          bg: 'surface.muted',
+          borderRadius: 'md',
+        })}
       >
         {TOOLS.map((tool) => (
-          <button key={tool.title} type="button" title={tool.title} aria-label={tool.title} className={css(toolButton)} onClick={() => run(tool.build)}>
+          <button
+            key={tool.title}
+            type="button"
+            title={tool.title}
+            aria-label={tool.title}
+            className={css(toolButton)}
+            onClick={() => run(tool.build)}
+          >
             {tool.content}
           </button>
         ))}
         <span className={css({ w: '1px', h: '18px', bg: 'border.strong', mx: '4px' })} />
-        <button type="button" className={css(toolButton, { gap: '4px', fontWeight: '600' })} onClick={() => fileRef.current?.click()}>
+        <button
+          type="button"
+          className={css(toolButton, { gap: '4px', fontWeight: '600' })}
+          onClick={() => fileRef.current?.click()}
+        >
           {uploading > 0 ? <Spinner size="sm" /> : <ImageIcon size={15} />}
           画像
         </button>
@@ -166,11 +209,24 @@ export function MarkdownEditor({ postId, value, onChange }: Props) {
           void uploadFiles([...e.dataTransfer.files])
         }}
         aria-label="本文（Markdown）"
-        placeholder={'Markdownで書けます。\n\n## 見出し\n\n本文は空行で段落を分けます。\n画像は貼り付け・ドラッグ＆ドロップでも追加できます。'}
-        className={cx(inputStyle, css({ flex: 1, minH: '480px', resize: 'vertical', fontFamily: 'mono', fontSize: 'sm', lineHeight: '1.8' }))}
+        placeholder={
+          'Markdownで書けます。\n\n## 見出し\n\n本文は空行で段落を分けます。\n画像は貼り付け・ドラッグ＆ドロップでも追加できます。'
+        }
+        className={cx(
+          inputStyle,
+          css({
+            flex: 1,
+            minH: '480px',
+            resize: 'vertical',
+            fontFamily: 'mono',
+            fontSize: 'sm',
+            lineHeight: '1.8',
+          }),
+        )}
       />
       <p className={css({ fontSize: 'xs', color: error ? 'danger.fg' : 'fg.subtle' })}>
-        {error ?? '改行だけでは段落は分かれません。段落を変えるときは空行を入れてください。画像の ![ ] の中には写真の説明を書いてください。'}
+        {error ??
+          '改行だけでは段落は分かれません。段落を変えるときは空行を入れてください。画像の ![ ] の中には写真の説明を書いてください。'}
       </p>
     </div>
   )

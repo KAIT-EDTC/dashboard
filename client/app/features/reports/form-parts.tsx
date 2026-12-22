@@ -25,8 +25,21 @@ export type ReportIntent = 'save' | 'submit' | 'delete' | 'review' | 'withdraw'
  * 保存・提出の後の移動は対象外。保存できなかったら移動をやめて理由を出す。
  * タブを閉じる・再読み込みは自動保存できないので、ブラウザの確認を出す
  */
-export function useAutosaveOnLeave<T>({ dirty, idle, content, autosave }: { dirty: boolean; idle: boolean; content: T; autosave: Autosave<T> }) {
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && idle && currentLocation.pathname !== nextLocation.pathname)
+export function useAutosaveOnLeave<T>({
+  dirty,
+  idle,
+  content,
+  autosave,
+}: {
+  dirty: boolean
+  idle: boolean
+  content: T
+  autosave: Autosave<T>
+}) {
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && idle && currentLocation.pathname !== nextLocation.pathname,
+  )
   const [error, setError] = useState<string | null>(null)
   const autosaving = useRef(false)
   useEffect(() => {
@@ -55,7 +68,8 @@ export function useAutosaveOnLeave<T>({ dirty, idle, content, autosave }: { dirt
 
 /** 修正依頼の範囲を、いまの本文の中で探す（位置がずれていれば引用文で探し直す） */
 function locate(value: string, comment: ReportComment): { start: number; end: number } | null {
-  if (value.slice(comment.start, comment.end) === comment.quote) return { start: comment.start, end: comment.end }
+  if (value.slice(comment.start, comment.end) === comment.quote)
+    return { start: comment.start, end: comment.end }
   const index = value.indexOf(comment.quote)
   return index >= 0 ? { start: index, end: index + comment.quote.length } : null
 }
@@ -127,7 +141,12 @@ export function useRevisionRequests<F extends CommentableField>({
                         variant="primary"
                         onClick={() => {
                           const current = value(field)
-                          update(field, current.slice(0, range.start) + (request.suggestion ?? '') + current.slice(range.end))
+                          update(
+                            field,
+                            current.slice(0, range.start) +
+                              (request.suggestion ?? '') +
+                              current.slice(range.end),
+                          )
                           setApplied((prev) => new Set(prev).add(request.id))
                         }}
                       >
@@ -148,7 +167,14 @@ export function useRevisionRequests<F extends CommentableField>({
   /** 修正依頼の印と依頼カードが付いた入力欄 */
   const textarea = (
     field: F,
-    props: { label: string; rows: number; placeholder?: string; required?: boolean; hint: ReactNode; error?: string },
+    props: {
+      label: string
+      rows: number
+      placeholder?: string
+      required?: boolean
+      hint: ReactNode
+      error?: string
+    },
   ) => (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'sm' })}>
       <MarkedTextarea
@@ -198,7 +224,8 @@ export function FormAlerts({
       {rejection && (
         <Alert tone="warning">
           <strong>
-            {rejection.reviewer ? `${fullName(rejection.reviewer)}さんから` : ''}修正依頼（{formatTimestamp(rejection.createdAt)}）
+            {rejection.reviewer ? `${fullName(rejection.reviewer)}さんから` : ''}修正依頼（
+            {formatTimestamp(rejection.createdAt)}）
           </strong>
           {rejection.comment && `\n${rejection.comment}`}
         </Alert>
@@ -234,27 +261,54 @@ export function SubmitCard({
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md', fontSize: 'sm' })}>
         <div className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
           <ReportStatusBadge status={status} />
-          <span className={css({ flex: 1, color: dirty ? 'warning.fg' : 'fg.subtle' })}>{dirty ? '未保存' : '保存済み'}</span>
+          <span className={css({ flex: 1, color: dirty ? 'warning.fg' : 'fg.subtle' })}>
+            {dirty ? '未保存' : '保存済み'}
+          </span>
           {canDelete && (
-            <Button variant="ghost" size="sm" loading={pendingIntent === 'delete'} onClick={() => confirm('この下書きを削除しますか？') && onSend('delete')}>
+            <Button
+              variant="ghost"
+              size="sm"
+              loading={pendingIntent === 'delete'}
+              onClick={() => confirm('この下書きを削除しますか？') && onSend('delete')}
+            >
               <TrashIcon size={14} />
               削除
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => onSend('save')} loading={pendingIntent === 'save'} disabled={!dirty}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onSend('save')}
+            loading={pendingIntent === 'save'}
+            disabled={!dirty}
+          >
             <SaveIcon size={14} />
             下書き保存
           </Button>
         </div>
         {children}
         {problems.length > 0 && (
-          <ul className={css({ display: 'flex', flexDirection: 'column', gap: '2px', color: 'warning.fg', listStyle: 'disc', pl: 'lg' })}>
+          <ul
+            className={css({
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+              color: 'warning.fg',
+              listStyle: 'disc',
+              pl: 'lg',
+            })}
+          >
             {problems.map((problem) => (
               <li key={problem}>{problem}</li>
             ))}
           </ul>
         )}
-        <Button variant="primary" onClick={() => onSend('submit')} loading={pendingIntent === 'submit'} disabled={problems.length > 0}>
+        <Button
+          variant="primary"
+          onClick={() => onSend('submit')}
+          loading={pendingIntent === 'submit'}
+          disabled={problems.length > 0}
+        >
           <SendIcon size={16} />
           {resubmit ? '再提出' : '提出'}
         </Button>

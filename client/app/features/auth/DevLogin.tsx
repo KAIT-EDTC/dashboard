@@ -38,8 +38,25 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
   }
 
   return (
-    <section className={css({ mt: 'xl', pt: 'lg', borderTopWidth: '1px', borderColor: 'border', borderStyle: 'dashed' })}>
-      <h2 className={css({ fontSize: 'sm', fontWeight: '700', mb: 'sm', display: 'flex', alignItems: 'center', gap: 'xs' })}>
+    <section
+      className={css({
+        mt: 'xl',
+        pt: 'lg',
+        borderTopWidth: '1px',
+        borderColor: 'border',
+        borderStyle: 'dashed',
+      })}
+    >
+      <h2
+        className={css({
+          fontSize: 'sm',
+          fontWeight: '700',
+          mb: 'sm',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'xs',
+        })}
+      >
         開発用ログイン
         <Badge tone="warning">テスト用</Badge>
       </h2>
@@ -53,7 +70,15 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
           ダミーユーザーがいません。<code>npm run db:seed</code> を実行してください
         </p>
       ) : (
-        <ul className={css({ display: 'flex', flexDirection: 'column', gap: 'xs', maxH: '360px', overflowY: 'auto' })}>
+        <ul
+          className={css({
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'xs',
+            maxH: '360px',
+            overflowY: 'auto',
+          })}
+        >
           {users.map((user) => {
             const positions = positionLabels(user)
             return (
@@ -82,12 +107,35 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
                 >
                   <Avatar user={user} size={32} />
                   <span className={css({ flex: 1, minW: 0 })}>
-                    <span className={css({ display: 'block', fontSize: 'sm', fontWeight: '600', truncate: true })}>{fullName(user)}</span>
-                    <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.subtle', truncate: true })}>
+                    <span
+                      className={css({
+                        display: 'block',
+                        fontSize: 'sm',
+                        fontWeight: '600',
+                        truncate: true,
+                      })}
+                    >
+                      {fullName(user)}
+                    </span>
+                    <span
+                      className={css({
+                        display: 'block',
+                        fontSize: 'xs',
+                        color: 'fg.subtle',
+                        truncate: true,
+                      })}
+                    >
                       {user.divisions.join('・') || '部署なし'}
                     </span>
                   </span>
-                  <span className={css({ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '4px' })}>
+                  <span
+                    className={css({
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'flex-end',
+                      gap: '4px',
+                    })}
+                  >
                     {positions.map((label) => (
                       <Badge key={label} tone="accent">
                         {label}

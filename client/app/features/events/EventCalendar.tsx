@@ -29,7 +29,15 @@ export function calendarRange(month: string): { from: string; to: string; days: 
   return { from: days[0], to: days[days.length - 1], days }
 }
 
-export function EventCalendar({ month, events, monthHref }: { month: string; events: EventListItem[]; monthHref: (month: string) => string }) {
+export function EventCalendar({
+  month,
+  events,
+  monthHref,
+}: {
+  month: string
+  events: EventListItem[]
+  monthHref: (month: string) => string
+}) {
   const { days } = calendarRange(month)
   const today = todayInJst()
   const [y, m] = month.split('-').map(Number)
@@ -41,20 +49,56 @@ export function EventCalendar({ month, events, monthHref }: { month: string; eve
 
   return (
     <div>
-      <div className={css({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 'md' })}>
-        <Link to={monthHref(shiftMonth(month, -1))} replace className={buttonStyle({ variant: 'ghost', size: 'sm' })} aria-label="前の月">
+      <div
+        className={css({
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          mb: 'md',
+        })}
+      >
+        <Link
+          to={monthHref(shiftMonth(month, -1))}
+          replace
+          className={buttonStyle({ variant: 'ghost', size: 'sm' })}
+          aria-label="前の月"
+        >
           <ChevronLeftIcon size={16} />
         </Link>
         <h2 className={css({ fontSize: 'lg', fontWeight: '700' })}>
           {y}年{m}月
         </h2>
-        <Link to={monthHref(shiftMonth(month, 1))} replace className={buttonStyle({ variant: 'ghost', size: 'sm' })} aria-label="次の月">
+        <Link
+          to={monthHref(shiftMonth(month, 1))}
+          replace
+          className={buttonStyle({ variant: 'ghost', size: 'sm' })}
+          aria-label="次の月"
+        >
           <ChevronRightIcon size={16} />
         </Link>
       </div>
-      <div className={css({ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', borderWidth: '1px', borderColor: 'border', borderRadius: 'lg', overflow: 'hidden' })}>
+      <div
+        className={css({
+          display: 'grid',
+          gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+          borderWidth: '1px',
+          borderColor: 'border',
+          borderRadius: 'lg',
+          overflow: 'hidden',
+        })}
+      >
         {WEEKDAYS.map((weekday, i) => (
-          <div key={weekday} className={css({ py: 'xs', textAlign: 'center', fontSize: 'xs', fontWeight: '600', bg: 'surface.muted', color: i === 0 ? 'danger.fg' : i === 6 ? 'accent.fg' : 'fg.muted' })}>
+          <div
+            key={weekday}
+            className={css({
+              py: 'xs',
+              textAlign: 'center',
+              fontSize: 'xs',
+              fontWeight: '600',
+              bg: 'surface.muted',
+              color: i === 0 ? 'danger.fg' : i === 6 ? 'accent.fg' : 'fg.muted',
+            })}
+          >
             {weekday}
           </div>
         ))}
@@ -64,13 +108,32 @@ export function EventCalendar({ month, events, monthHref }: { month: string; eve
             <div
               key={day}
               className={cx(
-                css({ minH: { base: '64px', md: '104px' }, p: '4px', borderTopWidth: '1px', borderLeftWidth: '1px', display: 'flex', flexDirection: 'column', gap: '2px', minW: 0 }),
+                css({
+                  minH: { base: '64px', md: '104px' },
+                  p: '4px',
+                  borderTopWidth: '1px',
+                  borderLeftWidth: '1px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px',
+                  minW: 0,
+                }),
                 !inMonth && css({ bg: 'surface.subtle' }),
               )}
             >
               <span
                 className={css(
-                  { fontSize: 'xs', fontWeight: '600', w: '22px', h: '22px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', borderRadius: 'full', color: inMonth ? 'fg' : 'fg.subtle' },
+                  {
+                    fontSize: 'xs',
+                    fontWeight: '600',
+                    w: '22px',
+                    h: '22px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 'full',
+                    color: inMonth ? 'fg' : 'fg.subtle',
+                  },
                   day === today && { bg: 'accent', color: 'fg.inverted' },
                 )}
               >
@@ -81,7 +144,15 @@ export function EventCalendar({ month, events, monthHref }: { month: string; eve
                   key={event.id}
                   to={`/events/${event.id}`}
                   title={event.title}
-                  className={css({ display: 'block', px: '4px', fontSize: '11px', fontWeight: '600', borderRadius: 'sm', truncate: true, _hover: { opacity: 0.8 } })}
+                  className={css({
+                    display: 'block',
+                    px: '4px',
+                    fontSize: '11px',
+                    fontWeight: '600',
+                    borderRadius: 'sm',
+                    truncate: true,
+                    _hover: { opacity: 0.8 },
+                  })}
                   style={categoryTint(event.categoryTone)}
                 >
                   {event.startsAt.slice(11)} {event.title}

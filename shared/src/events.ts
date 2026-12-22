@@ -2,12 +2,22 @@
 export type EventCategory = string
 
 /** 種類の色の見本（バッジ・カレンダーで使う）。並びはイベント設定の色見本の順 */
-export const CATEGORY_TONES = ['accent', 'cyan', 'success', 'warning', 'danger', 'pink', 'purple', 'neutral'] as const
+export const CATEGORY_TONES = [
+  'accent',
+  'cyan',
+  'success',
+  'warning',
+  'danger',
+  'pink',
+  'purple',
+  'neutral',
+] as const
 export type CategoryPresetTone = (typeof CATEGORY_TONES)[number]
 /** 見本の名前か、自由に選んだ色（`#rrggbb`） */
 export type CategoryTone = CategoryPresetTone | `#${string}`
 export const CATEGORY_CUSTOM_TONE_PATTERN = /^#[0-9a-f]{6}$/
-export const isPresetTone = (tone: CategoryTone): tone is CategoryPresetTone => (CATEGORY_TONES as readonly string[]).includes(tone)
+export const isPresetTone = (tone: CategoryTone): tone is CategoryPresetTone =>
+  (CATEGORY_TONES as readonly string[]).includes(tone)
 export const CATEGORY_TONE_LABELS: Record<CategoryPresetTone, string> = {
   accent: '青',
   cyan: '水色',
@@ -53,8 +63,10 @@ export const ITEM_KINDS = ['personal', 'shared'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
 /** 2つの時間帯が重なるか（`YYYY-MM-DDTHH:mm` の文字列比較。終わりと始まりが同じ時刻なら重ならない） */
-export const timesOverlap = (a: { startsAt: string; endsAt: string }, b: { startsAt: string; endsAt: string }) =>
-  a.startsAt < b.endsAt && b.startsAt < a.endsAt
+export const timesOverlap = (
+  a: { startsAt: string; endsAt: string },
+  b: { startsAt: string; endsAt: string },
+) => a.startsAt < b.endsAt && b.startsAt < a.endsAt
 
 /** シフトの時間帯で選べる時刻（時）。終了は 24 まで */
 export const SHIFT_HOUR_MIN = 0
@@ -83,7 +95,11 @@ export function shiftDays(event: { startsAt: string; endsAt: string | null }): s
   const first = event.startsAt.slice(0, 10)
   const last = (event.endsAt ?? event.startsAt).slice(0, 10)
   const days: string[] = []
-  for (const d = new Date(`${first}T00:00:00Z`); days.length < SHIFT_DAYS_MAX; d.setUTCDate(d.getUTCDate() + 1)) {
+  for (
+    const d = new Date(`${first}T00:00:00Z`);
+    days.length < SHIFT_DAYS_MAX;
+    d.setUTCDate(d.getUTCDate() + 1)
+  ) {
     const day = d.toISOString().slice(0, 10)
     if (day > last) break
     days.push(day)
@@ -94,7 +110,11 @@ export function shiftDays(event: { startsAt: string; endsAt: string | null }): s
 /** シフトの時間帯にかかる1時間ごとの枠（`YYYY-MM-DDTHH:00`）。出られない時間はこの中から選ぶ */
 export function shiftHours(range: { startsAt: string; endsAt: string }): string[] {
   const slots: string[] = []
-  for (const d = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`); slots.length < SHIFT_DAYS_MAX * 24; d.setUTCHours(d.getUTCHours() + 1)) {
+  for (
+    const d = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`);
+    slots.length < SHIFT_DAYS_MAX * 24;
+    d.setUTCHours(d.getUTCHours() + 1)
+  ) {
     const slot = d.toISOString().slice(0, 16)
     if (slot >= range.endsAt) break
     slots.push(slot)

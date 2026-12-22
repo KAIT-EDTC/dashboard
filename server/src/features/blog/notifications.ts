@@ -12,11 +12,19 @@ type PostSummary = {
 
 const dashboardUrl = (env: Bindings, postId: string) => `${env.FRONTEND_URL}/blog/${postId}`
 
-export function notifySubmitted(env: Bindings, db: Db, post: PostSummary, isResubmission: boolean, reviewerIds: string[]) {
+export function notifySubmitted(
+  env: Bindings,
+  db: Db,
+  post: PostSummary,
+  isResubmission: boolean,
+  reviewerIds: string[],
+) {
   return notify(env, db, 'blogSubmitted', {
     content: [
       reviewerIds.map(mention).join(' '),
-      isResubmission ? '🔄 ブログ記事の修正版が提出されました。' : '📝 ブログ記事が提出されました。レビューをお願いします！',
+      isResubmission
+        ? '🔄 ブログ記事の修正版が提出されました。'
+        : '📝 ブログ記事が提出されました。レビューをお願いします！',
     ]
       .filter(Boolean)
       .join(' '),
@@ -35,8 +43,16 @@ export function notifySubmitted(env: Bindings, db: Db, post: PostSummary, isResu
   })
 }
 
-export function notifyPublished(env: Bindings, db: Db, post: PostSummary, articleId: string | null) {
-  const siteUrl = env.BLOG_SITE_URL && articleId ? `${env.BLOG_SITE_URL.replace(/\/+$/, '')}/blog/${articleId}` : undefined
+export function notifyPublished(
+  env: Bindings,
+  db: Db,
+  post: PostSummary,
+  articleId: string | null,
+) {
+  const siteUrl =
+    env.BLOG_SITE_URL && articleId
+      ? `${env.BLOG_SITE_URL.replace(/\/+$/, '')}/blog/${articleId}`
+      : undefined
   return notify(env, db, 'blogPublished', {
     content: `🎉 ${mention(post.authorId)} さんのブログ記事のレビューが完了しました！まもなくホームページ（kaitedtc.com）に公開されます。`,
     mentionUserIds: [post.authorId],
@@ -56,7 +72,12 @@ export function notifyFeedback(
   env: Bindings,
   db: Db,
   post: PostSummary,
-  feedback: { kind: 'approved' | 'changes_requested' | 'commented'; reviewer: string; body: string; url: string },
+  feedback: {
+    kind: 'approved' | 'changes_requested' | 'commented'
+    reviewer: string
+    body: string
+    url: string
+  },
 ) {
   const heading = {
     approved: '✅ ブログ記事が承認されました',

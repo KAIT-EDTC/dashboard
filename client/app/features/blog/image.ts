@@ -1,7 +1,8 @@
 import { MAX_IMAGE_BYTES } from '@edtc/shared'
 import { API_URL } from '~/lib/api'
 
-export const blogImageUrl = (postId: string, fileName: string) => `${API_URL}/api/blog/posts/${postId}/images/${fileName}`
+export const blogImageUrl = (postId: string, fileName: string) =>
+  `${API_URL}/api/blog/posts/${postId}/images/${fileName}`
 
 /** サイトでは最大1600px幅で表示されるため、それ以上は縮小してWebPにする */
 const ATTEMPTS: [maxWidth: number, quality: number][] = [
@@ -25,9 +26,13 @@ export async function convertToWebp(file: File): Promise<Blob> {
       canvas.width = Math.round(bitmap.width * scale)
       canvas.height = Math.round(bitmap.height * scale)
       canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/webp', quality),
+      )
       if (!blob || blob.type !== 'image/webp') {
-        throw new Error('このブラウザは画像のWebP変換に対応していません。Chrome・Edge・Firefoxなどをお使いください')
+        throw new Error(
+          'このブラウザは画像のWebP変換に対応していません。Chrome・Edge・Firefoxなどをお使いください',
+        )
       }
       if (blob.size <= MAX_IMAGE_BYTES) return blob
     }

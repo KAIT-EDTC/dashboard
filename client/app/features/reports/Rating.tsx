@@ -73,16 +73,27 @@ const segmentStyle = cva({
 })
 
 /** 活動評価の表示（5段のメーター） */
-export function RatingMeter({ value, label = '活動評価' }: { value: number | null; label?: string }) {
+export function RatingMeter({
+  value,
+  label = '活動評価',
+}: {
+  value: number | null
+  label?: string
+}) {
   if (!value) return <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>未評価</span>
   return (
-    <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })} title={`${label} ${value} / ${RATING_MAX}`}>
+    <span
+      className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })}
+      title={`${label} ${value} / ${RATING_MAX}`}
+    >
       <span aria-hidden="true" className={css({ display: 'inline-flex', gap: '2px' })}>
         {STEPS.map((step) => (
           <span key={step} className={segmentStyle({ filled: step <= value })} />
         ))}
       </span>
-      <span className={css({ fontSize: 'xs', color: 'fg.muted', fontVariantNumeric: 'tabular-nums' })}>
+      <span
+        className={css({ fontSize: 'xs', color: 'fg.muted', fontVariantNumeric: 'tabular-nums' })}
+      >
         {value} / {RATING_MAX}
       </span>
     </span>

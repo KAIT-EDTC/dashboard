@@ -13,13 +13,18 @@ export async function findPost(db: Db, id: string) {
 
 /** 下書きは本人と管理者だけが見られる */
 export function assertCanView(session: Session, post: { authorId: string; status: string }) {
-  if (post.status === 'draft' && !canManage(session, post.authorId)) throw notFound('記事が見つかりません')
+  if (post.status === 'draft' && !canManage(session, post.authorId))
+    throw notFound('記事が見つかりません')
 }
 
 /** PR本文や通知に使う執筆者表記 */
 export async function authorLabelOf(db: Db, userId: string) {
   const user = await db
-    .select({ lastName: users.lastName, firstName: users.firstName, discordUsername: users.discordUsername })
+    .select({
+      lastName: users.lastName,
+      firstName: users.firstName,
+      discordUsername: users.discordUsername,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .get()

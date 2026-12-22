@@ -16,7 +16,14 @@ import { Alert } from '~/components/ui/Alert'
 import { Card } from '~/components/ui/Card'
 import { CharCount } from '~/features/reports/CharCount'
 import { sameContent } from '~/features/reports/content'
-import { DivisionApproverFields, FormAlerts, SubmitCard, useAutosaveOnLeave, useRevisionRequests, type ReportIntent } from '~/features/reports/form-parts'
+import {
+  DivisionApproverFields,
+  FormAlerts,
+  SubmitCard,
+  useAutosaveOnLeave,
+  useRevisionRequests,
+  type ReportIntent,
+} from '~/features/reports/form-parts'
 import type { ReportActionData } from '~/features/reports/ReportForm'
 import type { ApproverCandidate, ReportReview } from '~/features/reports/types'
 import type { Autosave } from '~/features/reports/autosave'
@@ -46,12 +53,27 @@ type Props = {
 const ROWS: Record<AnnualReportField, number> = { activities: 8, learnings: 8, outlook: 8 }
 
 /** 年間報告書の入力フォーム（活動報告書のフォームと同じ部品を使う） */
-export function AnnualReportForm({ context, initial, status, divisions, canDelete, rejection, aside, isLeader, approvers, autosave }: Props) {
+export function AnnualReportForm({
+  context,
+  initial,
+  status,
+  divisions,
+  canDelete,
+  rejection,
+  aside,
+  isLeader,
+  approvers,
+  autosave,
+}: Props) {
   const [content, setContent] = useState<AnnualReportContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
-  const pendingIntent = fetcher.state === 'idle' ? null : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
+  const pendingIntent =
+    fetcher.state === 'idle'
+      ? null
+      : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
   const dirty = !sameContent(content, initial)
-  const fieldErrors = fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
+  const fieldErrors =
+    fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
   const check = annualReportSubmitSchema.safeParse(content)
   const problems = [
     ...new Set([
@@ -60,9 +82,11 @@ export function AnnualReportForm({ context, initial, status, divisions, canDelet
     ]),
   ]
   const rejected = status === 'rejected' && !!rejection
-  const late = (status === 'draft' || status === 'rejected') && isPastAnnualReportDeadline(context.fiscalYear)
+  const late =
+    (status === 'draft' || status === 'rejected') && isPastAnnualReportDeadline(context.fiscalYear)
 
-  const set = <K extends keyof AnnualReportContent>(key: K, value: AnnualReportContent[K]) => setContent((prev) => ({ ...prev, [key]: value }))
+  const set = <K extends keyof AnnualReportContent>(key: K, value: AnnualReportContent[K]) =>
+    setContent((prev) => ({ ...prev, [key]: value }))
   const leave = useAutosaveOnLeave({ dirty, idle: fetcher.state === 'idle', content, autosave })
   const send = (intent: ReportIntent) => {
     if (intent === 'save') leave.clearError()
@@ -79,15 +103,27 @@ export function AnnualReportForm({ context, initial, status, divisions, canDelet
       <FormAlerts
         autosave={leave}
         rejection={rejected ? rejection : undefined}
-        error={fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined}
+        error={
+          fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
+            ? fetcher.data.error
+            : undefined
+        }
       />
       {late && (
         <Alert tone="warning">
-          提出期限（{formatDate(context.deadline, { withYear: true })}）を過ぎていますが、このまま提出できます。できるだけ早めに提出してください。
+          提出期限（{formatDate(context.deadline, { withYear: true })}
+          ）を過ぎていますが、このまま提出できます。できるだけ早めに提出してください。
         </Alert>
       )}
 
-      <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', xl: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 'lg', alignItems: 'start' })}>
+      <div
+        className={css({
+          display: 'grid',
+          gridTemplateColumns: { base: '1fr', xl: 'minmax(0, 3fr) minmax(0, 2fr)' },
+          gap: 'lg',
+          alignItems: 'start',
+        })}
+      >
         <Card title="報告内容">
           <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
             <DivisionApproverFields
@@ -108,9 +144,19 @@ export function AnnualReportForm({ context, initial, status, divisions, canDelet
                   required: true,
                   error: fieldErrors[field],
                   hint: (
-                    <span className={css({ display: 'flex', justifyContent: 'space-between', gap: 'sm' })}>
+                    <span
+                      className={css({
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 'sm',
+                      })}
+                    >
                       <span>{ANNUAL_REPORT_FIELD_PROMPTS[field]}</span>
-                      <CharCount value={content[field]} min={ANNUAL_REPORT_LIMITS.min} max={ANNUAL_REPORT_LIMITS.max} />
+                      <CharCount
+                        value={content[field]}
+                        min={ANNUAL_REPORT_LIMITS.min}
+                        max={ANNUAL_REPORT_LIMITS.max}
+                      />
                     </span>
                   ),
                 })}
@@ -120,7 +166,15 @@ export function AnnualReportForm({ context, initial, status, divisions, canDelet
         </Card>
 
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-          <SubmitCard status={status} dirty={dirty} canDelete={canDelete} pendingIntent={pendingIntent} problems={problems} resubmit={rejected} onSend={send} />
+          <SubmitCard
+            status={status}
+            dirty={dirty}
+            canDelete={canDelete}
+            pendingIntent={pendingIntent}
+            problems={problems}
+            resubmit={rejected}
+            onSend={send}
+          />
           {aside}
           <AnnualReportInfo context={context} />
         </div>

@@ -38,20 +38,24 @@ function newImageFileName(): string {
 export const blogRoute = new Hono<AppEnv>()
   .use(requireAuth)
 
-  .get('/posts', validate('query', z.object({ scope: z.enum(['mine', 'all']).default('all') })), async (c) => {
-    const { scope } = c.req.valid('query')
-    const { userId } = c.get('session')
-    const posts = await createDb(c.env).query.blogPosts.findMany({
-      columns: { body: false, submittedContent: false, description: false },
-      with: { author: { columns: memberSummaryColumns } },
-      where:
-        scope === 'mine'
-          ? eq(blogPosts.authorId, userId)
-          : or(ne(blogPosts.status, 'draft'), eq(blogPosts.authorId, userId)),
-      orderBy: desc(blogPosts.updatedAt),
-    })
-    return c.json({ posts })
-  })
+  .get(
+    '/posts',
+    validate('query', z.object({ scope: z.enum(['mine', 'all']).default('all') })),
+    async (c) => {
+      const { scope } = c.req.valid('query')
+      const { userId } = c.get('session')
+      const posts = await createDb(c.env).query.blogPosts.findMany({
+        columns: { body: false, submittedContent: false, description: false },
+        with: { author: { columns: memberSummaryColumns } },
+        where:
+          scope === 'mine'
+            ? eq(blogPosts.authorId, userId)
+            : or(ne(blogPosts.status, 'draft'), eq(blogPosts.authorId, userId)),
+        orderBy: desc(blogPosts.updatedAt),
+      })
+      return c.json({ posts })
+    },
+  )
 
   // 下書きを作る。イベントから作る場合はタイトルと日付を引き継ぐ
   .post('/posts', validate('json', z.object({ eventId: z.string().optional() })), async (c) => {
@@ -64,7 +68,11 @@ export const blogRoute = new Hono<AppEnv>()
       .where(eq(users.id, userId))
       .get()
     const event = eventId
-      ? await db.select({ title: events.title, startsAt: events.startsAt }).from(events).where(eq(events.id, eventId)).get()
+      ? await db
+          .select({ title: events.title, startsAt: events.startsAt })
+          .from(events)
+          .where(eq(events.id, eventId))
+          .get()
       : undefined
 
     const id = crypto.randomUUID()
@@ -102,7 +110,8 @@ export const blogRoute = new Hono<AppEnv>()
     const post = await findPost(db, c.req.param('id'))
     assertCanManage(c.get('session'), post.authorId)
     // 公開済みの記事IDは変わらないので、カテゴリは付け直してよい（サイトでの分類だけが変わる）
-    if (post.publishedAt && input.eventDate !== post.eventDate) throw badRequest('公開済みの記事は日付を変更できません')
+    if (post.publishedAt && input.eventDate !== post.eventDate)
+      throw badRequest('公開済みの記事は日付を変更できません')
 
     // 使われなくなった画像を消す。提出済みの内容が参照している画像と、
     // 保存と入れ違いでアップロードされたばかりの画像（1時間以内）は残す
@@ -128,7 +137,10 @@ export const blogRoute = new Hono<AppEnv>()
     const post = await findPost(db, c.req.param('id'))
     assertCanManage(c.get('session'), post.authorId)
     if (post.publishedAt) throw badRequest('公開済みの記事は削除できません')
-    if (post.status === 'in_review') throw badRequest('レビュー中の記事は削除できません。先にレビュー依頼を取り下げてください（管理者に連絡してください）')
+    if (post.status === 'in_review')
+      throw badRequest(
+        'レビュー中の記事は削除できません。先にレビュー依頼を取り下げてください（管理者に連絡してください）',
+      )
     await db.delete(blogPosts).where(eq(blogPosts.id, post.id))
     return c.json({ ok: true })
   })
@@ -145,7 +157,9 @@ export const blogRoute = new Hono<AppEnv>()
     if (bytes.length > MAX_IMAGE_BYTES) throw badRequest('画像サイズが大きすぎます')
 
     const fileName = newImageFileName()
-    await db.insert(blogImages).values({ postId: post.id, fileName, data: bytesToBase64(bytes), size: bytes.length })
+    await db
+      .insert(blogImages)
+      .values({ postId: post.id, fileName, data: bytesToBase64(bytes), size: bytes.length })
     return c.json({ fileName }, 201)
   })
 
@@ -168,7 +182,8 @@ export const blogRoute = new Hono<AppEnv>()
   // --- 提出（PR作成・更新） ---------------------------------------------------
 
   .post('/posts/:id/submit', async (c) => {
-    if (!isGitHubConfigured(c.env)) throw new HTTPException(503, { message: 'GitHub連携が設定されていません' })
+    if (!isGitHubConfigured(c.env))
+      throw new HTTPException(503, { message: 'GitHub連携が設定されていません' })
 
     const db = createDb(c.env)
     const post = await findPost(db, c.req.param('id'))
@@ -177,7 +192,11 @@ export const blogRoute = new Hono<AppEnv>()
     const content = contentOf(post)
     const errors = validateForSubmit(content)
     if (errors.length > 0) throw badRequest(errors.join('\n'))
-    if (post.publishedAt && post.submittedContent && content.eventDate !== post.submittedContent.eventDate) {
+    if (
+      post.publishedAt &&
+      post.submittedContent &&
+      content.eventDate !== post.submittedContent.eventDate
+    ) {
       throw badRequest('公開済みの記事は日付を変更できません')
     }
 
@@ -189,13 +208,20 @@ export const blogRoute = new Hono<AppEnv>()
           .where(and(eq(blogImages.postId, post.id), inArray(blogImages.fileName, images)))
       : []
     const missing = images.filter((name) => !uploaded.some((image) => image.fileName === name))
-    if (missing.length > 0) throw badRequest(`画像が見つかりません。アップロードし直してください: ${missing.join(', ')}`)
+    if (missing.length > 0)
+      throw badRequest(`画像が見つかりません。アップロードし直してください: ${missing.join(', ')}`)
 
     try {
       const publisher = await BlogPublisher.create(c.env, db)
       const articleId = await resolveArticleId(db, publisher, post, content)
       const authorLabel = await authorLabelOf(db, post.authorId)
-      const result = await publisher.sync({ id: post.id, prNumber: post.prNumber, articleId, submittedContent: content, authorLabel })
+      const result = await publisher.sync({
+        id: post.id,
+        prNumber: post.prNumber,
+        articleId,
+        submittedContent: content,
+        authorLabel,
+      })
 
       await db
         .update(blogPosts)
@@ -215,7 +241,13 @@ export const blogRoute = new Hono<AppEnv>()
         notifySubmitted(
           c.env,
           db,
-          { id: post.id, title: content.title, authorId: post.authorId, authorLabel, prUrl: result.prUrl },
+          {
+            id: post.id,
+            title: content.title,
+            authorId: post.authorId,
+            authorLabel,
+            prUrl: result.prUrl,
+          },
           !result.created,
           await listReviewerIds(db),
         ),
@@ -224,6 +256,8 @@ export const blogRoute = new Hono<AppEnv>()
     } catch (error) {
       if (error instanceof HTTPException) throw error
       console.error('ブログのPR作成に失敗しました', error)
-      throw new HTTPException(502, { message: 'GitHubへの反映に失敗しました。時間をおいて再度お試しください' })
+      throw new HTTPException(502, {
+        message: 'GitHubへの反映に失敗しました。時間をおいて再度お試しください',
+      })
     }
   })

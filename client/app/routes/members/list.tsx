@@ -18,7 +18,11 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 
 export default function MembersPage({ loaderData }: Route.ComponentProps) {
   const [params] = useSearchParams()
-  const filter = { q: params.get('q') ?? '', division: params.get('division') ?? '', grade: params.get('grade') ?? '' }
+  const filter = {
+    q: params.get('q') ?? '',
+    division: params.get('division') ?? '',
+    grade: params.get('grade') ?? '',
+  }
   const members = filterMembers(loaderData.members, filter)
   const grades = [...new Set(loaderData.members.map((m) => m.grade))].sort((a, b) => b - a)
   const groups = grades
@@ -27,7 +31,10 @@ export default function MembersPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <>
-      <PageHeader title="メンバー" description={`EDTCのメンバー ${loaderData.members.length}人。プロフィールから気になる人を探してみましょう。`} />
+      <PageHeader
+        title="メンバー"
+        description={`EDTCのメンバー ${loaderData.members.length}人。プロフィールから気になる人を探してみましょう。`}
+      />
       <MemberFilters value={filter} grades={grades} />
       {groups.length === 0 ? (
         <EmptyState icon={<UsersIcon size={32} />} title="該当するメンバーがいません" />
@@ -36,9 +43,18 @@ export default function MembersPage({ loaderData }: Route.ComponentProps) {
           {groups.map((group) => (
             <section key={group.grade}>
               <h2 className={css({ fontSize: 'md', fontWeight: '700', mb: 'sm' })}>
-                {group.grade}年生 <span className={css({ fontSize: 'sm', color: 'fg.subtle', fontWeight: '500' })}>{group.members.length}人</span>
+                {group.grade}年生{' '}
+                <span className={css({ fontSize: 'sm', color: 'fg.subtle', fontWeight: '500' })}>
+                  {group.members.length}人
+                </span>
               </h2>
-              <div className={css({ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 'md' })}>
+              <div
+                className={css({
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                  gap: 'md',
+                })}
+              >
                 {group.members.map((member) => (
                   <MemberCard key={member.id} member={member} />
                 ))}

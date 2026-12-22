@@ -14,12 +14,23 @@ import { exportAnnualReports } from './export'
 import type { AnnualStatusYear } from './types'
 
 /** 承認済みの年間報告書を Word 様式で書き出すボタン */
-export function AnnualExportButton({ fiscalYear, reportId, size }: { fiscalYear?: number; reportId?: string; size?: 'sm' | 'md' }) {
+export function AnnualExportButton({
+  fiscalYear,
+  reportId,
+  size,
+}: {
+  fiscalYear?: number
+  reportId?: string
+  size?: 'sm' | 'md'
+}) {
   const [busy, setBusy] = useState(false)
   const run = async () => {
     setBusy(true)
     try {
-      const count = await exportAnnualReports({ fiscalYear, reportId }, `${fiscalYear ?? ''}年度_年間報告書.zip`)
+      const count = await exportAnnualReports(
+        { fiscalYear, reportId },
+        `${fiscalYear ?? ''}年度_年間報告書.zip`,
+      )
       if (count === 0) alert('承認済みの年間報告書はまだありません')
     } catch (error) {
       alert(error instanceof ApiError ? error.message : '書き出せませんでした')
@@ -35,7 +46,16 @@ export function AnnualExportButton({ fiscalYear, reportId, size }: { fiscalYear?
   )
 }
 
-const memberStyle = css({ display: 'flex', alignItems: 'center', gap: 'sm', px: 'sm', py: 'xs', borderRadius: 'md', color: 'fg', fontSize: 'sm' })
+const memberStyle = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'sm',
+  px: 'sm',
+  py: 'xs',
+  borderRadius: 'md',
+  color: 'fg',
+  fontSize: 'sm',
+})
 
 /** 提出状況: 1年度分の、書く人全員の年間報告書の状況（下書きは未提出として扱う）。イベントの提出状況と同じ形 */
 export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
@@ -45,16 +65,27 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
   return (
     <Card
       title={
-        <span className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'sm' })}>
+        <span
+          className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'sm' })}
+        >
           <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })}>
             <Badge tone="accent">年間</Badge>
             {annualReportTitle(fiscalYear)}
           </span>
-          <span className={css({ fontSize: 'xs', fontWeight: '400', color: 'fg.muted' })}>期限 {formatDate(deadline, { withYear: true })}</span>
+          <span className={css({ fontSize: 'xs', fontWeight: '400', color: 'fg.muted' })}>
+            期限 {formatDate(deadline, { withYear: true })}
+          </span>
         </span>
       }
       action={
-        <span className={css({ display: 'flex', flexWrap: 'wrap', gap: '4px', justifyContent: 'flex-end' })}>
+        <span
+          className={css({
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '4px',
+            justifyContent: 'flex-end',
+          })}
+        >
           <Badge tone={approved === members.length && members.length > 0 ? 'success' : 'neutral'}>
             承認済み {approved} / {members.length}
           </Badge>
@@ -68,19 +99,33 @@ export function AnnualStatusCard({ year }: { year: AnnualStatusYear }) {
       {members.length === 0 ? (
         <p className={css({ fontSize: 'sm', color: 'fg.subtle' })}>書く人がいません</p>
       ) : (
-        <ul className={css({ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 'xs' })}>
+        <ul
+          className={css({
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+            gap: 'xs',
+          })}
+        >
           {members.map((member) => {
             const body = (
               <>
                 <Avatar user={member.user} size={24} />
-                <span className={css({ flex: 1, minW: 0, truncate: true })}>{fullName(member.user)}</span>
+                <span className={css({ flex: 1, minW: 0, truncate: true })}>
+                  {fullName(member.user)}
+                </span>
                 <ReportStatusBadge status={member.status} emptyLabel="未提出" />
               </>
             )
             return (
               <li key={member.user.id}>
                 {member.reportId ? (
-                  <Link to={annualReportPath(member.reportId)} className={cx(memberStyle, css({ _hover: { bg: 'surface.subtle', color: 'fg' } }))}>
+                  <Link
+                    to={annualReportPath(member.reportId)}
+                    className={cx(
+                      memberStyle,
+                      css({ _hover: { bg: 'surface.subtle', color: 'fg' } }),
+                    )}
+                  >
                     {body}
                   </Link>
                 ) : (

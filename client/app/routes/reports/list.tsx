@@ -4,7 +4,12 @@ import { css } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
 import { useCurrentUser } from '~/features/auth/use-current-user'
-import { MyReportList, ReviewList, SummaryTargetList, TargetList } from '~/features/reports/ReportLists'
+import {
+  MyReportList,
+  ReviewList,
+  SummaryTargetList,
+  TargetList,
+} from '~/features/reports/ReportLists'
 import { SubmissionStatus } from '~/features/reports/SubmissionStatus'
 import { api, unwrap } from '~/lib/api'
 import type { Route } from './+types/list'
@@ -24,35 +29,70 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // 承認待ちの件数はタブに出すので常に読む（承認する立場でなければ空）。提出状況はそのタブを開いたときだけ
   // 年間報告書はイベントと同じ扱いで、それぞれのタブに混ぜて出す
   const annual = api['annual-reports']
-  const [{ targets, summaries }, { reports: mine }, { reports: review }, { targets: annualTargets }, { reports: annualReview }, status, annualStatus] =
-    await Promise.all([
-      unwrap(api.reports.targets.$get()),
-      unwrap(api.reports.mine.$get()),
-      unwrap(api.reports.review.$get()),
-      unwrap(annual.targets.$get()),
-      unwrap(annual.review.$get()),
-      tab === 'status' ? unwrap(api.reports.status.$get()) : Promise.resolve({ events: [] }),
-      tab === 'status' ? unwrap(annual.status.$get()) : Promise.resolve({ years: [] }),
-    ])
-  return { targets, summaries, mine, review, annualTargets, annualReview, statusEvents: status.events, annualStatus: annualStatus.years }
+  const [
+    { targets, summaries },
+    { reports: mine },
+    { reports: review },
+    { targets: annualTargets },
+    { reports: annualReview },
+    status,
+    annualStatus,
+  ] = await Promise.all([
+    unwrap(api.reports.targets.$get()),
+    unwrap(api.reports.mine.$get()),
+    unwrap(api.reports.review.$get()),
+    unwrap(annual.targets.$get()),
+    unwrap(annual.review.$get()),
+    tab === 'status' ? unwrap(api.reports.status.$get()) : Promise.resolve({ events: [] }),
+    tab === 'status' ? unwrap(annual.status.$get()) : Promise.resolve({ years: [] }),
+  ])
+  return {
+    targets,
+    summaries,
+    mine,
+    review,
+    annualTargets,
+    annualReview,
+    statusEvents: status.events,
+    annualStatus: annualStatus.years,
+  }
 }
 
 /** 提出状況のほかは全タブ分を読んであるので、タブを切り替えただけでは読み直さない（提出状況を開くときだけ読む） */
-export const shouldRevalidate: ShouldRevalidateFunction = ({ currentUrl, nextUrl, formMethod, defaultShouldRevalidate }) =>
-  !formMethod && currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search && tabOf(nextUrl.searchParams) !== 'status'
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}) =>
+  !formMethod &&
+  currentUrl.pathname === nextUrl.pathname &&
+  currentUrl.search !== nextUrl.search &&
+  tabOf(nextUrl.searchParams) !== 'status'
     ? false
     : defaultShouldRevalidate
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function ReportsPage({ loaderData }: Route.ComponentProps) {
-  const { targets, summaries, mine, review, annualTargets, annualReview, statusEvents, annualStatus } = loaderData
+  const {
+    targets,
+    summaries,
+    mine,
+    review,
+    annualTargets,
+    annualReview,
+    statusEvents,
+    annualStatus,
+  } = loaderData
   // 読み直さずにタブを切り替えることがあるので、表示するタブは loaderData でなく URL から決める
   const tab = tabOf(useSearchParams()[0])
   const me = useCurrentUser()
   const isReviewer = isLeader(me)
   const unwritten =
-    targets.filter((t) => !t.reportStatus).length + summaries.filter((s) => !s.reportStatus).length + annualTargets.filter((a) => !a.reportStatus).length
+    targets.filter((t) => !t.reportStatus).length +
+    summaries.filter((s) => !s.reportStatus).length +
+    annualTargets.filter((a) => !a.reportStatus).length
   const reviewCount = review.length + annualReview.length
 
   return (
@@ -61,9 +101,21 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       <div className={css({ mb: 'lg' })}>
         <TabLinks
           items={[
-            { to: '?', label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント', active: tab === 'targets' },
+            {
+              to: '?',
+              label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント',
+              active: tab === 'targets',
+            },
             { to: '?tab=mine', label: '自分の報告書', active: tab === 'mine' },
-            ...(isReviewer ? [{ to: '?tab=review', label: `承認待ち（${reviewCount}）`, active: tab === 'review' }] : []),
+            ...(isReviewer
+              ? [
+                  {
+                    to: '?tab=review',
+                    label: `承認待ち（${reviewCount}）`,
+                    active: tab === 'review',
+                  },
+                ]
+              : []),
             { to: '?tab=status', label: '提出状況', active: tab === 'status' },
           ]}
         />

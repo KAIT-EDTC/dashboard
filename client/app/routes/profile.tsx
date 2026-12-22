@@ -24,7 +24,11 @@ export default function ProfilePage({ actionData }: Route.ComponentProps) {
   const navigation = useNavigation()
   return (
     <>
-      <PageHeader title="プロフィール編集" description="自己紹介はメンバー一覧・プロフィールページで公開されます。" back={{ to: `/members/${user.id}`, label: 'プロフィール' }} />
+      <PageHeader
+        title="プロフィール編集"
+        description="自己紹介はメンバー一覧・プロフィールページで公開されます。"
+        back={{ to: `/members/${user.id}`, label: 'プロフィール' }}
+      />
       <ProfileForm user={user} errors={actionData} submitting={navigation.state === 'submitting'} />
     </>
   )

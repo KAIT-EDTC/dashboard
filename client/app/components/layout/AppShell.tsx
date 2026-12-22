@@ -4,7 +4,18 @@ import { css } from 'styled-system/css'
 import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
-import { BellIcon, CalendarIcon, FileTextIcon, HomeIcon, ListIcon, LogOutIcon, PenIcon, SlidersIcon, UserIcon, UsersIcon } from '../ui/Icons'
+import {
+  BellIcon,
+  CalendarIcon,
+  FileTextIcon,
+  HomeIcon,
+  ListIcon,
+  LogOutIcon,
+  PenIcon,
+  SlidersIcon,
+  UserIcon,
+  UsersIcon,
+} from '../ui/Icons'
 import { Logo } from './Logo'
 
 const NAV_ITEMS = [
@@ -50,7 +61,14 @@ const navLinkActiveStyle = css.raw({
 })
 
 /** 管理者だけが開けるメニューの見出し */
-const adminHeadingStyle = css({ px: 'md', pt: 'sm', pb: 'xs', fontSize: 'xs', fontWeight: '600', color: 'fg.subtle' })
+const adminHeadingStyle = css({
+  px: 'md',
+  pt: 'sm',
+  pb: 'xs',
+  fontSize: 'xs',
+  fontWeight: '600',
+  color: 'fg.subtle',
+})
 
 const tabStyle = css.raw({
   flex: 1,
@@ -77,14 +95,26 @@ function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
   const adminActive = pathname.startsWith('/admin')
 
   return (
-    <div className={css({ display: { base: 'block', md: 'none' }, position: 'relative', flexShrink: 0 })}>
+    <div
+      className={css({
+        display: { base: 'block', md: 'none' },
+        position: 'relative',
+        flexShrink: 0,
+      })}
+    >
       {open && (
         <>
           <button
             type="button"
             aria-label="メニューを閉じる"
             onClick={() => setOpen(false)}
-            className={css({ position: 'fixed', inset: 0, zIndex: 10, bg: 'transparent', cursor: 'default' })}
+            className={css({
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10,
+              bg: 'transparent',
+              cursor: 'default',
+            })}
           />
           <div
             className={css({
@@ -109,7 +139,9 @@ function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
                 key={to}
                 to={to}
                 onClick={() => setOpen(false)}
-                className={({ isActive }) => css(navLinkStyle, { py: 'md' }, isActive && navLinkActiveStyle)}
+                className={({ isActive }) =>
+                  css(navLinkStyle, { py: 'md' }, isActive && navLinkActiveStyle)
+                }
               >
                 <Icon size={18} />
                 {label}
@@ -120,10 +152,20 @@ function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
       )}
       <nav
         aria-label="メインメニュー"
-        className={css({ display: 'flex', bg: 'sidebar', borderTopWidth: '1px', pb: 'env(safe-area-inset-bottom)' })}
+        className={css({
+          display: 'flex',
+          bg: 'sidebar',
+          borderTopWidth: '1px',
+          pb: 'env(safe-area-inset-bottom)',
+        })}
       >
         {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => css(tabStyle, isActive && tabActiveStyle)}>
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) => css(tabStyle, isActive && tabActiveStyle)}
+          >
             <Icon size={22} />
             {label}
           </NavLink>
@@ -145,9 +187,25 @@ function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
 }
 
 /** ログイン後の画面の枠（ヘッダー・ナビゲーション・本文） */
-export function AppShell({ user, onLogout, children }: { user: ShellUser; onLogout: () => void; children: ReactNode }) {
+export function AppShell({
+  user,
+  onLogout,
+  children,
+}: {
+  user: ShellUser
+  onLogout: () => void
+  children: ReactNode
+}) {
   return (
-    <div className={css({ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' })}>
+    <div
+      className={css({
+        position: 'fixed',
+        inset: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+      })}
+    >
       <header
         className={css({
           h: '56px',
@@ -167,10 +225,22 @@ export function AppShell({ user, onLogout, children }: { user: ShellUser; onLogo
         <div className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
           <Link
             to={`/members/${user.id}`}
-            className={css({ display: 'flex', alignItems: 'center', gap: 'sm', color: 'fg', _hover: { color: 'fg' } })}
+            className={css({
+              display: 'flex',
+              alignItems: 'center',
+              gap: 'sm',
+              color: 'fg',
+              _hover: { color: 'fg' },
+            })}
           >
             <Avatar user={user} size={30} />
-            <span className={css({ display: { base: 'none', sm: 'inline' }, fontSize: 'sm', fontWeight: '600' })}>
+            <span
+              className={css({
+                display: { base: 'none', sm: 'inline' },
+                fontSize: 'sm',
+                fontWeight: '600',
+              })}
+            >
               {user.lastName} {user.firstName}
             </span>
             {user.role === 'admin' && <Badge tone="accent">管理者</Badge>}
@@ -209,7 +279,12 @@ export function AppShell({ user, onLogout, children }: { user: ShellUser; onLogo
             })}
           >
             {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end} className={({ isActive }) => css(navLinkStyle, isActive && navLinkActiveStyle)}>
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={({ isActive }) => css(navLinkStyle, isActive && navLinkActiveStyle)}
+              >
                 <Icon size={18} />
                 {label}
               </NavLink>
@@ -219,7 +294,12 @@ export function AppShell({ user, onLogout, children }: { user: ShellUser; onLogo
                 <div className={css({ mt: 'sm', borderTopWidth: '1px' })} />
                 <p className={adminHeadingStyle}>管理者メニュー</p>
                 {ADMIN_NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-                  <NavLink key={to} to={to} end={end} className={({ isActive }) => css(navLinkStyle, isActive && navLinkActiveStyle)}>
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={end}
+                    className={({ isActive }) => css(navLinkStyle, isActive && navLinkActiveStyle)}
+                  >
                     <Icon size={18} />
                     {label}
                   </NavLink>
@@ -227,7 +307,11 @@ export function AppShell({ user, onLogout, children }: { user: ShellUser; onLogo
               </>
             )}
           </nav>
-          <div className={css({ flex: 1, minW: 0, overflowY: 'auto', p: { base: 'md', md: '2xl' } })}>{children}</div>
+          <div
+            className={css({ flex: 1, minW: 0, overflowY: 'auto', p: { base: 'md', md: '2xl' } })}
+          >
+            {children}
+          </div>
           <MobileTabBar isAdmin={user.role === 'admin'} />
         </div>
       </main>

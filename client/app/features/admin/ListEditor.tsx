@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { useBlocker, useFetcher, type Blocker, type SubmitTarget } from 'react-router'
 import { css, cx } from 'styled-system/css'
 import { Alert } from '~/components/ui/Alert'
@@ -39,14 +46,20 @@ type Props<E extends object> = {
   onDirtyChange?: (dirty: boolean) => void
 }
 
-const toRows = <E extends object>(saved: SavedItem<E>[]): EditorRow<E>[] => saved.map((item) => ({ ...item, key: item.id }))
+const toRows = <E extends object>(saved: SavedItem<E>[]): EditorRow<E>[] =>
+  saved.map((item) => ({ ...item, key: item.id }))
 /** 並べ替え用の key を除いた内容。編集前後の比較に使う */
 const signature = (rows: { key?: string }[]) =>
-  JSON.stringify(rows.map((row) => Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'key'))))
+  JSON.stringify(
+    rows.map((row) => Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'key'))),
+  )
 
 /** 未保存のまま別のページへ移ろうとしたら止める（ブラウザのタブを閉じる場合も警告する） */
 export function useUnsavedGuard(dirty: boolean): Blocker {
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && currentLocation.pathname !== nextLocation.pathname,
+  )
   useEffect(() => {
     if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -62,8 +75,12 @@ export function UnsavedAlert({ blocker }: { blocker: Blocker }) {
     <Alert tone="warning">
       保存していない変更があります。
       <span className={css({ display: 'inline-flex', gap: 'sm', ml: 'md' })}>
-        <Button size="sm" onClick={() => blocker.reset()}>編集に戻る</Button>
-        <Button size="sm" variant="danger" onClick={() => blocker.proceed()}>破棄して移動</Button>
+        <Button size="sm" onClick={() => blocker.reset()}>
+          編集に戻る
+        </Button>
+        <Button size="sm" variant="danger" onClick={() => blocker.proceed()}>
+          破棄して移動
+        </Button>
       </span>
     </Alert>
   )
@@ -97,7 +114,10 @@ export function ListEditor<E extends object = object>({
   const labels = rows.map((row) => row.label.trim())
   const duplicated = labels.find((label, index) => label && labels.indexOf(label) !== index)
   const invalid = labels.some((label) => !label) || !!duplicated
-  const error = fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
+  const error =
+    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
+      ? fetcher.data.error
+      : undefined
 
   // 呼び出し側が毎回新しい関数を渡しても、dirty が変わったときだけ知らせる（依存に入れると無限ループになる）
   const notifyDirty = useEffectEvent((value: boolean) => onDirtyChange?.(value))
@@ -147,13 +167,26 @@ export function ListEditor<E extends object = object>({
   }
 
   // 列の幅を全行でそろえるため、一覧を1つのグリッドにして各行は subgrid で並べる
-  const gridTemplateColumns = ['auto', before && 'auto', 'minmax(0, 1fr)', 'auto'].filter(Boolean).join(' ')
-  const rowStyle = css({ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'subgrid', alignItems: 'center', columnGap: 'sm', px: 'md' })
+  const gridTemplateColumns = ['auto', before && 'auto', 'minmax(0, 1fr)', 'auto']
+    .filter(Boolean)
+    .join(' ')
+  const rowStyle = css({
+    gridColumn: '1 / -1',
+    display: 'grid',
+    gridTemplateColumns: 'subgrid',
+    alignItems: 'center',
+    columnGap: 'sm',
+    px: 'md',
+  })
 
   return (
     <>
       {error && <Alert>{error}</Alert>}
-      {duplicated && <Alert tone="warning">同じ名前の{noun}があります: {duplicated}</Alert>}
+      {duplicated && (
+        <Alert tone="warning">
+          同じ名前の{noun}があります: {duplicated}
+        </Alert>
+      )}
 
       <Card
         title={title}
@@ -162,14 +195,24 @@ export function ListEditor<E extends object = object>({
           dirty ? (
             <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'sm' })}>
               <span className={css({ fontSize: 'xs', color: 'warning.fg' })}>未保存の変更あり</span>
-              <Button variant="ghost" size="sm" onClick={() => {
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
                   setRows(toRows(saved))
                   setBlocked(null)
                 }}
-                disabled={saving}>
+                disabled={saving}
+              >
                 元に戻す
               </Button>
-              <Button variant="primary" size="sm" onClick={save} loading={saving} disabled={invalid}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={save}
+                loading={saving}
+                disabled={invalid}
+              >
                 <SaveIcon size={14} />
                 保存
               </Button>
@@ -180,7 +223,13 @@ export function ListEditor<E extends object = object>({
         }
       >
         <ul className={css({ display: 'grid', columnGap: 'sm' })} style={{ gridTemplateColumns }}>
-          <li aria-hidden className={cx(rowStyle, css({ py: 'xs', fontSize: 'xs', color: 'fg.subtle', borderBottomWidth: '1px' }))}>
+          <li
+            aria-hidden
+            className={cx(
+              rowStyle,
+              css({ py: 'xs', fontSize: 'xs', color: 'fg.subtle', borderBottomWidth: '1px' }),
+            )}
+          >
             <span />
             {before && <span className={css({ textAlign: 'center' })}>{before.header}</span>}
             <span className={css({ px: '12px' })}>名前</span>
@@ -201,16 +250,29 @@ export function ListEditor<E extends object = object>({
                 onDragEnd={() => setDragKey(null)}
                 onKeyDown={(e) => onHandleKey(e, row.key, index)}
                 aria-label={`${row.label || `新しい${noun}`}を並べ替え（ドラッグ、または上下キー）`}
-                className={css({ display: 'inline-flex', p: 'xs', color: 'fg.subtle', cursor: 'grab', borderRadius: 'sm', _hover: { color: 'fg' }, _active: { cursor: 'grabbing' }, _focusVisible: { outline: 'none', shadow: 'focus' } })}
+                className={css({
+                  display: 'inline-flex',
+                  p: 'xs',
+                  color: 'fg.subtle',
+                  cursor: 'grab',
+                  borderRadius: 'sm',
+                  _hover: { color: 'fg' },
+                  _active: { cursor: 'grabbing' },
+                  _focusVisible: { outline: 'none', shadow: 'focus' },
+                })}
               >
                 <GripIcon size={18} />
               </button>
-              {before?.render(row, (changes) => patchRow(row.key, changes as Partial<EditorRow<E>>))}
+              {before?.render(row, (changes) =>
+                patchRow(row.key, changes as Partial<EditorRow<E>>),
+              )}
               <input
                 aria-label={`${noun}の名前`}
                 placeholder={`${noun}の名前`}
                 value={row.label}
-                onChange={(e) => patchRow(row.key, { label: e.currentTarget.value } as Partial<EditorRow<E>>)}
+                onChange={(e) =>
+                  patchRow(row.key, { label: e.currentTarget.value } as Partial<EditorRow<E>>)
+                }
                 maxLength={labelMax}
                 autoFocus={row.key === addedKey}
                 aria-invalid={!row.label.trim() || undefined}
@@ -232,7 +294,16 @@ export function ListEditor<E extends object = object>({
                 <TrashIcon size={16} />
               </Button>
               {blocked?.key === row.key && (
-                <p role="status" className={css({ gridColumn: '1 / -1', pb: 'xs', pl: '36px', fontSize: 'xs', color: 'danger.fg' })}>
+                <p
+                  role="status"
+                  className={css({
+                    gridColumn: '1 / -1',
+                    pb: 'xs',
+                    pl: '36px',
+                    fontSize: 'xs',
+                    color: 'danger.fg',
+                  })}
+                >
                   {blocked.reason}
                 </p>
               )}
@@ -243,7 +314,19 @@ export function ListEditor<E extends object = object>({
           <button
             type="button"
             onClick={add}
-            className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs', px: 'xs', h: '30px', fontSize: 'sm', color: 'accent.fg', borderRadius: 'sm', cursor: 'pointer', _hover: { color: 'accent.hover' }, _focusVisible: { outline: 'none', shadow: 'focus' } })}
+            className={css({
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 'xs',
+              px: 'xs',
+              h: '30px',
+              fontSize: 'sm',
+              color: 'accent.fg',
+              borderRadius: 'sm',
+              cursor: 'pointer',
+              _hover: { color: 'accent.hover' },
+              _focusVisible: { outline: 'none', shadow: 'focus' },
+            })}
           >
             <PlusIcon size={16} />
             {noun}を追加

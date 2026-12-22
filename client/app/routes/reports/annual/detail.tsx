@@ -1,4 +1,9 @@
-import { annualReportDraftSchema, annualReportSubmitSchema, isLeader, reportReviewSchema } from '@edtc/shared'
+import {
+  annualReportDraftSchema,
+  annualReportSubmitSchema,
+  isLeader,
+  reportReviewSchema,
+} from '@edtc/shared'
 import { useMemo } from 'react'
 import { redirect } from 'react-router'
 import { css } from 'styled-system/css'
@@ -8,7 +13,12 @@ import { AnnualReportForm } from '~/features/annual-reports/AnnualReportForm'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { AnnualExportButton } from '~/features/annual-reports/AnnualReportLists'
 import { AnnualReportView } from '~/features/annual-reports/AnnualReportView'
-import { annualContentOf, annualContextOf, annualReportTitle, saveAnnualDraft } from '~/features/annual-reports/content'
+import {
+  annualContentOf,
+  annualContextOf,
+  annualReportTitle,
+  saveAnnualDraft,
+} from '~/features/annual-reports/content'
 import type { AnnualReportDetail } from '~/features/annual-reports/types'
 import { latestRejection } from '~/features/reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
@@ -21,7 +31,9 @@ import { fullName } from '~/lib/format'
 import type { Route } from './+types/detail'
 
 export const meta: Route.MetaFunction = ({ loaderData: data }) => [
-  { title: `${data ? `${annualReportTitle(data.report.fiscalYear)}: ${fullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード` },
+  {
+    title: `${data ? `${annualReportTitle(data.report.fiscalYear)}: ${fullName(data.report.author)}` : '年間報告書'} | EDTC ダッシュボード`,
+  },
 ]
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
@@ -33,8 +45,15 @@ export async function clientLoader({ params }: Route.ClientLoaderArgs) {
 }
 
 /** フォームから JSON で { intent, content } か { intent: 'review', review } が送られてくる */
-export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<ReportActionData | Response> {
-  const { intent, content, review } = (await request.json()) as { intent: ReportIntent; content?: unknown; review?: unknown }
+export async function clientAction({
+  request,
+  params,
+}: Route.ClientActionArgs): Promise<ReportActionData | Response> {
+  const { intent, content, review } = (await request.json()) as {
+    intent: ReportIntent
+    content?: unknown
+    review?: unknown
+  }
   const param = { id: params.reportId }
   const reports = api['annual-reports'][':id']
 
@@ -87,9 +106,23 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
       <PageHeader
         title={annualReportTitle(report.fiscalYear)}
         description={
-          <span className={css({ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}>
-            <ReportStatusBadge status={report.status} step={report.approvalSteps[report.currentStep]} />
-            <DeadlineBadge fiscalYear={report.fiscalYear} deadline={report.deadline} status={report.status} />
+          <span
+            className={css({
+              display: 'inline-flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: 'sm',
+            })}
+          >
+            <ReportStatusBadge
+              status={report.status}
+              step={report.approvalSteps[report.currentStep]}
+            />
+            <DeadlineBadge
+              fiscalYear={report.fiscalYear}
+              deadline={report.deadline}
+              status={report.status}
+            />
             {fullName(report.author)}
           </span>
         }
@@ -119,7 +152,10 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
       ) : canReview ? (
         <AnnualReviewWorkspace key={`${report.id}-${report.currentStep}`} report={report} />
       ) : (
-        <AnnualReportView report={report} aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />} />
+        <AnnualReportView
+          report={report}
+          aside={<ReviewStatus report={report} canWithdraw={canWithdraw} />}
+        />
       )}
     </>
   )

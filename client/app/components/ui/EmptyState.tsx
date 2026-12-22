@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react'
 import { css } from 'styled-system/css'
 
-export function EmptyState({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
+export function EmptyState({
+  icon,
+  title,
+  children,
+}: {
+  icon?: ReactNode
+  title: string
+  children?: ReactNode
+}) {
   return (
     <div
       className={css({

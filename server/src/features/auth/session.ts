@@ -23,8 +23,17 @@ function cookieOptions(c: Context<AppEnv>, maxAge?: number): CookieOptions {
   }
 }
 
-async function signCookie(c: Context<AppEnv>, name: string, payload: Record<string, unknown>, ttl: number) {
-  const token = await sign({ ...payload, exp: Math.floor(Date.now() / 1000) + ttl }, c.env.JWT_SECRET, 'HS256')
+async function signCookie(
+  c: Context<AppEnv>,
+  name: string,
+  payload: Record<string, unknown>,
+  ttl: number,
+) {
+  const token = await sign(
+    { ...payload, exp: Math.floor(Date.now() / 1000) + ttl },
+    c.env.JWT_SECRET,
+    'HS256',
+  )
   setCookie(c, name, token, cookieOptions(c, ttl))
 }
 
@@ -52,7 +61,11 @@ export async function readSessionUserId(c: Context<AppEnv>): Promise<string | nu
 
 /** MCP のツールが Worker の中から API を呼ぶときの Cookie ヘッダー（features/mcp/server.ts）。Worker の外には出さないので 60 秒で切る */
 export async function internalSessionCookie(secret: string, userId: string): Promise<string> {
-  const token = await sign({ sub: userId, typ: 'session', exp: Math.floor(Date.now() / 1000) + 60 }, secret, 'HS256')
+  const token = await sign(
+    { sub: userId, typ: 'session', exp: Math.floor(Date.now() / 1000) + 60 },
+    secret,
+    'HS256',
+  )
   return `${SESSION_COOKIE}=${token}`
 }
 
@@ -96,7 +109,8 @@ export function consumeOAuthState(c: Context<AppEnv>, state: string | undefined)
 // --- ログイン後に戻る先 -----------------------------------------------------
 
 /** 戻れるのは MCP の接続を許可する画面だけ（任意の URL を受け付けるとオープンリダイレクトになる） */
-const isLoginNext = (next: string | undefined): next is string => !!next?.startsWith('/oauth/authorize?')
+const isLoginNext = (next: string | undefined): next is string =>
+  !!next?.startsWith('/oauth/authorize?')
 
 export function rememberLoginNext(c: Context<AppEnv>, next: string | undefined) {
   if (isLoginNext(next)) setCookie(c, LOGIN_NEXT_COOKIE, next, cookieOptions(c, OAUTH_STATE_TTL))

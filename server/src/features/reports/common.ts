@@ -29,7 +29,12 @@ import type { AppEnv, Session } from '../../env'
 import { runInBackground } from '../../lib/background'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { canReviewNow } from './access'
-import { notifyApproved, notifyAwaitingReview, notifyRejected, type ReportSummary } from './notifications'
+import {
+  notifyApproved,
+  notifyAwaitingReview,
+  notifyRejected,
+  type ReportSummary,
+} from './notifications'
 
 /** 活動報告書・まとめ報告書・年間報告書で共通の、保存・提出・承認まわりの処理 */
 
@@ -39,7 +44,12 @@ export type ReportRow = typeof activityReports.$inferSelect
 type ReportTable = typeof activityReports | typeof annualReports
 
 /** 承認の流れの列だけを変える値（どの報告書の表にもある列） */
-type ApprovalValues = Partial<Pick<ReportRow, 'status' | 'submittedAt' | 'approvalSteps' | 'approverId' | 'currentStep' | 'approvedAt'>>
+type ApprovalValues = Partial<
+  Pick<
+    ReportRow,
+    'status' | 'submittedAt' | 'approvalSteps' | 'approverId' | 'currentStep' | 'approvedAt'
+  >
+>
 
 /**
  * 報告書の種類ごとの表と、通知に載せる要約の作り方。
@@ -61,13 +71,20 @@ export async function findReport(db: Db, id: string, kind?: ReportKind): Promise
   return report
 }
 
-export function assertEditable(session: Session, report: { authorId: string; status: ReportStatus }) {
+export function assertEditable(
+  session: Session,
+  report: { authorId: string; status: ReportStatus },
+) {
   if (report.authorId !== session.userId) throw forbidden()
   if (!isEditableStatus(report.status)) throw conflict('提出済みの報告書は編集できません')
 }
 
 export async function nameOf(db: Db, userId: string): Promise<string> {
-  const user = await db.select({ lastName: users.lastName, firstName: users.firstName }).from(users).where(eq(users.id, userId)).get()
+  const user = await db
+    .select({ lastName: users.lastName, firstName: users.firstName })
+    .from(users)
+    .where(eq(users.id, userId))
+    .get()
   return user ? `${user.lastName} ${user.firstName}` : ''
 }
 
@@ -79,13 +96,18 @@ export async function assertOwnDivision(db: Db, userId: string, division: Divisi
     .from(userDivisions)
     .where(and(eq(userDivisions.userId, userId), eq(userDivisions.division, division)))
     .get()
-  if (!row) throw badRequest('所属していない部署は選べません。プロフィールの所属部署を確認してください。')
+  if (!row)
+    throw badRequest('所属していない部署は選べません。プロフィールの所属部署を確認してください。')
 }
 
 /** 部署長が選ぶ承認者は、自分以外の本部長・代表 */
 export async function assertApprover(db: Db, userId: string, approverId: string | null) {
   if (!approverId) return
-  const approver = await db.select({ headOf: users.headOf, officer: users.officer }).from(users).where(eq(users.id, approverId)).get()
+  const approver = await db
+    .select({ headOf: users.headOf, officer: users.officer })
+    .from(users)
+    .where(eq(users.id, approverId))
+    .get()
   if (approverId === userId || !approver || !isOfficer(approver)) {
     throw badRequest('承認者は自分以外の本部長・代表から選んでください')
   }
@@ -103,9 +125,16 @@ export async function updateIfUnchanged<T extends ReportTable>(
   const updated = await db
     .update(table as typeof activityReports)
     .set(values as Partial<ReportRow>)
-    .where(and(eq(table.id, report.id), inArray(table.status, from), eq(table.currentStep, report.currentStep)))
+    .where(
+      and(
+        eq(table.id, report.id),
+        inArray(table.status, from),
+        eq(table.currentStep, report.currentStep),
+      ),
+    )
     .returning({ id: table.id })
-  if (updated.length === 0) throw conflict('報告書の状態が変わりました。ページを再読み込みしてください。')
+  if (updated.length === 0)
+    throw conflict('報告書の状態が変わりました。ページを再読み込みしてください。')
 }
 
 /** 通知に載せる報告書の要約 */
@@ -161,13 +190,28 @@ export async function submitReport<T extends ReportTable>(
   })
 
   const summary = await store.summaryOf(db, { ...report, division: input.division, approverId })
-  runInBackground(c, notifyAwaitingReview(c.env, db, summary, approvalSteps[0], report.status === 'rejected' ? 'resubmitted' : 'submitted'))
+  runInBackground(
+    c,
+    notifyAwaitingReview(
+      c.env,
+      db,
+      summary,
+      approvalSteps[0],
+      report.status === 'rejected' ? 'resubmitted' : 'submitted',
+    ),
+  )
 }
 
 /** 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ */
-export async function withdrawReport<T extends ReportTable>(c: Context<AppEnv>, db: Db, store: ReportStore<T>, report: T['$inferSelect']) {
+export async function withdrawReport<T extends ReportTable>(
+  c: Context<AppEnv>,
+  db: Db,
+  store: ReportStore<T>,
+  report: T['$inferSelect'],
+) {
   if (report.authorId !== c.get('session').userId) throw forbidden()
-  if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません。ページを再読み込みしてください。')
+  if (report.status !== 'submitted')
+    throw conflict('承認待ちの報告書ではありません。ページを再読み込みしてください。')
   await updateIfUnchanged(db, store.reports, report, ['submitted'], { status: 'draft' })
 }
 
@@ -222,7 +266,9 @@ export async function reviewReport<T extends ReportTable>(
       decision: input.decision,
       comment: input.comment,
     }),
-    ...comments.map((comment) => db.insert(commentTable).values({ id: crypto.randomUUID(), reviewId, ...comment })),
+    ...comments.map((comment) =>
+      db.insert(commentTable).values({ id: crypto.randomUUID(), reviewId, ...comment }),
+    ),
   ])
 
   const summary = await store.summaryOf(db, report)
@@ -239,6 +285,9 @@ export async function reviewReport<T extends ReportTable>(
   } else if (finished) {
     runInBackground(c, notifyApproved(c.env, db, summary))
   } else {
-    runInBackground(c, notifyAwaitingReview(c.env, db, summary, report.approvalSteps[nextStep], 'advanced'))
+    runInBackground(
+      c,
+      notifyAwaitingReview(c.env, db, summary, report.approvalSteps[nextStep], 'advanced'),
+    )
   }
 }

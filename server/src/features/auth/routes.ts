@@ -4,12 +4,7 @@ import { gradeOf, parseNickname, parseStudentId, registrationSchema, splitName }
 import { createDb } from '../../db'
 import { userDivisions, users } from '../../db/schema'
 import type { AppEnv } from '../../env'
-import {
-  authorizeUrl,
-  exchangeCode,
-  fetchCurrentUser,
-  fetchGuildMember,
-} from '../../lib/discord'
+import { authorizeUrl, exchangeCode, fetchCurrentUser, fetchGuildMember } from '../../lib/discord'
 import { badRequest, conflict, unauthorized } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import {
@@ -35,7 +30,8 @@ export const authRoute = new Hono<AppEnv>()
   })
 
   .get('/callback', async (c) => {
-    const loginPage = (error: LoginError) => c.redirect(`${c.env.FRONTEND_URL}/login?error=${error}`)
+    const loginPage = (error: LoginError) =>
+      c.redirect(`${c.env.FRONTEND_URL}/login?error=${error}`)
 
     const { code, state } = c.req.query()
     if (!consumeOAuthState(c, state) || !code) return loginPage('invalid_state')
@@ -49,7 +45,11 @@ export const authRoute = new Hono<AppEnv>()
       if (!member) return loginPage('not_a_member')
 
       const db = createDb(c.env)
-      const existing = await db.select({ id: users.id }).from(users).where(eq(users.id, discordUser.id)).get()
+      const existing = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, discordUser.id))
+        .get()
 
       if (existing) {
         // アイコン・ユーザー名はDiscord側を正とする（ロールはダッシュボードで管理する）
@@ -105,12 +105,18 @@ export const authRoute = new Hono<AppEnv>()
     const parsed = claims.nick ? parseNickname(claims.nick) : null
     const student = parsed ? parseStudentId(parsed.studentId) : null
     if (!student) {
-      throw badRequest('Discordのニックネームから学籍番号を読み取れませんでした。「学籍番号: 氏名」の形式に変更してから再度ログインしてください。')
+      throw badRequest(
+        'Discordのニックネームから学籍番号を読み取れませんでした。「学籍番号: 氏名」の形式に変更してから再度ログインしてください。',
+      )
     }
 
     const input = c.req.valid('json')
     const db = createDb(c.env)
-    const existing = await db.select({ id: users.id }).from(users).where(eq(users.id, claims.sub)).get()
+    const existing = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, claims.sub))
+      .get()
     if (existing) throw conflict('すでに登録済みです')
 
     await db.batch([
@@ -129,7 +135,9 @@ export const authRoute = new Hono<AppEnv>()
         faculty: student.faculty,
         department: student.department,
       }),
-      db.insert(userDivisions).values(input.divisions.map((division) => ({ userId: claims.sub, division }))),
+      db
+        .insert(userDivisions)
+        .values(input.divisions.map((division) => ({ userId: claims.sub, division }))),
     ])
 
     await startSession(c, claims.sub)

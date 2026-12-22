@@ -10,7 +10,9 @@ import { api, unwrap } from '~/lib/api'
 import { catchApiError, zodErrors } from '~/lib/form'
 import type { Route } from './+types/summary-new'
 
-export const meta: Route.MetaFunction = ({ loaderData: data }) => [{ title: `まとめ報告書を書く: ${data?.event.title ?? ''} | EDTC ダッシュボード` }]
+export const meta: Route.MetaFunction = ({ loaderData: data }) => [
+  { title: `まとめ報告書を書く: ${data?.event.title ?? ''} | EDTC ダッシュボード` },
+]
 
 /** /reports/summaries/new?eventId=… 。すでにあればそのまとめ報告書へ */
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
@@ -25,7 +27,9 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 }
 
 /** 初めて保存・提出したときに作り、そのページへ移る */
-export async function clientAction({ request }: Route.ClientActionArgs): Promise<ReportActionData | Response> {
+export async function clientAction({
+  request,
+}: Route.ClientActionArgs): Promise<ReportActionData | Response> {
   const { intent, content } = (await request.json()) as { intent: ReportIntent; content?: unknown }
   const eventId = new URL(request.url).searchParams.get('eventId') ?? ''
 
@@ -33,12 +37,21 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   const parsed = schema.safeParse(content)
   if (!parsed.success) return { ...zodErrors(parsed.error), intent }
 
-  const created = await catchApiError(() => unwrap(api.reports.summaries.$post({ json: { ...parsed.data, eventId } })))
+  const created = await catchApiError(() =>
+    unwrap(api.reports.summaries.$post({ json: { ...parsed.data, eventId } })),
+  )
   if (created.errors) return { ...created.errors, intent }
   const param = { id: created.data.id }
   if (intent === 'submit') {
     // 提出に失敗しても下書きは残っているので、まとめ報告書のページでやり直せる
-    await catchApiError(() => unwrap(api.reports.summaries[':id'].submit.$post({ param, json: summarySubmitSchema.parse(parsed.data) })))
+    await catchApiError(() =>
+      unwrap(
+        api.reports.summaries[':id'].submit.$post({
+          param,
+          json: summarySubmitSchema.parse(parsed.data),
+        }),
+      ),
+    )
   }
   return redirect(`/reports/${param.id}`)
 }
@@ -51,10 +64,24 @@ export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
   const autosave = useMemo(() => createSummaryDraft(eventId), [eventId])
   return (
     <>
-      <PageHeader title={event.title} description="まとめ報告書を書く" back={{ to: `/events/${eventId}`, label: 'イベント' }} />
+      <PageHeader
+        title={event.title}
+        description="まとめ報告書を書く"
+        back={{ to: `/events/${eventId}`, label: 'イベント' }}
+      />
       <SummaryForm
         context={{ event, author, submittedAt: null, kind: 'summary' }}
-        initial={{ division, content: '', hosting: null, analyses, overview: '', impressions: '', rating: null, notes: '', approverId: null }}
+        initial={{
+          division,
+          content: '',
+          hosting: null,
+          analyses,
+          overview: '',
+          impressions: '',
+          rating: null,
+          notes: '',
+          approverId: null,
+        }}
         members={members}
         photos={[]}
         reportId={null}

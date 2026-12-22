@@ -6,7 +6,17 @@ import { formatTimestamp, fullName } from '~/lib/format'
 import type { ReviewedReport } from './types'
 
 const markStyle = cva({
-  base: { w: '24px', h: '24px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 'full', fontSize: 'xs', fontWeight: '700' },
+  base: {
+    w: '24px',
+    h: '24px',
+    flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 'full',
+    fontSize: 'xs',
+    fontWeight: '700',
+  },
   variants: {
     state: {
       done: { bg: 'success.subtle', color: 'success.fg' },
@@ -25,8 +35,12 @@ function stepState(report: Progress, index: number): { state: StepState; note: s
   if (report.status === 'approved' || index < report.currentStep) {
     // その段階の最後の承認
     const step = report.approvalSteps[index]
-    const approval = [...report.reviews].reverse().find((r) => r.step === step && r.decision === 'approve')
-    const note = approval ? `${approval.reviewer ? fullName(approval.reviewer) : '退会したメンバー'} が承認 · ${formatTimestamp(approval.createdAt)}` : ''
+    const approval = [...report.reviews]
+      .reverse()
+      .find((r) => r.step === step && r.decision === 'approve')
+    const note = approval
+      ? `${approval.reviewer ? fullName(approval.reviewer) : '退会したメンバー'} が承認 · ${formatTimestamp(approval.createdAt)}`
+      : ''
     return { state: 'done', note }
   }
   if (index !== report.currentStep) return { state: 'waiting', note: '' }
@@ -52,7 +66,15 @@ export function ApprovalProgress({ report }: { report: Progress }) {
           return (
             <li key={step} className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
               <span className={markStyle({ state })}>
-                {state === 'done' ? <CheckIcon size={14} /> : state === 'rejected' ? <XIcon size={14} /> : state === 'current' ? <ClockIcon size={14} /> : index + 1}
+                {state === 'done' ? (
+                  <CheckIcon size={14} />
+                ) : state === 'rejected' ? (
+                  <XIcon size={14} />
+                ) : state === 'current' ? (
+                  <ClockIcon size={14} />
+                ) : (
+                  index + 1
+                )}
               </span>
               <span className={css({ fontWeight: '600' })}>{stepLabel(report, step)}</span>
               <span className={css({ flex: 1, fontSize: 'xs', color: 'fg.muted' })}>{note}</span>

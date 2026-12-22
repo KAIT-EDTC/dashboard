@@ -21,9 +21,14 @@ export const BLOG_CATEGORIES = [
   { id: 'play', label: 'レク' },
 ] as const
 export type BlogCategoryId = (typeof BLOG_CATEGORIES)[number]['id']
-export const BLOG_CATEGORY_IDS = BLOG_CATEGORIES.map((category) => category.id) as [BlogCategoryId, ...BlogCategoryId[]]
-export const isBlogCategoryId = (value: string): value is BlogCategoryId => (BLOG_CATEGORY_IDS as readonly string[]).includes(value)
-export const categoryLabel = (id: string) => BLOG_CATEGORIES.find((category) => category.id === id)?.label ?? ''
+export const BLOG_CATEGORY_IDS = BLOG_CATEGORIES.map((category) => category.id) as [
+  BlogCategoryId,
+  ...BlogCategoryId[],
+]
+export const isBlogCategoryId = (value: string): value is BlogCategoryId =>
+  (BLOG_CATEGORY_IDS as readonly string[]).includes(value)
+export const categoryLabel = (id: string) =>
+  BLOG_CATEGORIES.find((category) => category.id === id)?.label ?? ''
 
 export const BLOG_STATUSES = ['draft', 'in_review', 'published'] as const
 export type BlogStatus = (typeof BLOG_STATUSES)[number]
@@ -114,7 +119,8 @@ export function validateForSubmit(content: BlogPostContent): string[] {
 export function validateInfoForSubmit(content: BlogPostContent): string[] {
   const errors: string[] = []
   if (!content.title.trim()) errors.push('タイトルを入力してください')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(content.eventDate)) errors.push('イベント実施日を入力してください')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(content.eventDate))
+    errors.push('イベント実施日を入力してください')
   if (!isBlogCategoryId(content.category)) errors.push('カテゴリを選択してください')
   if (!content.description.trim()) errors.push('一覧用の説明文を入力してください')
   if (!content.authorName.trim()) errors.push('執筆者名を入力してください')
@@ -127,7 +133,9 @@ export function validateBodyForSubmit(content: BlogPostContent): string[] {
   const errors: string[] = []
   if (!content.body.trim()) errors.push('本文を入力してください')
   if (/<\s*(img|script|iframe)\b/i.test(content.body)) {
-    errors.push('本文にHTMLの画像・スクリプトタグは使えません。画像は ![説明](...) の形で追加してください')
+    errors.push(
+      '本文にHTMLの画像・スクリプトタグは使えません。画像は ![説明](...) の形で追加してください',
+    )
   }
   for (const image of imagesInBody(content.body)) {
     if (!uploadedImageName(image.src)) {

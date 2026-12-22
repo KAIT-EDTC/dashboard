@@ -3,17 +3,34 @@ import { nowInJst } from '@edtc/shared'
 import type { Db } from '../../db'
 import { activityReports, reportPhotos } from '../../db/schema'
 import { photoKey } from '../../lib/storage'
-import { approvedReportsOf, isReportTarget, myReportOf, submissionProgress, summaryMembersOf } from './queries'
+import {
+  approvedReportsOf,
+  isReportTarget,
+  myReportOf,
+  submissionProgress,
+  summaryMembersOf,
+} from './queries'
 import { summaryWriterOf } from './summary-writer'
 
 /** イベント側（イベント詳細・削除）から使う報告書の処理 */
 
-type Participant<User> = { userId: string; status: 'going' | 'maybe' | 'declined'; attended: boolean; user: User }
+type Participant<User> = {
+  userId: string
+  status: 'going' | 'maybe' | 'declined'
+  attended: boolean
+  user: User
+}
 
 /** イベント詳細に載せる報告書の情報（活動報告書とまとめ報告書） */
 export async function reportSectionOf<User>(
   db: Db,
-  event: { id: string; category: string; startsAt: string; summaryWriterId: string | null; participants: Participant<User>[] },
+  event: {
+    id: string
+    category: string
+    startsAt: string
+    summaryWriterId: string | null
+    participants: Participant<User>[]
+  },
   hasReport: boolean,
   userId: string,
 ) {
@@ -23,14 +40,21 @@ export async function reportSectionOf<User>(
     summaryWriterOf(db, event),
     summaryMembersOf(db, event.id),
   ])
-  const writer = writerId ? (event.participants.find((p) => p.userId === writerId)?.user ?? null) : null
+  const writer = writerId
+    ? (event.participants.find((p) => p.userId === writerId)?.user ?? null)
+    : null
   const mine = event.participants.find((p) => p.userId === userId)
   return {
     /** 承認済みの活動報告書と、自分の報告書の状態 */
     reports,
     myReport: myReport ?? null,
     /** 参加した人は、イベントが始まったら報告書を書ける（報告書を書かない種類は除く。まとめ報告書の担当者は書かなくてよい） */
-    canWriteReport: hasReport && !!mine && isReportTarget(mine) && event.startsAt <= nowInJst() && writerId !== userId,
+    canWriteReport:
+      hasReport &&
+      !!mine &&
+      isReportTarget(mine) &&
+      event.startsAt <= nowInJst() &&
+      writerId !== userId,
     /** まとめ報告書。下書きは担当者にだけ見せる */
     summary: {
       writer,

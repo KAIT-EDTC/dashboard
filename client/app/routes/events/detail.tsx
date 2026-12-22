@@ -20,7 +20,9 @@ import { ApiError, api, unwrap } from '~/lib/api'
 import { catchApiError, text, texts, type FormErrors } from '~/lib/form'
 import type { Route } from './+types/detail'
 
-export const meta: Route.MetaFunction = ({ loaderData: data }) => [{ title: `${data?.event.title ?? 'イベント'} | EDTC ダッシュボード` }]
+export const meta: Route.MetaFunction = ({ loaderData: data }) => [
+  { title: `${data?.event.title ?? 'イベント'} | EDTC ダッシュボード` },
+]
 
 export async function clientLoader({ params }: Route.ClientLoaderArgs) {
   return unwrap(api.events[':id'].$get({ param: { id: params.eventId } }))
@@ -31,7 +33,10 @@ const oneOf = <T extends string>(values: readonly T[], value: string, fallback: 
   (values as readonly string[]).includes(value) ? (value as T) : fallback
 
 /** 出欠・持ち物・シフト・参加者の記録は、このページの各パネルから intent 付きで送られてくる */
-export async function clientAction({ request, params }: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
+export async function clientAction({
+  request,
+  params,
+}: Route.ClientActionArgs): Promise<FormErrors | { ok: true }> {
   const form = await request.formData()
   const id = params.eventId
   const result = await catchApiError(async () => {
@@ -40,7 +45,10 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
         return unwrap(
           api.events[':id'].rsvp.$put({
             param: { id },
-            json: { status: oneOf(RSVP_STATUSES, text(form, 'status'), 'going'), comment: text(form, 'comment') },
+            json: {
+              status: oneOf(RSVP_STATUSES, text(form, 'status'), 'going'),
+              comment: text(form, 'comment'),
+            },
           }),
         )
       case 'add-item':
@@ -61,7 +69,11 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
             param: { id, itemId: text(form, 'itemId') },
             json: {
               // 編集モーダルは持ち物・数量・メモをまとめて送る
-              ...(form.has('name') && { name: text(form, 'name'), quantity: Number(text(form, 'quantity') || 1), note: text(form, 'note') }),
+              ...(form.has('name') && {
+                name: text(form, 'name'),
+                quantity: Number(text(form, 'quantity') || 1),
+                note: text(form, 'note'),
+              }),
               ...(form.has('bringer') && bringerToFields(text(form, 'bringer'))),
               ...(form.has('assigneeId') && { assigneeId: text(form, 'assigneeId') || null }),
               ...(form.has('prepared') && { prepared: bool(text(form, 'prepared')) }),
@@ -69,17 +81,41 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
           }),
         )
       case 'availability':
-        return unwrap(api.events[':id'].shifts.availability.$put({ param: { id }, json: { unavailable: texts(form, 'unavailable') } }))
+        return unwrap(
+          api.events[':id'].shifts.availability.$put({
+            param: { id },
+            json: { unavailable: texts(form, 'unavailable') },
+          }),
+        )
       case 'join-shift':
-        return unwrap(api.events[':id'].shifts[':shiftId'].me.$put({ param: { id, shiftId: text(form, 'shiftId') }, json: { joined: text(form, 'joined') === 'true' } }))
+        return unwrap(
+          api.events[':id'].shifts[':shiftId'].me.$put({
+            param: { id, shiftId: text(form, 'shiftId') },
+            json: { joined: text(form, 'joined') === 'true' },
+          }),
+        )
       case 'light-report':
-        return unwrap(api.events[':id']['light-report'].$put({ param: { id }, json: { body: text(form, 'body') } }))
+        return unwrap(
+          api.events[':id']['light-report'].$put({
+            param: { id },
+            json: { body: text(form, 'body') },
+          }),
+        )
       case 'delete-light-report':
         return unwrap(api.events[':id']['light-report'].$delete({ param: { id } }))
       case 'summary-writer':
-        return unwrap(api.events[':id']['summary-writer'].$put({ param: { id }, json: { userId: text(form, 'userId') || null } }))
+        return unwrap(
+          api.events[':id']['summary-writer'].$put({
+            param: { id },
+            json: { userId: text(form, 'userId') || null },
+          }),
+        )
       case 'delete-item':
-        return unwrap(api.events[':id'].items[':itemId'].$delete({ param: { id, itemId: text(form, 'itemId') } }))
+        return unwrap(
+          api.events[':id'].items[':itemId'].$delete({
+            param: { id, itemId: text(form, 'itemId') },
+          }),
+        )
       case 'upload-attachment': {
         const files = filesFrom(form, 'file')
         if (files.length === 0) throw new ApiError(400, 'ファイルを選択してください')
@@ -88,7 +124,11 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
         return { ok: true }
       }
       case 'delete-attachment':
-        return unwrap(api.events[':id'].attachments[':attachmentId'].$delete({ param: { id, attachmentId: text(form, 'attachmentId') } }))
+        return unwrap(
+          api.events[':id'].attachments[':attachmentId'].$delete({
+            param: { id, attachmentId: text(form, 'attachmentId') },
+          }),
+        )
       case 'update-participant':
         return unwrap(
           api.events[':id'].participants[':userId'].$patch({
@@ -109,7 +149,18 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function EventDetailPage({ loaderData }: Route.ComponentProps) {
-  const { event, canManage, isTarget, pending, reports, myReport, canWriteReport, summary, lightReports, canWriteLightReport } = loaderData
+  const {
+    event,
+    canManage,
+    isTarget,
+    pending,
+    reports,
+    myReport,
+    canWriteReport,
+    summary,
+    lightReports,
+    canWriteLightReport,
+  } = loaderData
   const me = useCurrentUser()
   const [params] = useSearchParams()
   const attachFailed = Number(params.get('attachFailed')) || 0
@@ -136,7 +187,14 @@ export default function EventDetailPage({ loaderData }: Route.ComponentProps) {
                 </ButtonLink>
               )
             )}
-            {event.reportMode === 'full' && <SummaryButton eventId={event.id} summary={summary} userId={me.id} started={started} />}
+            {event.reportMode === 'full' && (
+              <SummaryButton
+                eventId={event.id}
+                summary={summary}
+                userId={me.id}
+                started={started}
+              />
+            )}
             {/* イベントのタイトルと日付を引き継いだブログの下書きを作る */}
             <Form method="post" action="/blog?index">
               <input type="hidden" name="eventId" value={event.id} />
@@ -159,13 +217,24 @@ export default function EventDetailPage({ loaderData }: Route.ComponentProps) {
           <Alert tone="warning">{`イベントは保存しましたが、添付ファイルの追加・削除に失敗したものが${attachFailed}件あります。「概要」の添付ファイルを確認して、もう一度操作してください。`}</Alert>
         </div>
       )}
-      <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', lg: '3fr 2fr' }, gap: 'lg', alignItems: 'start' })}>
+      <div
+        className={css({
+          display: 'grid',
+          gridTemplateColumns: { base: '1fr', lg: '3fr 2fr' },
+          gap: 'lg',
+          alignItems: 'start',
+        })}
+      >
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
           <EventInfo event={event} userId={me.id} canManage={canManage} />
           <EventNotices reports={reports} />
           {/* 報告書を書かないイベントには出さない（書かない設定にする前の承認済みの報告書は残す） */}
-          {event.reportMode === 'full' && <EventSummary event={event} summary={summary} canManage={canManage} started={started} />}
-          {started && (event.reportMode === 'full' || reports.length > 0) && <EventReports event={event} reports={reports} />}
+          {event.reportMode === 'full' && (
+            <EventSummary event={event} summary={summary} canManage={canManage} started={started} />
+          )}
+          {started && (event.reportMode === 'full' || reports.length > 0) && (
+            <EventReports event={event} reports={reports} />
+          )}
           {/* 簡易報告書は事後報告だけで承認がなく、書いた人の名前付きで載る（書かない設定にする前のものは残す） */}
           {started && (event.reportMode === 'light' || lightReports.length > 0) && (
             <LightReports reports={lightReports} userId={me.id} canWrite={canWriteLightReport} />
@@ -175,7 +244,12 @@ export default function EventDetailPage({ loaderData }: Route.ComponentProps) {
         </div>
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
           <RsvpPanel event={event} userId={me.id} canManage={canManage} isTarget={isTarget} />
-          <ParticipantList event={event} pending={pending} canManage={canManage} summary={summary} />
+          <ParticipantList
+            event={event}
+            pending={pending}
+            canManage={canManage}
+            summary={summary}
+          />
         </div>
       </div>
     </>

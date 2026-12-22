@@ -43,11 +43,14 @@ export function AttachmentField({ existing = [], eventId }: Props) {
     setError(error)
     setStaged((prev) => [...prev, ...accepted])
   }
-  const toggleRemoved = (id: string) => setRemoved((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  const toggleRemoved = (id: string) =>
+    setRemoved((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: '6px' })}>
-      <span className={css({ fontSize: 'sm', fontWeight: '600', color: 'fg.muted' })}>添付ファイル</span>
+      <span className={css({ fontSize: 'sm', fontWeight: '600', color: 'fg.muted' })}>
+        添付ファイル
+      </span>
       {error && <Alert>{error}</Alert>}
 
       {(existing.length > 0 || staged.length > 0) && (
@@ -57,11 +60,29 @@ export function AttachmentField({ existing = [], eventId }: Props) {
             return (
               <li key={attachment.id} className={rowStyle}>
                 <PaperclipIcon size={16} className={css({ color: 'fg.subtle', flexShrink: 0 })} />
-                <span className={css({ flex: 1, minW: 0, opacity: willRemove ? 0.5 : 1, textDecoration: willRemove ? 'line-through' : 'none' })}>
-                  {eventId ? <AttachmentLink attachment={attachment} eventId={eventId} /> : attachment.name}
-                  <span className={css({ ml: 'sm', fontSize: 'xs', color: 'fg.muted' })}>{formatFileSize(attachment.size)}</span>
+                <span
+                  className={css({
+                    flex: 1,
+                    minW: 0,
+                    opacity: willRemove ? 0.5 : 1,
+                    textDecoration: willRemove ? 'line-through' : 'none',
+                  })}
+                >
+                  {eventId ? (
+                    <AttachmentLink attachment={attachment} eventId={eventId} />
+                  ) : (
+                    attachment.name
+                  )}
+                  <span className={css({ ml: 'sm', fontSize: 'xs', color: 'fg.muted' })}>
+                    {formatFileSize(attachment.size)}
+                  </span>
                 </span>
-                <Button type="button" size="sm" variant="ghost" onClick={() => toggleRemoved(attachment.id)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => toggleRemoved(attachment.id)}
+                >
                   {willRemove ? '取り消す' : '削除'}
                 </Button>
               </li>
@@ -72,9 +93,17 @@ export function AttachmentField({ existing = [], eventId }: Props) {
               <PaperclipIcon size={16} className={css({ color: 'accent', flexShrink: 0 })} />
               <span className={css({ flex: 1, minW: 0, fontSize: 'sm', wordBreak: 'break-all' })}>
                 {file.name}
-                <span className={css({ ml: 'sm', fontSize: 'xs', color: 'fg.muted' })}>{formatFileSize(file.size)}・保存時に追加</span>
+                <span className={css({ ml: 'sm', fontSize: 'xs', color: 'fg.muted' })}>
+                  {formatFileSize(file.size)}・保存時に追加
+                </span>
               </span>
-              <Button type="button" size="sm" variant="ghost" aria-label={`${file.name}を外す`} onClick={() => setStaged((prev) => prev.filter((_, i) => i !== index))}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={`${file.name}を外す`}
+                onClick={() => setStaged((prev) => prev.filter((_, i) => i !== index))}
+              >
                 <XIcon size={14} />
               </Button>
             </li>

@@ -8,8 +8,18 @@ import { Card } from '~/components/ui/Card'
 import { ImageIcon, TrashIcon } from '~/components/ui/Icons'
 import { deleteSummaryPhoto, summaryPhotoUrl, uploadSummaryPhoto } from './photo'
 
-const gridStyle = css({ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 'sm' })
-const photoStyle = css({ w: 'full', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 'md', bg: 'surface.muted' })
+const gridStyle = css({
+  display: 'grid',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gap: 'sm',
+})
+const photoStyle = css({
+  w: 'full',
+  aspectRatio: '4 / 3',
+  objectFit: 'cover',
+  borderRadius: 'md',
+  bg: 'surface.muted',
+})
 
 type Props = {
   /** まだ作られていない（作成ページ）なら null */
@@ -56,11 +66,15 @@ export function SummaryPhotos({ reportId, photos, editable }: Props) {
               multiple
               className={css({ srOnly: true })}
               onChange={(e) => {
-                const files = [...(e.currentTarget.files ?? [])].slice(0, SUMMARY_LIMITS.photos.max - photos.length)
+                const files = [...(e.currentTarget.files ?? [])].slice(
+                  0,
+                  SUMMARY_LIMITS.photos.max - photos.length,
+                )
                 e.currentTarget.value = ''
-                if (files.length > 0) void run(async () => {
-                  for (const file of files) await uploadSummaryPhoto(reportId, file)
-                })
+                if (files.length > 0)
+                  void run(async () => {
+                    for (const file of files) await uploadSummaryPhoto(reportId, file)
+                  })
               }}
             />
             <Button size="sm" loading={busy} disabled={full} onClick={() => input.current?.click()}>
@@ -74,9 +88,13 @@ export function SummaryPhotos({ reportId, photos, editable }: Props) {
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'sm' })}>
         {error && <Alert>{error}</Alert>}
         {!reportId ? (
-          <p className={css({ fontSize: 'sm', color: 'fg.subtle' })}>下書きを保存すると追加できます</p>
+          <p className={css({ fontSize: 'sm', color: 'fg.subtle' })}>
+            下書きを保存すると追加できます
+          </p>
         ) : photos.length === 0 ? (
-          <p className={css({ fontSize: 'sm', color: 'fg.subtle' })}>SNS使用許可の出ている写真だけを追加してください</p>
+          <p className={css({ fontSize: 'sm', color: 'fg.subtle' })}>
+            SNS使用許可の出ている写真だけを追加してください
+          </p>
         ) : (
           <ul className={gridStyle}>
             {photos.map((fileName) => (
@@ -87,7 +105,10 @@ export function SummaryPhotos({ reportId, photos, editable }: Props) {
                     size="sm"
                     variant="secondary"
                     disabled={busy}
-                    onClick={() => confirm('この写真を削除しますか？') && void run(() => deleteSummaryPhoto(reportId, fileName))}
+                    onClick={() =>
+                      confirm('この写真を削除しますか？') &&
+                      void run(() => deleteSummaryPhoto(reportId, fileName))
+                    }
                     className={css({ position: 'absolute', top: 'xs', right: 'xs', px: '6px' })}
                     aria-label="写真を削除"
                   >

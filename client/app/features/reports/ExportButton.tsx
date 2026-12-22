@@ -19,7 +19,10 @@ export function ExportButton({ eventId, reportId, zipName = '活動報告書.zip
   const run = async () => {
     setBusy(true)
     try {
-      const count = await exportReports({ ...(eventId && { eventId }), ...(reportId && { reportId }) }, zipName)
+      const count = await exportReports(
+        { ...(eventId && { eventId }), ...(reportId && { reportId }) },
+        zipName,
+      )
       if (count === 0) alert('承認済みの報告書はまだありません')
     } catch (error) {
       alert(error instanceof ApiError ? error.message : '書き出せませんでした')

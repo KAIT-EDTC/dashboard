@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { ANNUAL_REPORT_FIELD_LABELS, ANNUAL_REPORT_LIMITS, type AnnualReportField } from '../annual-reports'
+import {
+  ANNUAL_REPORT_FIELD_LABELS,
+  ANNUAL_REPORT_LIMITS,
+  type AnnualReportField,
+} from '../annual-reports'
 import { DIVISIONS } from '../divisions'
 import { countChars } from '../reports'
 
@@ -10,11 +14,17 @@ const draftText = (field: AnnualReportField) =>
   z
     .string()
     .trim()
-    .refine((v) => countChars(v) <= max, `${ANNUAL_REPORT_FIELD_LABELS[field]}は${max}文字以内にしてください`)
+    .refine(
+      (v) => countChars(v) <= max,
+      `${ANNUAL_REPORT_FIELD_LABELS[field]}は${max}文字以内にしてください`,
+    )
 
 /** 提出。最低文字数も確認する */
 const submitText = (field: AnnualReportField) =>
-  draftText(field).refine((v) => countChars(v) >= min, `${ANNUAL_REPORT_FIELD_LABELS[field]}は${min}文字以上書いてください`)
+  draftText(field).refine(
+    (v) => countChars(v) >= min,
+    `${ANNUAL_REPORT_FIELD_LABELS[field]}は${min}文字以上書いてください`,
+  )
 
 /** 下書き保存 */
 export const annualReportDraftSchema = z.object({
@@ -36,4 +46,6 @@ export const annualReportSubmitSchema = annualReportDraftSchema.extend({
 })
 
 /** 新しく作るとき（作成ページから）。期限を過ぎた年度の分も作れる */
-export const annualReportCreateSchema = annualReportDraftSchema.extend({ fiscalYear: z.number().int().min(2000).max(2100) })
+export const annualReportCreateSchema = annualReportDraftSchema.extend({
+  fiscalYear: z.number().int().min(2000).max(2100),
+})

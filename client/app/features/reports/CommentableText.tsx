@@ -72,9 +72,15 @@ export function segmentsOf(text: string, marks: Mark[]) {
   return sorted.slice(0, -1).map((start, i) => {
     const end = sorted[i + 1]
     const covering = marks.filter((m) => m.start < end && m.end > start)
-    const tone: Mark['tone'] | null = covering.some((m) => m.tone === 'selecting') ? 'selecting' : covering.length > 0 ? 'request' : null
+    const tone: Mark['tone'] | null = covering.some((m) => m.tone === 'selecting')
+      ? 'selecting'
+      : covering.length > 0
+        ? 'request'
+        : null
     // この区間で終わる印の番号は、区間の直後に出す
-    const numbers = marks.filter((m) => m.number !== undefined && m.end === end).map((m) => m.number as number)
+    const numbers = marks
+      .filter((m) => m.number !== undefined && m.end === end)
+      .map((m) => m.number as number)
     return { start, end, tone, numbers }
   })
 }
@@ -155,7 +161,13 @@ export function CommentableText({ text, marks = [], onRequest }: Props) {
         ref={ref}
         onMouseUp={handleSelect}
         onKeyUp={handleSelect}
-        className={css({ fontSize: 'sm', lineHeight: '1.9', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', cursor: onRequest ? 'text' : undefined })}
+        className={css({
+          fontSize: 'sm',
+          lineHeight: '1.9',
+          whiteSpace: 'pre-wrap',
+          overflowWrap: 'anywhere',
+          cursor: onRequest ? 'text' : undefined,
+        })}
       >
         {content}
       </div>
@@ -166,7 +178,17 @@ export function CommentableText({ text, marks = [], onRequest }: Props) {
           // ボタンを押してもテキストの選択が外れないようにする
           onMouseDown={(e) => e.preventDefault()}
           style={{ top: picked.top, left: picked.left }}
-          className={css({ position: 'absolute', zIndex: 10, display: 'flex', gap: '2px', p: '3px', bg: 'surface', borderWidth: '1px', borderRadius: 'lg', shadow: 'raised' })}
+          className={css({
+            position: 'absolute',
+            zIndex: 10,
+            display: 'flex',
+            gap: '2px',
+            p: '3px',
+            bg: 'surface',
+            borderWidth: '1px',
+            borderRadius: 'lg',
+            shadow: 'raised',
+          })}
         >
           <button type="button" className={toolbarButton} onClick={() => choose('comment')}>
             <MessageIcon size={14} />

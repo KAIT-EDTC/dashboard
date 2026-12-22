@@ -40,17 +40,27 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
     const keptIds = new Set<string>()
     for (const category of next) {
       if (!category.id) continue
-      if (!currentById.has(category.id)) throw badRequest('種類が見つかりません。画面を読み込み直してください')
+      if (!currentById.has(category.id))
+        throw badRequest('種類が見つかりません。画面を読み込み直してください')
       if (keptIds.has(category.id)) throw badRequest('同じ種類が重複しています')
       keptIds.add(category.id)
     }
-    const duplicated = next.map((category) => category.label).find((label, index, labels) => labels.indexOf(label) !== index)
+    const duplicated = next
+      .map((category) => category.label)
+      .find((label, index, labels) => labels.indexOf(label) !== index)
     if (duplicated) throw conflict(`同じ名前の種類があります: ${duplicated}`)
 
     const removed = current.filter((category) => !keptIds.has(category.id))
     for (const category of removed) {
-      const used = await db.select({ id: events.id }).from(events).where(eq(events.category, category.id)).all()
-      if (used.length > 0) throw conflict(`「${category.label}」は${used.length}件のイベントで使われているため削除できません`)
+      const used = await db
+        .select({ id: events.id })
+        .from(events)
+        .where(eq(events.category, category.id))
+        .all()
+      if (used.length > 0)
+        throw conflict(
+          `「${category.label}」は${used.length}件のイベントで使われているため削除できません`,
+        )
     }
 
     const renamed = new Set(
@@ -61,15 +71,27 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
     )
     // 名前の入れ替えなどでも一意制約に当たらないよう、先に仮の名前へ退避してから確定させる
     const statements = [
-      ...[...renamed].map((id) => db.update(eventCategories).set({ label: `__renaming__${id}` }).where(eq(eventCategories.id, id))),
-      ...removed.map((category) => db.delete(eventCategories).where(eq(eventCategories.id, category.id))),
+      ...[...renamed].map((id) =>
+        db
+          .update(eventCategories)
+          .set({ label: `__renaming__${id}` })
+          .where(eq(eventCategories.id, id)),
+      ),
+      ...removed.map((category) =>
+        db.delete(eventCategories).where(eq(eventCategories.id, category.id)),
+      ),
       ...next.map((category, index) =>
         category.id
           ? db
               .update(eventCategories)
               .set({ label: category.label, tone: category.tone, sortOrder: index })
               .where(eq(eventCategories.id, category.id))
-          : db.insert(eventCategories).values({ id: crypto.randomUUID(), label: category.label, tone: category.tone, sortOrder: index }),
+          : db.insert(eventCategories).values({
+              id: crypto.randomUUID(),
+              label: category.label,
+              tone: category.tone,
+              sortOrder: index,
+            }),
       ),
     ]
     await db.batch(statements as [(typeof statements)[number], ...typeof statements])

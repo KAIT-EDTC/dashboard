@@ -9,18 +9,49 @@ import type { FormErrors } from '~/lib/form'
 import { DivisionPicker } from './DivisionPicker'
 import { NameFields } from './NameFields'
 
-export function ProfileForm({ user, errors, submitting }: { user: CurrentUser; errors?: FormErrors; submitting: boolean }) {
+export function ProfileForm({
+  user,
+  errors,
+  submitting,
+}: {
+  user: CurrentUser
+  errors?: FormErrors
+  submitting: boolean
+}) {
   const fieldErrors = errors?.fieldErrors ?? {}
   const stack = css({ display: 'flex', flexDirection: 'column', gap: 'md' })
   return (
-    <Form method="post" className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '760px' })}>
+    <Form
+      method="post"
+      className={css({ display: 'flex', flexDirection: 'column', gap: 'lg', maxW: '760px' })}
+    >
       {errors?.error && <Alert>{errors.error}</Alert>}
 
       <Card title="自己紹介（メンバーに公開されます）">
         <div className={stack}>
-          <TextField label="呼び名" name="nickname" defaultValue={user.nickname} placeholder="例: たろう" error={fieldErrors.nickname} hint="メンバー一覧で名前の横に表示されます" />
-          <TextField label="ひとこと" name="headline" defaultValue={user.headline} placeholder="例: ロボットと電子工作が好きです" error={fieldErrors.headline} />
-          <TextareaField label="自己紹介" name="bio" rows={6} defaultValue={user.bio} error={fieldErrors.bio} placeholder="活動で頑張りたいこと、得意なこと、最近ハマっていることなど" />
+          <TextField
+            label="呼び名"
+            name="nickname"
+            defaultValue={user.nickname}
+            placeholder="例: たろう"
+            error={fieldErrors.nickname}
+            hint="メンバー一覧で名前の横に表示されます"
+          />
+          <TextField
+            label="ひとこと"
+            name="headline"
+            defaultValue={user.headline}
+            placeholder="例: ロボットと電子工作が好きです"
+            error={fieldErrors.headline}
+          />
+          <TextareaField
+            label="自己紹介"
+            name="bio"
+            rows={6}
+            defaultValue={user.bio}
+            error={fieldErrors.bio}
+            placeholder="活動で頑張りたいこと、得意なこと、最近ハマっていることなど"
+          />
           <TextField
             label="興味・趣味"
             name="interests"
@@ -33,11 +64,41 @@ export function ProfileForm({ user, errors, submitting }: { user: CurrentUser; e
       </Card>
 
       <Card title="リンク">
-        <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', md: '1fr 1fr' }, gap: 'md' })}>
-          <TextField label="GitHub ユーザー名" name="links.github" defaultValue={user.links.github} placeholder="octocat" error={fieldErrors['links.github']} />
-          <TextField label="X ユーザー名" name="links.x" defaultValue={user.links.x} placeholder="edtc_kait" error={fieldErrors['links.x']} />
-          <TextField label="Instagram ユーザー名" name="links.instagram" defaultValue={user.links.instagram} error={fieldErrors['links.instagram']} />
-          <TextField label="Webサイト" name="links.website" type="url" defaultValue={user.links.website} placeholder="https://" error={fieldErrors['links.website']} />
+        <div
+          className={css({
+            display: 'grid',
+            gridTemplateColumns: { base: '1fr', md: '1fr 1fr' },
+            gap: 'md',
+          })}
+        >
+          <TextField
+            label="GitHub ユーザー名"
+            name="links.github"
+            defaultValue={user.links.github}
+            placeholder="octocat"
+            error={fieldErrors['links.github']}
+          />
+          <TextField
+            label="X ユーザー名"
+            name="links.x"
+            defaultValue={user.links.x}
+            placeholder="edtc_kait"
+            error={fieldErrors['links.x']}
+          />
+          <TextField
+            label="Instagram ユーザー名"
+            name="links.instagram"
+            defaultValue={user.links.instagram}
+            error={fieldErrors['links.instagram']}
+          />
+          <TextField
+            label="Webサイト"
+            name="links.website"
+            type="url"
+            defaultValue={user.links.website}
+            placeholder="https://"
+            error={fieldErrors['links.website']}
+          />
         </div>
       </Card>
 
@@ -46,7 +107,8 @@ export function ProfileForm({ user, errors, submitting }: { user: CurrentUser; e
           <NameFields defaultValue={user} errors={fieldErrors} />
           <DivisionPicker defaultValue={user.divisions} error={fieldErrors.divisions} />
           <p className={css({ fontSize: 'xs', color: 'fg.subtle' })}>
-            学籍番号 {user.studentId}（{user.faculty} {user.department}）は登録時にDiscordのニックネームから取得しています。
+            学籍番号 {user.studentId}（{user.faculty} {user.department}
+            ）は登録時にDiscordのニックネームから取得しています。
           </p>
         </div>
       </Card>

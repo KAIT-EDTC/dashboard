@@ -1,4 +1,11 @@
-import { REPORT_FIELD_LABELS, REPORT_LIMITS, REPORT_ROLE_MAX, reportSubmitSchema, type Division, type ReportStatus } from '@edtc/shared'
+import {
+  REPORT_FIELD_LABELS,
+  REPORT_LIMITS,
+  REPORT_ROLE_MAX,
+  reportSubmitSchema,
+  type Division,
+  type ReportStatus,
+} from '@edtc/shared'
 import { useState, type ReactNode } from 'react'
 import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
@@ -8,13 +15,21 @@ import type { FormErrors } from '~/lib/form'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
 import { sameContent, type ReportContent } from './content'
-import { DivisionApproverFields, FormAlerts, SubmitCard, useAutosaveOnLeave, useRevisionRequests, type ReportIntent } from './form-parts'
+import {
+  DivisionApproverFields,
+  FormAlerts,
+  SubmitCard,
+  useAutosaveOnLeave,
+  useRevisionRequests,
+  type ReportIntent,
+} from './form-parts'
 import { RatingInput } from './Rating'
 import { ReportInfo } from './ReportInfo'
 import type { ApproverCandidate, ReportContext, ReportReview } from './types'
 
 export type { ReportIntent } from './form-parts'
-export type ReportActionData = (FormErrors & { intent: ReportIntent }) | { ok: true; intent: ReportIntent }
+export type ReportActionData =
+  (FormErrors & { intent: ReportIntent }) | { ok: true; intent: ReportIntent }
 
 /** 活動報告書の、範囲コメントできる項目 */
 type ActivityField = 'content' | 'reflection' | 'notes'
@@ -39,12 +54,27 @@ type Props = {
   autosave: Autosave
 }
 
-export function ReportForm({ context, initial, status, divisions, canDelete, rejection, aside, isLeader, approvers, autosave }: Props) {
+export function ReportForm({
+  context,
+  initial,
+  status,
+  divisions,
+  canDelete,
+  rejection,
+  aside,
+  isLeader,
+  approvers,
+  autosave,
+}: Props) {
   const [content, setContent] = useState<ReportContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
-  const pendingIntent = fetcher.state === 'idle' ? null : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
+  const pendingIntent =
+    fetcher.state === 'idle'
+      ? null
+      : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
   const dirty = !sameContent(content, initial)
-  const fieldErrors = fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
+  const fieldErrors =
+    fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
   const check = reportSubmitSchema.safeParse(content)
   const problems = [
     ...new Set([
@@ -54,7 +84,8 @@ export function ReportForm({ context, initial, status, divisions, canDelete, rej
   ]
   const rejected = status === 'rejected' && !!rejection
 
-  const set = <K extends keyof ReportContent>(key: K, value: ReportContent[K]) => setContent((prev) => ({ ...prev, [key]: value }))
+  const set = <K extends keyof ReportContent>(key: K, value: ReportContent[K]) =>
+    setContent((prev) => ({ ...prev, [key]: value }))
   const leave = useAutosaveOnLeave({ dirty, idle: fetcher.state === 'idle', content, autosave })
   const send = (intent: ReportIntent) => {
     if (intent === 'save') leave.clearError()
@@ -65,7 +96,10 @@ export function ReportForm({ context, initial, status, divisions, canDelete, rej
     value: (field) => content[field],
     update: (field, value) => set(field, value),
   })
-  const field = (name: ActivityField, props: { rows: number; placeholder: string; required?: boolean; min?: number; max: number }) =>
+  const field = (
+    name: ActivityField,
+    props: { rows: number; placeholder: string; required?: boolean; min?: number; max: number },
+  ) =>
     textarea(name, {
       label: REPORT_FIELD_LABELS[name],
       rows: props.rows,
@@ -80,10 +114,21 @@ export function ReportForm({ context, initial, status, divisions, canDelete, rej
       <FormAlerts
         autosave={leave}
         rejection={rejected ? rejection : undefined}
-        error={fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined}
+        error={
+          fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
+            ? fetcher.data.error
+            : undefined
+        }
       />
 
-      <div className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', xl: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 'lg', alignItems: 'start' })}>
+      <div
+        className={css({
+          display: 'grid',
+          gridTemplateColumns: { base: '1fr', xl: 'minmax(0, 3fr) minmax(0, 2fr)' },
+          gap: 'lg',
+          alignItems: 'start',
+        })}
+      >
         <Card title="報告内容">
           <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
             <DivisionApproverFields
@@ -104,15 +149,43 @@ export function ReportForm({ context, initial, status, divisions, canDelete, rej
               required
               error={fieldErrors.role}
             />
-            {field('content', { rows: 5, required: true, placeholder: '計画していた活動内容（担当する作業・進行など）', max: REPORT_LIMITS.content.max })}
-            {field('reflection', { rows: 10, required: true, placeholder: '準備段階でなにを行ったか・計画とどう違ったか・反省点・次回に向けて', min: REPORT_LIMITS.reflection.min, max: REPORT_LIMITS.reflection.max })}
-            <RatingInput label={REPORT_FIELD_LABELS.rating} value={content.rating} onChange={(rating) => set('rating', rating)} error={fieldErrors.rating} />
-            {field('notes', { rows: 3, placeholder: '次回の担当者への引き継ぎ、忘れ物、備品の不具合など（任意）', max: REPORT_LIMITS.notes.max })}
+            {field('content', {
+              rows: 5,
+              required: true,
+              placeholder: '計画していた活動内容（担当する作業・進行など）',
+              max: REPORT_LIMITS.content.max,
+            })}
+            {field('reflection', {
+              rows: 10,
+              required: true,
+              placeholder: '準備段階でなにを行ったか・計画とどう違ったか・反省点・次回に向けて',
+              min: REPORT_LIMITS.reflection.min,
+              max: REPORT_LIMITS.reflection.max,
+            })}
+            <RatingInput
+              label={REPORT_FIELD_LABELS.rating}
+              value={content.rating}
+              onChange={(rating) => set('rating', rating)}
+              error={fieldErrors.rating}
+            />
+            {field('notes', {
+              rows: 3,
+              placeholder: '次回の担当者への引き継ぎ、忘れ物、備品の不具合など（任意）',
+              max: REPORT_LIMITS.notes.max,
+            })}
           </div>
         </Card>
 
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-          <SubmitCard status={status} dirty={dirty} canDelete={canDelete} pendingIntent={pendingIntent} problems={problems} resubmit={rejected} onSend={send} />
+          <SubmitCard
+            status={status}
+            dirty={dirty}
+            canDelete={canDelete}
+            pendingIntent={pendingIntent}
+            problems={problems}
+            resubmit={rejected}
+            onSend={send}
+          />
           {aside}
           <ReportInfo context={context} />
         </div>

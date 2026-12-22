@@ -79,7 +79,10 @@ export const githubWebhookRoute = new Hono<AppEnv>().post('/', async (c) => {
       runInBackground(c, notifyPublished(c.env, db, summary, post.articleId))
       if (post.branch) {
         const branch = post.branch
-        runInBackground(c, BlogPublisher.create(c.env, db).then((publisher) => publisher.deleteBranch(branch)))
+        runInBackground(
+          c,
+          BlogPublisher.create(c.env, db).then((publisher) => publisher.deleteBranch(branch)),
+        )
       }
     } else {
       // 公開済み記事の修正PRが閉じられた場合は公開済みに戻す
@@ -96,7 +99,8 @@ export const githubWebhookRoute = new Hono<AppEnv>().post('/', async (c) => {
     const { action, pull_request: pr, review } = payload as ReviewPayload
     if (action !== 'submitted' || review.user.type === 'Bot') return c.json({ ok: true })
     const kind = review.state.toLowerCase()
-    if (kind !== 'approved' && kind !== 'changes_requested' && kind !== 'commented') return c.json({ ok: true })
+    if (kind !== 'approved' && kind !== 'changes_requested' && kind !== 'commented')
+      return c.json({ ok: true })
     // 本文のないコメントレビューは行コメントのみなので、個別の通知は送らない
     if (kind === 'commented' && !review.body?.trim()) return c.json({ ok: true })
 
@@ -117,7 +121,8 @@ export const githubWebhookRoute = new Hono<AppEnv>().post('/', async (c) => {
 
   if (event === 'issue_comment') {
     const { action, issue, comment } = payload as IssueCommentPayload
-    if (action !== 'created' || !issue.pull_request || comment.user.type === 'Bot') return c.json({ ok: true })
+    if (action !== 'created' || !issue.pull_request || comment.user.type === 'Bot')
+      return c.json({ ok: true })
     const post = await findPostByPr(db, issue.number)
     if (post) {
       runInBackground(

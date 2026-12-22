@@ -45,4 +45,5 @@ type NamedMember = { lastName: string; firstName: string; nickname?: string }
 export const fullName = (m: NamedMember) => `${m.lastName} ${m.firstName}`
 
 /** 呼び名があれば「山田 太郎（たろう）」 */
-export const displayName = (m: NamedMember) => (m.nickname ? `${fullName(m)}（${m.nickname}）` : fullName(m))
+export const displayName = (m: NamedMember) =>
+  m.nickname ? `${fullName(m)}（${m.nickname}）` : fullName(m)

@@ -1,21 +1,44 @@
 import { and, asc, eq, isNotNull, ne, or } from 'drizzle-orm'
-import { canApproveStep, isOfficer, positionLabels, type ApprovalStep, type Division } from '@edtc/shared'
+import {
+  canApproveStep,
+  isOfficer,
+  positionLabels,
+  type ApprovalStep,
+  type Division,
+} from '@edtc/shared'
 import { memberSummaryColumns, type Db } from '../../db'
 import { activityReports, eventParticipants, users } from '../../db/schema'
 
 /** 報告書の対象: 参加と回答した人か、当日出席した人 */
-export const isTargetParticipant = or(eq(eventParticipants.status, 'going'), eq(eventParticipants.attended, true))
+export const isTargetParticipant = or(
+  eq(eventParticipants.status, 'going'),
+  eq(eventParticipants.attended, true),
+)
 
 /** isTargetParticipant と同じ条件を、読み込んだ参加者に当てはめる */
-export const isReportTarget = (participant: Pick<typeof eventParticipants.$inferSelect, 'status' | 'attended'>) =>
-  participant.status === 'going' || participant.attended
+export const isReportTarget = (
+  participant: Pick<typeof eventParticipants.$inferSelect, 'status' | 'attended'>,
+) => participant.status === 'going' || participant.attended
 
 /** イベント詳細に載せる承認済みの報告書（伝言事項は連絡事項として表示する） */
 export function approvedReportsOf(db: Db, eventId: string) {
   return db.query.activityReports.findMany({
-    columns: { id: true, authorId: true, division: true, role: true, content: true, rating: true, notes: true, approvedAt: true },
+    columns: {
+      id: true,
+      authorId: true,
+      division: true,
+      role: true,
+      content: true,
+      rating: true,
+      notes: true,
+      approvedAt: true,
+    },
     with: { author: { columns: memberSummaryColumns } },
-    where: and(eq(activityReports.eventId, eventId), eq(activityReports.kind, 'activity'), eq(activityReports.status, 'approved')),
+    where: and(
+      eq(activityReports.eventId, eventId),
+      eq(activityReports.kind, 'activity'),
+      eq(activityReports.status, 'approved'),
+    ),
     orderBy: asc(activityReports.submittedAt),
   })
 }
@@ -25,7 +48,13 @@ export function myReportOf(db: Db, eventId: string, userId: string) {
   return db
     .select({ id: activityReports.id, status: activityReports.status })
     .from(activityReports)
-    .where(and(eq(activityReports.eventId, eventId), eq(activityReports.authorId, userId), eq(activityReports.kind, 'activity')))
+    .where(
+      and(
+        eq(activityReports.eventId, eventId),
+        eq(activityReports.authorId, userId),
+        eq(activityReports.kind, 'activity'),
+      ),
+    )
     .get()
 }
 
@@ -54,7 +83,16 @@ export async function summaryMembersOf(db: Db, eventId: string) {
   const [participants, reports] = await Promise.all([
     db.query.eventParticipants.findMany({
       columns: { userId: true },
-      with: { user: { columns: { ...memberSummaryColumns, lastNameKana: true, firstNameKana: true, studentId: true } } },
+      with: {
+        user: {
+          columns: {
+            ...memberSummaryColumns,
+            lastNameKana: true,
+            firstNameKana: true,
+            studentId: true,
+          },
+        },
+      },
       where: and(eq(eventParticipants.eventId, eventId), isTargetParticipant),
       orderBy: asc(eventParticipants.createdAt),
     }),
@@ -70,7 +108,10 @@ export async function summaryMembersOf(db: Db, eventId: string) {
       .from(activityReports)
       .where(and(eq(activityReports.eventId, eventId), eq(activityReports.kind, 'activity'))),
   ])
-  return participants.map((p) => ({ user: p.user, report: reports.find((r) => r.authorId === p.userId && r.status !== 'draft') ?? null }))
+  return participants.map((p) => ({
+    user: p.user,
+    report: reports.find((r) => r.authorId === p.userId && r.status !== 'draft') ?? null,
+  }))
 }
 export type SummaryMember = Awaited<ReturnType<typeof summaryMembersOf>>[number]
 
@@ -80,7 +121,9 @@ export type SummaryMember = Awaited<ReturnType<typeof summaryMembersOf>>[number]
  */
 export function submissionProgress(members: SummaryMember[], writerId: string | null) {
   const required = members.filter((m) => m.user.id !== writerId)
-  const submitted = required.filter((m) => m.report?.status === 'submitted' || m.report?.status === 'approved').length
+  const submitted = required.filter(
+    (m) => m.report?.status === 'submitted' || m.report?.status === 'approved',
+  ).length
   return { submitted, total: required.length }
 }
 
@@ -119,6 +162,9 @@ export async function approverCandidatesFor(db: Db, userId: string) {
   const leaders = await leadersExcept(db, userId)
   return leaders
     .filter(isOfficer)
-    .map(({ headOf, officer, ...member }) => ({ ...member, positions: positionLabels({ headOf, officer }) }))
+    .map(({ headOf, officer, ...member }) => ({
+      ...member,
+      positions: positionLabels({ headOf, officer }),
+    }))
     .sort((a, b) => a.positions.join().localeCompare(b.positions.join(), 'ja'))
 }

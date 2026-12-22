@@ -40,9 +40,14 @@ export const users = sqliteTable('users', {
   discordUsername: text('discord_username').notNull(),
   discordAvatar: text('discord_avatar'),
   /** 管理者がダッシュボードの「ユーザー管理」で変更する。最初に登録した人は管理者になる */
-  role: text('role', { enum: ['member', 'admin'] }).notNull().default('member'),
+  role: text('role', { enum: ['member', 'admin'] })
+    .notNull()
+    .default('member'),
   /** 部長を務める部署。管理者が「ユーザー管理」で決める */
-  headOf: text('head_of', { mode: 'json' }).$type<Division[]>().notNull().default(sql`'[]'`),
+  headOf: text('head_of', { mode: 'json' })
+    .$type<Division[]>()
+    .notNull()
+    .default(sql`'[]'`),
   /** 代表・本部長。管理者が「ユーザー管理」で決める */
   officer: text('officer', { enum: OFFICERS }),
 
@@ -59,8 +64,14 @@ export const users = sqliteTable('users', {
   nickname: text('nickname').notNull().default(''),
   headline: text('headline').notNull().default(''),
   bio: text('bio').notNull().default(''),
-  interests: text('interests', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
-  links: text('links', { mode: 'json' }).$type<ProfileLinks>().notNull().default(sql`'{}'`),
+  interests: text('interests', { mode: 'json' })
+    .$type<string[]>()
+    .notNull()
+    .default(sql`'[]'`),
+  links: text('links', { mode: 'json' })
+    .$type<ProfileLinks>()
+    .notNull()
+    .default(sql`'{}'`),
 
   ...timestamps,
 })
@@ -120,7 +131,6 @@ export const blogPosts = sqliteTable(
   (t) => [index('blog_posts_author_idx').on(t.authorId), index('blog_posts_pr_idx').on(t.prNumber)],
 )
 
-
 /** イベントの種類（活動・ミーティングなど）。名前を変えても id は変わらない */
 export const eventCategories = sqliteTable('event_categories', {
   id: text('id').primaryKey(),
@@ -130,7 +140,6 @@ export const eventCategories = sqliteTable('event_categories', {
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: timestamps.createdAt,
 })
-
 
 /** ブログ提出時にDiscordでメンションするレビュー担当。管理者が「ユーザー管理」で選ぶ */
 export const blogReviewers = sqliteTable('blog_reviewers', {
@@ -156,7 +165,9 @@ export const notificationSettings = sqliteTable('notification_settings', {
   onBlogClosed: integer('on_blog_closed', { mode: 'boolean' }).notNull().default(true),
   onBlogFeedback: integer('on_blog_feedback', { mode: 'boolean' }).notNull().default(true),
   /** 活動報告書の通知（チャンネルではなく、関係者へのDM） */
-  onReportReviewRequested: integer('on_report_review_requested', { mode: 'boolean' }).notNull().default(true),
+  onReportReviewRequested: integer('on_report_review_requested', { mode: 'boolean' })
+    .notNull()
+    .default(true),
   onReportReviewed: integer('on_report_reviewed', { mode: 'boolean' }).notNull().default(true),
   updatedAt: timestamps.updatedAt,
 })
@@ -235,10 +246,16 @@ export const eventParticipants = sqliteTable(
     /** 参加費の支払い（主催者が記録） */
     paid: integer('paid', { mode: 'boolean' }).notNull().default(false),
     /** 入っているシフトの中で出られない時間（1時間ごとの枠の開始 YYYY-MM-DDTHH:00）。本人が指定する */
-    unavailable: text('unavailable', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    unavailable: text('unavailable', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
     ...timestamps,
   },
-  (t) => [primaryKey({ columns: [t.eventId, t.userId] }), index('event_participants_user_idx').on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index('event_participants_user_idx').on(t.userId),
+  ],
 )
 
 export const eventItems = sqliteTable(
@@ -257,7 +274,10 @@ export const eventItems = sqliteTable(
     prepared: integer('prepared', { mode: 'boolean' }).notNull().default(false),
     createdAt: timestamps.createdAt,
   },
-  (t) => [index('event_items_event_idx').on(t.eventId), index('event_items_assignee_idx').on(t.assigneeId)],
+  (t) => [
+    index('event_items_event_idx').on(t.eventId),
+    index('event_items_assignee_idx').on(t.assigneeId),
+  ],
 )
 
 /** イベントの添付ファイル。実体は R2（r2Key）にあり、ここにはメタデータだけを持つ */
@@ -309,7 +329,10 @@ export const eventShiftMembers = sqliteTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     createdAt: timestamps.createdAt,
   },
-  (t) => [primaryKey({ columns: [t.shiftId, t.userId] }), index('event_shift_members_user_idx').on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.shiftId, t.userId] }),
+    index('event_shift_members_user_idx').on(t.userId),
+  ],
 )
 
 /**
@@ -337,7 +360,10 @@ export const eventTargetUsers = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
   },
-  (t) => [primaryKey({ columns: [t.eventId, t.userId] }), index('event_target_users_user_idx').on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index('event_target_users_user_idx').on(t.userId),
+  ],
 )
 
 // ---------------------------------------------------------------------------
@@ -377,7 +403,10 @@ export const activityReports = sqliteTable(
     /** 主催か参加か */
     hosting: text('hosting', { enum: HOSTINGS }),
     /** 参加者ごとの自己分析（評価は各自の活動報告書のものを使う） */
-    analyses: text('analyses', { mode: 'json' }).$type<{ userId: string; text: string }[]>().notNull().default(sql`'[]'`),
+    analyses: text('analyses', { mode: 'json' })
+      .$type<{ userId: string; text: string }[]>()
+      .notNull()
+      .default(sql`'[]'`),
     /** 総評 */
     overview: text('overview').notNull().default(''),
     /** 所感 */
@@ -386,7 +415,10 @@ export const activityReports = sqliteTable(
     status: text('status', { enum: REPORT_STATUSES }).notNull().default('draft'),
     submittedAt: text('submitted_at'),
     /** 提出時に提出者の立場から決めた承認の流れ（部署長以外: 所属部署の部署長 / 部署長: 選んだ承認者） */
-    approvalSteps: text('approval_steps', { mode: 'json' }).$type<ApprovalStep[]>().notNull().default(sql`'[]'`),
+    approvalSteps: text('approval_steps', { mode: 'json' })
+      .$type<ApprovalStep[]>()
+      .notNull()
+      .default(sql`'[]'`),
     /** 部署長が選んだ承認者（自分以外の本部長・代表） */
     approverId: text('approver_id').references(() => users.id, { onDelete: 'set null' }),
     /** いま確認している段階（approvalSteps の位置）。差し戻されても進んだ段階は保つ */
@@ -398,7 +430,9 @@ export const activityReports = sqliteTable(
   (t) => [
     uniqueIndex('activity_reports_event_author_idx').on(t.eventId, t.authorId, t.kind),
     // まとめ報告書はイベントに1つ
-    uniqueIndex('activity_reports_event_summary_idx').on(t.eventId).where(sql`kind = 'summary'`),
+    uniqueIndex('activity_reports_event_summary_idx')
+      .on(t.eventId)
+      .where(sql`kind = 'summary'`),
     index('activity_reports_author_idx').on(t.authorId),
     index('activity_reports_status_division_idx').on(t.status, t.division),
   ],
@@ -489,7 +523,10 @@ export const annualReports = sqliteTable(
     status: text('status', { enum: REPORT_STATUSES }).notNull().default('draft'),
     submittedAt: text('submitted_at'),
     /** 提出時に提出者の立場から決めた承認の流れ（部員: 部署長 / 役職者: 選んだ承認者） */
-    approvalSteps: text('approval_steps', { mode: 'json' }).$type<ApprovalStep[]>().notNull().default(sql`'[]'`),
+    approvalSteps: text('approval_steps', { mode: 'json' })
+      .$type<ApprovalStep[]>()
+      .notNull()
+      .default(sql`'[]'`),
     /** 役職者が選んだ承認者（自分以外の部署長・本部長・代表） */
     approverId: text('approver_id').references(() => users.id, { onDelete: 'set null' }),
     /** いま確認している段階（approvalSteps の位置）。差し戻されても進んだ段階は保つ */
@@ -560,7 +597,10 @@ export const eventLightReports = sqliteTable(
     body: text('body').notNull(),
     ...timestamps,
   },
-  (t) => [primaryKey({ columns: [t.eventId, t.userId] }), index('event_light_reports_user_idx').on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index('event_light_reports_user_idx').on(t.userId),
+  ],
 )
 
 // ---------------------------------------------------------------------------
@@ -632,33 +672,61 @@ export const eventShiftMembersRelations = relations(eventShiftMembers, ({ one })
 
 export const activityReportsRelations = relations(activityReports, ({ one, many }) => ({
   event: one(events, { fields: [activityReports.eventId], references: [events.id] }),
-  author: one(users, { fields: [activityReports.authorId], references: [users.id], relationName: 'reportAuthor' }),
-  approver: one(users, { fields: [activityReports.approverId], references: [users.id], relationName: 'reportApprover' }),
+  author: one(users, {
+    fields: [activityReports.authorId],
+    references: [users.id],
+    relationName: 'reportAuthor',
+  }),
+  approver: one(users, {
+    fields: [activityReports.approverId],
+    references: [users.id],
+    relationName: 'reportApprover',
+  }),
   reviews: many(activityReportReviews),
 }))
 
 export const activityReportReviewsRelations = relations(activityReportReviews, ({ one, many }) => ({
-  report: one(activityReports, { fields: [activityReportReviews.reportId], references: [activityReports.id] }),
+  report: one(activityReports, {
+    fields: [activityReportReviews.reportId],
+    references: [activityReports.id],
+  }),
   reviewer: one(users, { fields: [activityReportReviews.reviewerId], references: [users.id] }),
   comments: many(activityReportComments),
 }))
 
 export const activityReportCommentsRelations = relations(activityReportComments, ({ one }) => ({
-  review: one(activityReportReviews, { fields: [activityReportComments.reviewId], references: [activityReportReviews.id] }),
+  review: one(activityReportReviews, {
+    fields: [activityReportComments.reviewId],
+    references: [activityReportReviews.id],
+  }),
 }))
 
 export const annualReportsRelations = relations(annualReports, ({ one, many }) => ({
-  author: one(users, { fields: [annualReports.authorId], references: [users.id], relationName: 'annualReportAuthor' }),
-  approver: one(users, { fields: [annualReports.approverId], references: [users.id], relationName: 'annualReportApprover' }),
+  author: one(users, {
+    fields: [annualReports.authorId],
+    references: [users.id],
+    relationName: 'annualReportAuthor',
+  }),
+  approver: one(users, {
+    fields: [annualReports.approverId],
+    references: [users.id],
+    relationName: 'annualReportApprover',
+  }),
   reviews: many(annualReportReviews),
 }))
 
 export const annualReportReviewsRelations = relations(annualReportReviews, ({ one, many }) => ({
-  report: one(annualReports, { fields: [annualReportReviews.reportId], references: [annualReports.id] }),
+  report: one(annualReports, {
+    fields: [annualReportReviews.reportId],
+    references: [annualReports.id],
+  }),
   reviewer: one(users, { fields: [annualReportReviews.reviewerId], references: [users.id] }),
   comments: many(annualReportComments),
 }))
 
 export const annualReportCommentsRelations = relations(annualReportComments, ({ one }) => ({
-  review: one(annualReportReviews, { fields: [annualReportComments.reviewId], references: [annualReportReviews.id] }),
+  review: one(annualReportReviews, {
+    fields: [annualReportComments.reviewId],
+    references: [annualReportReviews.id],
+  }),
 }))

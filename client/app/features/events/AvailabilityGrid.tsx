@@ -35,10 +35,15 @@ export function AvailabilityGrid({ shift, unavailable }: Props) {
     setDraftState(next)
   }
   // 保存中は送った内容を表示して、すぐに反映されたように見せる
-  const pending = fetcher.formData ? new Set(fetcher.formData.getAll('unavailable').map(String)) : null
+  const pending = fetcher.formData
+    ? new Set(fetcher.formData.getAll('unavailable').map(String))
+    : null
   const current = pending ?? new Set(unavailable)
   const off = draft ?? current
-  const error = fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
+  const error =
+    fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
+      ? fetcher.data.error
+      : undefined
 
   const save = (next: Set<string>) => {
     const form = new FormData()
@@ -66,7 +71,12 @@ export function AvailabilityGrid({ shift, unavailable }: Props) {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     const base = new Set(current)
-    drag.current = { anchor: slot, mode: base.has(slot) ? 'remove' : 'add', base, pointerId: e.pointerId }
+    drag.current = {
+      anchor: slot,
+      mode: base.has(slot) ? 'remove' : 'add',
+      base,
+      pointerId: e.pointerId,
+    }
     apply(slot)
   }
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -139,7 +149,12 @@ export function AvailabilityGrid({ shift, unavailable }: Props) {
                     outline: 'none',
                     _focusVisible: { shadow: 'focus' },
                   },
-                  isOff && { bg: 'danger.subtle', color: 'danger.fg', borderColor: 'danger.fg', textDecoration: 'line-through' },
+                  isOff && {
+                    bg: 'danger.subtle',
+                    color: 'danger.fg',
+                    borderColor: 'danger.fg',
+                    textDecoration: 'line-through',
+                  },
                 )}
               >
                 {hour}時

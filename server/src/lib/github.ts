@@ -25,10 +25,18 @@ export class GitHubError extends Error {
 /** 鍵は PKCS#8 DER の base64で受け取る。*/
 async function importPrivateKey(base64Der: string): Promise<CryptoKey> {
   if (base64Der.includes('BEGIN')) {
-    throw new Error('GITHUB_APP_PRIVATE_KEY は PEM ではなく PKCS#8 DER の base64 で設定してください')
+    throw new Error(
+      'GITHUB_APP_PRIVATE_KEY は PEM ではなく PKCS#8 DER の base64 で設定してください',
+    )
   }
   const der = Uint8Array.from(atob(base64Der.trim()), (ch) => ch.charCodeAt(0))
-  return crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
+  return crypto.subtle.importKey(
+    'pkcs8',
+    der,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
 }
 
 async function createAppJwt(appId: string, privateKey: string): Promise<string> {
@@ -38,7 +46,13 @@ async function createAppJwt(appId: string, privateKey: string): Promise<string> 
   return sign({ iat: now - 60, exp: now + 9 * 60, iss: appId }, key, 'RS256')
 }
 
-async function rawRequest<T>(token: string, scheme: 'Bearer' | 'token', method: string, path: string, body?: unknown) {
+async function rawRequest<T>(
+  token: string,
+  scheme: 'Bearer' | 'token',
+  method: string,
+  path: string,
+  body?: unknown,
+) {
   const res = await fetch(`${API}${path}`, {
     method,
     headers: {
@@ -58,7 +72,10 @@ async function rawRequest<T>(token: string, scheme: 'Bearer' | 'token', method: 
     } catch {
       // JSONでなければ本文をそのまま使う
     }
-    throw new GitHubError(res.status, `GitHub API ${method} ${path} failed (${res.status}): ${message}`)
+    throw new GitHubError(
+      res.status,
+      `GitHub API ${method} ${path} failed (${res.status}): ${message}`,
+    )
   }
   return (res.status === 204 ? undefined : await res.json()) as T
 }
@@ -67,14 +84,23 @@ async function rawRequest<T>(token: string, scheme: 'Bearer' | 'token', method: 
 let cachedToken: { repo: string; token: string; expiresAt: number } | undefined
 
 async function installationToken(env: Bindings): Promise<string> {
-  if (cachedToken && cachedToken.repo === env.BLOG_REPO && cachedToken.expiresAt - Date.now() > 5 * 60_000) {
+  if (
+    cachedToken &&
+    cachedToken.repo === env.BLOG_REPO &&
+    cachedToken.expiresAt - Date.now() > 5 * 60_000
+  ) {
     return cachedToken.token
   }
   if (!env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) {
     throw new Error('GitHub App が設定されていません (GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY)')
   }
   const jwt = await createAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY)
-  const installation = await rawRequest<{ id: number }>(jwt, 'Bearer', 'GET', `/repos/${env.BLOG_REPO}/installation`)
+  const installation = await rawRequest<{ id: number }>(
+    jwt,
+    'Bearer',
+    'GET',
+    `/repos/${env.BLOG_REPO}/installation`,
+  )
   const { token, expires_at } = await rawRequest<{ token: string; expires_at: string }>(
     jwt,
     'Bearer',
@@ -95,7 +121,8 @@ export async function createRepoClient(env: Bindings): Promise<GitHubRepoClient>
   const token = await installationToken(env)
   return {
     repo: env.BLOG_REPO,
-    request: (method, path, body) => rawRequest(token, 'token', method, `/repos/${env.BLOG_REPO}${path}`, body),
+    request: (method, path, body) =>
+      rawRequest(token, 'token', method, `/repos/${env.BLOG_REPO}${path}`, body),
   }
 }
 
@@ -114,7 +141,11 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-export async function verifyWebhookSignature(secret: string, body: string, signature: string | undefined) {
+export async function verifyWebhookSignature(
+  secret: string,
+  body: string,
+  signature: string | undefined,
+) {
   if (!signature?.startsWith('sha256=')) return false
   const key = await crypto.subtle.importKey(
     'raw',
