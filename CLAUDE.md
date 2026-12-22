@@ -12,7 +12,8 @@ EDTC メンバー専用ダッシュボード。イベント・出欠、活動報
 npm install                 # 依存関係 + pre-commit フック（secretlint）+ client の Panda codegen
 npm run dev                 # client (http://localhost:5173) と server (wrangler dev, http://localhost:8787) を同時に起動
 npm run typecheck           # 全ワークスペース。client は react-router typegen のあと tsc
-npm run lint                # ESLint
+npm run lint                # ESLint と Prettier の確認
+npm run format              # Prettier で整形する（1 行 100 文字まで）
 npm run build               # client のビルド（server は wrangler がバンドルする）
 npm run typecheck -w server # ワークスペース単位で実行する場合
 ```
