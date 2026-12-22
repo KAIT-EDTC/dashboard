@@ -468,14 +468,10 @@ function createServer(api: Api) {
 }
 
 /** API のレスポンスをツールの結果にする。失敗したら API のエラーメッセージ（日本語）をそのまま AI に見せる */
-async function buildToolResult(response: {
-  ok: boolean
-  status: number
-  json(): Promise<unknown>
-}) {
-  const body: unknown = await response.json()
-  if (!response.ok) {
-    const text = formatApiError(body, response.status)
+async function buildToolResult(res: { ok: boolean; status: number; json(): Promise<unknown> }) {
+  const body: unknown = await res.json()
+  if (!res.ok) {
+    const text = formatApiError(body, res.status)
     return { isError: true, content: [{ type: 'text' as const, text }] }
   }
 

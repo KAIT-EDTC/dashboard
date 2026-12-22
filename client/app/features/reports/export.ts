@@ -76,8 +76,8 @@ function fillTemplate(template: XlsxFiles, report: ExportedReport): Uint8Array {
 
 /** 様式（.xlsx）を読み込んで展開する。.xlsx の中身は、XML などをまとめた zip になっている */
 async function loadTemplate(url: string): Promise<XlsxFiles> {
-  const response = await fetch(url)
-  return unzipSync(new Uint8Array(await response.arrayBuffer()))
+  const res = await fetch(url)
+  return unzipSync(new Uint8Array(await res.arrayBuffer()))
 }
 
 async function prepareReportFiles(reports: ExportedReport[]): Promise<ExportFile[]> {

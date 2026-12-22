@@ -49,7 +49,7 @@ async function createAppJwt(appId: string, privateKey: string): Promise<string> 
 
 /** GitHub API に 1 回リクエストを送り、返ってきた JSON を返す。失敗したら GitHubError を投げる */
 async function sendRequest<T>(token: string, method: string, path: string, body?: unknown) {
-  const response = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(`${API_URL}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -60,16 +60,16 @@ async function sendRequest<T>(token: string, method: string, path: string, body?
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!response.ok) {
-    const message = await response.text()
+  if (!res.ok) {
+    const message = await res.text()
     throw new GitHubError(
-      response.status,
-      `GitHub API ${method} ${path} failed (${response.status}): ${message}`,
+      res.status,
+      `GitHub API ${method} ${path} failed (${res.status}): ${message}`,
     )
   }
   // 204 は「成功したが返す中身は無い」（ブランチの削除など）
-  if (response.status === 204) return undefined as T
-  return (await response.json()) as T
+  if (res.status === 204) return undefined as T
+  return (await res.json()) as T
 }
 
 // isolate が生きている間はトークンを使い回す（有効期限1時間）

@@ -44,7 +44,7 @@ export function buildAuthorizeUrl(env: Bindings, state: string): string {
 
 /** /callback で受け取った code を、Discord API を呼ぶためのトークンに換える */
 export async function exchangeCode(env: Bindings, code: string): Promise<string> {
-  const response = await fetch(`${API_URL}/oauth2/token`, {
+  const res = await fetch(`${API_URL}/oauth2/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -55,18 +55,17 @@ export async function exchangeCode(env: Bindings, code: string): Promise<string>
       redirect_uri: env.DISCORD_REDIRECT_URI,
     }),
   })
-  if (!response.ok)
-    throw new Error(`Discord token exchange failed: ${response.status} ${await response.text()}`)
-  const data = (await response.json()) as { access_token: string }
+  if (!res.ok) throw new Error(`Discord token exchange failed: ${res.status} ${await res.text()}`)
+  const data = (await res.json()) as { access_token: string }
   return data.access_token
 }
 
 export async function fetchCurrentUser(accessToken: string): Promise<DiscordUser> {
-  const response = await fetch(`${API_URL}/users/@me`, {
+  const res = await fetch(`${API_URL}/users/@me`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
-  if (!response.ok) throw new Error(`Discord /users/@me failed: ${response.status}`)
-  return response.json()
+  if (!res.ok) throw new Error(`Discord /users/@me failed: ${res.status}`)
+  return res.json()
 }
 
 /** サーバーに参加していなければ null */
@@ -74,12 +73,12 @@ export async function fetchGuildMember(
   accessToken: string,
   guildId: string,
 ): Promise<DiscordGuildMember | null> {
-  const response = await fetch(`${API_URL}/users/@me/guilds/${guildId}/member`, {
+  const res = await fetch(`${API_URL}/users/@me/guilds/${guildId}/member`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Discord guild member fetch failed: ${response.status}`)
-  return response.json()
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Discord guild member fetch failed: ${res.status}`)
+  return res.json()
 }
 
 // ---------------------------------------------------------------------------
@@ -115,8 +114,8 @@ const buildBotHeaders = (token: string) => ({
   'Content-Type': 'application/json',
 })
 
-async function describeFailure(response: Response): Promise<string> {
-  return `Discordが ${response.status} を返しました: ${await response.text()}`
+async function describeFailure(res: Response): Promise<string> {
+  return `Discordが ${res.status} を返しました: ${await res.text()}`
 }
 
 /** Botでチャンネルに1件送る。失敗したら理由を返す（例外は投げない） */
@@ -127,7 +126,7 @@ export async function sendChannelMessage(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!env.DISCORD_BOT_TOKEN) return { ok: false, error: 'Botのトークンが設定されていません' }
   try {
-    const response = await fetch(`${API_URL}/channels/${channelId}/messages`, {
+    const res = await fetch(`${API_URL}/channels/${channelId}/messages`, {
       method: 'POST',
       headers: buildBotHeaders(env.DISCORD_BOT_TOKEN),
       body: JSON.stringify({
@@ -136,7 +135,7 @@ export async function sendChannelMessage(
         allowed_mentions: { users: message.mentionUserIds ?? [] },
       }),
     })
-    if (!response.ok) return { ok: false, error: await describeFailure(response) }
+    if (!res.ok) return { ok: false, error: await describeFailure(res) }
 
     return { ok: true }
   } catch (error) {
@@ -158,12 +157,12 @@ export async function fetchGuildTextChannels(
 ): Promise<{ ok: true; channels: GuildChannel[] } | { ok: false; error: string }> {
   if (!env.DISCORD_BOT_TOKEN) return { ok: false, error: 'Botのトークンが設定されていません' }
   try {
-    const response = await fetch(`${API_URL}/guilds/${env.DISCORD_GUILD_ID}/channels`, {
+    const res = await fetch(`${API_URL}/guilds/${env.DISCORD_GUILD_ID}/channels`, {
       headers: buildBotHeaders(env.DISCORD_BOT_TOKEN),
     })
-    if (!response.ok) return { ok: false, error: await describeFailure(response) }
+    if (!res.ok) return { ok: false, error: await describeFailure(res) }
 
-    const allChannels = (await response.json()) as DiscordChannel[]
+    const allChannels = (await res.json()) as DiscordChannel[]
     const channels = allChannels
       .filter((channel) => TEXT_CHANNEL_TYPES.includes(channel.type))
       .sort((a, b) => a.position - b.position)

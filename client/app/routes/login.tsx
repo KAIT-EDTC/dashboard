@@ -16,8 +16,8 @@ function findLoginErrorMessage(error: string | null): string | null {
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // ログイン済みならホームへ
-  const response = await api.members.me.$get().catch(() => null)
-  if (response?.ok) throw redirect('/')
+  const res = await api.members.me.$get().catch(() => null)
+  if (res?.ok) throw redirect('/')
 
   const error = new URL(request.url).searchParams.get('error')
   return {

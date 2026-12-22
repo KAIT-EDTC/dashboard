@@ -54,16 +54,14 @@ async function encodeWebp(bitmap: ImageBitmap, maxWidth: number, quality: number
 
 /** 画像はバイナリをそのまま送るため、RPCクライアントではなく fetch を使う。戻り値は記事フォルダ内のファイル名 */
 export async function uploadBlogImage(postId: string, image: Blob): Promise<string> {
-  const response = await fetch(`${API_URL}/api/blog/posts/${postId}/images`, {
+  const res = await fetch(`${API_URL}/api/blog/posts/${postId}/images`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'image/webp' },
     body: image,
   })
-  const body = (await response.json().catch(() => ({}))) as { fileName?: string; error?: string }
-  if (response.status === 401)
-    throw new Error('ログインの有効期限が切れました。再読み込みしてください')
-  if (!response.ok || !body.fileName)
-    throw new Error(body.error ?? '画像のアップロードに失敗しました')
+  const body = (await res.json().catch(() => ({}))) as { fileName?: string; error?: string }
+  if (res.status === 401) throw new Error('ログインの有効期限が切れました。再読み込みしてください')
+  if (!res.ok || !body.fileName) throw new Error(body.error ?? '画像のアップロードに失敗しました')
   return body.fileName
 }
