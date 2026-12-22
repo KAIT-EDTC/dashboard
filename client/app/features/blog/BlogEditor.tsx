@@ -1,23 +1,17 @@
-import {
-  BLOG_CATEGORIES,
-  validateBodyForSubmit,
-  validateInfoForSubmit,
-  type BlogPostContent,
-} from '@edtc/shared'
+import { validateBodyForSubmit, validateInfoForSubmit, type BlogPostContent } from '@edtc/shared'
 import { useEffect, useState } from 'react'
 import { useFetcher, useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
 import { Alert } from '~/components/ui/Alert'
 import { Button, ButtonLink } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
-import { ChipCheckbox, SelectField, TextareaField, TextField } from '~/components/ui/Field'
 import { ChevronLeftIcon, ChevronRightIcon, SaveIcon, TrashIcon } from '~/components/ui/Icons'
 import { TabLinks } from '~/components/ui/Tabs'
 import { UnsavedAlert, useUnsavedGuard } from '~/components/ui/UnsavedGuard'
-import type { FormErrors } from '~/lib/form'
-import { ListCardPreview, MarkdownBody } from './ArticlePreview'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
+import { MarkdownBody } from './ArticlePreview'
 import { pickContent } from './content'
-import { ImagePicker } from './ImagePicker'
+import { InfoStep } from './InfoStep'
 import { MarkdownEditor } from './MarkdownEditor'
 import { ProblemList, SubmitPanel } from './SubmitPanel'
 import type { PostDetailResponse } from './types'
@@ -33,73 +27,72 @@ const STEPS = [
   { id: 'submit', label: '提出', validate: () => [] },
 ] as const
 
+/** 「1. 記事の情報（不足 2）」のようなタブの名前 */
+function buildStepLabel(stepIndex: number, label: string, problemCount: number): string {
+  const shortage = problemCount > 0 ? `（不足 ${problemCount}）` : ''
+  return `${stepIndex + 1}. ${label}${shortage}`
+}
+
 export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: PostDetailResponse) {
   const [content, setContent] = useState<BlogPostContent>(() => pickContent(post))
   const fetcher = useFetcher<EditorActionData>()
-  const pendingIntent =
-    fetcher.state === 'idle'
-      ? null
-      : (fetcher.json as { intent?: EditorIntent } | undefined)?.intent
+  // 送信中のボタン（削除・保存・提出）。何も送っていなければ undefined
+  const sending = fetcher.json as { intent?: EditorIntent } | undefined
+  const pendingIntent = fetcher.state === 'idle' ? undefined : sending?.intent
+  // 送信が終わったときの結果。次の送信中は、前の結果を出さない
+  const result = fetcher.state === 'idle' ? fetcher.data : undefined
+  const error = getErrorMessage(result)
+  const isSubmitted = result && 'ok' in result && result.intent === 'submit'
   const dirty = JSON.stringify(content) !== JSON.stringify(pickContent(post))
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
-  const locked = !!post.publishedAt
   const [searchParams] = useSearchParams()
-  const stepIndex = Math.max(
-    0,
-    STEPS.findIndex((step) => step.id === searchParams.get('step')),
-  )
+  const foundIndex = STEPS.findIndex((step) => step.id === searchParams.get('step'))
+  const stepIndex = Math.max(0, foundIndex) // 見つからない（-1）ときは最初のステップ
   const currentStepId = STEPS[stepIndex].id
   const previousStep = STEPS[stepIndex - 1]
   const nextStep = STEPS[stepIndex + 1]
   const stepProblems = STEPS.map((step) => step.validate(content))
   const problems = stepProblems.flat()
 
-  const updateContent = <Key extends keyof BlogPostContent>(
-    key: Key,
-    value: BlogPostContent[Key],
-  ) => setContent((prev) => ({ ...prev, [key]: value }))
+  /** 変えた項目だけを渡すと、ほかの項目はそのまま残る（Partial は、項目がそろっていなくてもよい型） */
+  const updateContent = (changes: Partial<BlogPostContent>) =>
+    setContent((prev) => ({ ...prev, ...changes }))
   const sendContent = (intent: EditorIntent) =>
     fetcher.submit({ intent, content }, { method: 'post', encType: 'application/json' })
 
   const blocker = useUnsavedGuard(dirty)
 
-  // Ctrl/Cmd + S で保存
+  // Ctrl/Cmd + S で保存。いつも最新の内容を送るため、描き直すたびに登録し直す（依存の配列を付けない）
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-        e.preventDefault()
-        if (dirty && fetcher.state === 'idle') sendContent('save')
-      }
+    const onKeyDown = (e: KeyboardEvent) => {
+      const isSaveKey = (e.ctrlKey || e.metaKey) && e.key === 's'
+      if (!isSaveKey) return
+      e.preventDefault() // ブラウザの「ページを保存」を出さない
+      if (dirty && fetcher.state === 'idle') sendContent('save')
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   })
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
       <UnsavedAlert blocker={blocker} />
-      {fetcher.state === 'idle' &&
-        fetcher.data &&
-        'error' in fetcher.data &&
-        fetcher.data.error && <Alert>{fetcher.data.error}</Alert>}
-      {fetcher.state === 'idle' &&
-        fetcher.data &&
-        'ok' in fetcher.data &&
-        fetcher.data.intent === 'submit' && (
-          <Alert tone="success">
-            提出してレビュー依頼を出しました（まだホームページには載っていません）。
-            <a href={fetcher.data.prUrl} target="_blank" rel="noopener noreferrer">
-              レビューの状況を見る
-            </a>
-          </Alert>
-        )}
+      {error && <Alert>{error}</Alert>}
+      {isSubmitted && (
+        <Alert tone="success">
+          提出してレビュー依頼を出しました（まだホームページには載っていません）。
+          <a href={result.prUrl} target="_blank" rel="noopener noreferrer">
+            レビューの状況を見る
+          </a>
+        </Alert>
+      )}
 
       <div className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'md' })}>
         <TabLinks
           items={STEPS.map((step, index) => ({
             to: `?step=${step.id}`,
-            label: `${index + 1}. ${step.label}${stepProblems[index].length > 0 ? `（不足 ${stepProblems[index].length}）` : ''}`,
+            label: buildStepLabel(index, step.label, stepProblems[index].length),
             active: step.id === currentStepId,
           }))}
         />
@@ -143,7 +136,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
             <MarkdownEditor
               postId={post.id}
               value={content.body}
-              onChange={(body) => updateContent('body', body)}
+              onChange={(body) => updateContent({ body })}
             />
             <section
               aria-label="プレビュー"
@@ -163,105 +156,13 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
       )}
 
       {currentStepId === 'info' && (
-        <div
-          className={css({
-            display: 'grid',
-            gridTemplateColumns: { base: '1fr', xl: 'minmax(0, 3fr) minmax(0, 2fr)' },
-            gap: 'lg',
-            alignItems: 'start',
-          })}
-        >
-          <Card title="記事の情報">
-            <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md' })}>
-              <TextField
-                label="タイトル"
-                value={content.title}
-                onChange={(e) => updateContent('title', e.currentTarget.value)}
-                required
-                error={fieldErrors.title}
-                placeholder="例: 第一回遊行塾に行ってきました！"
-              />
-              <div
-                className={css({
-                  display: 'grid',
-                  gridTemplateColumns: { base: '1fr', md: '1fr 1fr' },
-                  gap: 'md',
-                })}
-              >
-                <TextField
-                  label="イベント実施日"
-                  type="date"
-                  value={content.eventDate}
-                  onChange={(e) => updateContent('eventDate', e.currentTarget.value)}
-                  required
-                  disabled={locked}
-                  error={fieldErrors.eventDate}
-                />
-                <SelectField
-                  label="カテゴリ"
-                  value={content.category}
-                  onChange={(e) =>
-                    updateContent('category', e.currentTarget.value as BlogPostContent['category'])
-                  }
-                  required
-                  error={fieldErrors.category}
-                  hint="遊行塾・レク以外は、学内か学外かで選ぶ"
-                >
-                  <option value="">選択してください</option>
-                  {BLOG_CATEGORIES.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.label}
-                    </option>
-                  ))}
-                </SelectField>
-              </div>
-              <TextField
-                label="執筆者名"
-                value={content.authorName}
-                onChange={(e) => updateContent('authorName', e.currentTarget.value)}
-                required
-                hint="ホームページに表示される名前"
-              />
-              <TextareaField
-                label="一覧用の説明文"
-                value={content.description}
-                onChange={(e) => updateContent('description', e.currentTarget.value)}
-                rows={2}
-                required
-                error={fieldErrors.description}
-              />
-              <div>
-                <ChipCheckbox
-                  label="ピックアップに載せる"
-                  checked={content.pickup}
-                  onChange={(e) => updateContent('pickup', e.currentTarget.checked)}
-                />
-              </div>
-              <div className={css({ maxW: '320px' })}>
-                <p
-                  className={css({
-                    fontSize: 'sm',
-                    fontWeight: '600',
-                    color: 'fg.muted',
-                    mb: '6px',
-                  })}
-                >
-                  サムネイル
-                  <span className={css({ color: 'danger', ml: '2px' })}>*</span>
-                </p>
-                <ImagePicker
-                  postId={post.id}
-                  label="サムネイル"
-                  fileName={content.thumbnail}
-                  onChange={(fileName) => updateContent('thumbnail', fileName)}
-                />
-              </div>
-            </div>
-          </Card>
-          <Card title="一覧での表示">
-            <ListCardPreview postId={post.id} content={content} />
-          </Card>
-        </div>
+        <InfoStep
+          postId={post.id}
+          content={content}
+          isDateLocked={!!post.publishedAt}
+          fieldErrors={fieldErrors}
+          onChange={updateContent}
+        />
       )}
 
       {currentStepId === 'submit' && (

@@ -11,6 +11,7 @@ import { buildBlogImageUrl } from './image'
 export function renderMarkdown(body: string, postId: string): string {
   const marked = new Marked({
     gfm: true,
+    // 解釈した部品（見出し・画像など）ごとに呼ばれる。画像の URL だけを書き換える
     walkTokens(token) {
       if (token.type !== 'image') return
       const fileName = parseUploadedImageName(token.href)

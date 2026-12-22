@@ -4,16 +4,6 @@
       "count": 1
     }
   },
-  "client/app/features/blog/MarkdownEditor.tsx": {
-    "no-nested-ternary": {
-      "count": 2
-    }
-  },
-  "client/app/features/blog/SubmitPanel.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
   "client/app/features/reports/ApprovalProgress.tsx": {
     "no-nested-ternary": {
       "count": 2

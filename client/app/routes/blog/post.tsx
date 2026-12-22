@@ -27,9 +27,16 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
   nextUrl,
   formMethod,
   defaultShouldRevalidate,
-}) => (!formMethod && currentUrl.pathname === nextUrl.pathname ? false : defaultShouldRevalidate)
+}) => {
+  const samePage = currentUrl.pathname === nextUrl.pathname
+  if (!formMethod && samePage) return false
+  return defaultShouldRevalidate
+}
 
-/** エディタから JSON で { intent, content } が送られてくる */
+/**
+ * エディタから JSON で { intent, content } が送られてくる。intent は、押したボタン（削除・保存・提出）を表す。
+ * 提出は、いまの内容を保存してから行う
+ */
 export async function clientAction({
   request,
   params,
@@ -39,7 +46,8 @@ export async function clientAction({
 
   if (intent === 'delete') {
     const result = await catchApiError(() => unwrap(api.blog.posts[':id'].$delete({ param })))
-    return result.errors ? { ...result.errors, intent } : redirect('/blog?scope=mine')
+    if (result.errors) return { ...result.errors, intent }
+    return redirect('/blog?scope=mine')
   }
 
   const parsed = blogPostInputSchema.safeParse(content)
