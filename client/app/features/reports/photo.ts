@@ -13,33 +13,43 @@ const ATTEMPTS: [maxSide: number, quality: number][] = [
   [1024, 0.75],
 ]
 
+/** 画像を JPEG にする。上限のサイズに収まるまで、大きさと画質を順に下げて試す */
 async function convertToJpeg(file: File): Promise<Blob> {
   if (!file.type.startsWith('image/')) throw new Error('画像ファイルを選択してください')
   const bitmap = await createImageBitmap(file)
   try {
     for (const [maxSide, quality] of ATTEMPTS) {
-      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round(bitmap.width * scale)
-      canvas.height = Math.round(bitmap.height * scale)
-      const context = canvas.getContext('2d')
-      if (!context) throw new Error('画像を変換できませんでした')
-      // 透過部分が黒くならないよう白で塗ってから描く
-      context.fillStyle = '#fff'
-      context.fillRect(0, 0, canvas.width, canvas.height)
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/jpeg', quality),
-      )
-      if (!blob) throw new Error('画像を変換できませんでした')
+      const blob = await encodeJpeg(bitmap, maxSide, quality)
       if (blob.size <= SUMMARY_LIMITS.photos.maxBytes) return blob
     }
     throw new Error('画像のサイズが大きすぎます')
   } finally {
+    // 大きな画像はメモリを使うので、使い終わったらすぐに手放す
     bitmap.close()
   }
 }
 
+/** 長い辺が maxSide 以下になるように縮めて canvas に描き、JPEG で書き出す */
+async function encodeJpeg(bitmap: ImageBitmap, maxSide: number, quality: number): Promise<Blob> {
+  const longerSide = Math.max(bitmap.width, bitmap.height)
+  const scale = Math.min(1, maxSide / longerSide) // 小さい画像は拡大しない
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('画像を変換できませんでした')
+  // 透過部分が黒くならないよう白で塗ってから描く
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', quality),
+  )
+  if (!blob) throw new Error('画像を変換できませんでした')
+  return blob
+}
+
+/** 写真の API を呼ぶ。失敗したら、画面に出すメッセージのエラーを投げる */
 async function sendRequest(path: string, init: RequestInit): Promise<void> {
   const response = await fetch(`${API_URL}/api/reports/summaries/${path}`, {
     credentials: 'include',

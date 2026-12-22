@@ -11,13 +11,14 @@ import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { TextField } from '~/components/ui/Field'
-import type { FormErrors } from '~/lib/form'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
 import { isSameContent, type ReportContent } from './content'
 import {
   DivisionApproverFields,
   FormAlerts,
+  getPendingIntent,
   SubmitCard,
   useAutosaveOnLeave,
   useRevisionRequests,
@@ -54,6 +55,16 @@ type Props = {
   autosave: Autosave
 }
 
+/** 提出できない理由。空なら提出できる */
+function listProblems(content: ReportContent, isLeader: boolean): string[] {
+  const checked = reportSubmitSchema.safeParse(content)
+  const problems = checked.success ? [] : checked.error.issues.map((issue) => issue.message)
+  if (isLeader && !content.approverId) problems.push('承認者を選んでください')
+  // 同じ理由が何度も並ばないように、Set で重複を除く
+  return [...new Set(problems)]
+}
+
+/** 活動報告書の入力フォーム */
 export function ReportForm({
   context,
   initial,
@@ -68,27 +79,19 @@ export function ReportForm({
 }: Props) {
   const [content, setContent] = useState<ReportContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
-  const pendingIntent =
-    fetcher.state === 'idle'
-      ? null
-      : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
+  const idle = fetcher.state === 'idle'
   const dirty = !isSameContent(content, initial)
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
-  const check = reportSubmitSchema.safeParse(content)
-  const problems = [
-    ...new Set([
-      ...(check.success ? [] : check.error.issues.map((issue) => issue.message)),
-      ...(isLeader && !content.approverId ? ['承認者を選んでください'] : []),
-    ]),
-  ]
+  const problems = listProblems(content, isLeader)
   const rejected = status === 'rejected' && !!rejection
 
-  const updateField = <K extends keyof ReportContent>(key: K, value: ReportContent[K]) =>
-    setContent((prev) => ({ ...prev, [key]: value }))
+  /** 入力内容の一部だけを書き換える（Partial は「一部の項目だけでよい」という型） */
+  const updateContent = (changes: Partial<ReportContent>) =>
+    setContent((prev) => ({ ...prev, ...changes }))
   const autosaveOnLeave = useAutosaveOnLeave({
     dirty,
-    idle: fetcher.state === 'idle',
+    idle,
     content,
     autosave,
   })
@@ -96,16 +99,16 @@ export function ReportForm({
     if (intent === 'save') autosaveOnLeave.clearError()
     fetcher.submit({ intent, content }, { method: 'post', encType: 'application/json' })
   }
-  const { textarea } = useRevisionRequests<ActivityField>({
+  const { renderTextarea } = useRevisionRequests<ActivityField>({
     rejection: rejected ? rejection : undefined,
-    value: (field) => content[field],
-    update: (field, value) => updateField(field, value),
+    getValue: (field) => content[field],
+    onChange: (field, value) => updateContent({ [field]: value }),
   })
   const renderField = (
     name: ActivityField,
     props: { rows: number; placeholder: string; required?: boolean; min?: number; max: number },
   ) =>
-    textarea(name, {
+    renderTextarea(name, {
       label: REPORT_FIELD_LABELS[name],
       rows: props.rows,
       placeholder: props.placeholder,
@@ -119,11 +122,7 @@ export function ReportForm({
       <FormAlerts
         autosave={autosaveOnLeave}
         rejection={rejected ? rejection : undefined}
-        error={
-          fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-            ? fetcher.data.error
-            : undefined
-        }
+        error={idle ? getErrorMessage(fetcher.data) : undefined}
       />
 
       <div
@@ -143,12 +142,12 @@ export function ReportForm({
               isLeader={isLeader}
               approvers={approvers}
               errors={fieldErrors}
-              onChange={(next) => setContent((prev) => ({ ...prev, ...next }))}
+              onChange={updateContent}
             />
             <TextField
               label="役割"
               value={content.role}
-              onChange={(e) => updateField('role', e.currentTarget.value)}
+              onChange={(e) => updateContent({ role: e.currentTarget.value })}
               maxLength={REPORT_ROLE_MAX}
               placeholder="講師・講師補助・展示説明員など"
               required
@@ -170,7 +169,7 @@ export function ReportForm({
             <RatingInput
               label={REPORT_FIELD_LABELS.rating}
               value={content.rating}
-              onChange={(rating) => updateField('rating', rating)}
+              onChange={(rating) => updateContent({ rating })}
               error={fieldErrors.rating}
             />
             {renderField('notes', {
@@ -186,7 +185,7 @@ export function ReportForm({
             status={status}
             dirty={dirty}
             canDelete={canDelete}
-            pendingIntent={pendingIntent}
+            pendingIntent={getPendingIntent(fetcher)}
             problems={problems}
             resubmit={rejected}
             onSend={send}

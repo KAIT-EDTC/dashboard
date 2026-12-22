@@ -10,13 +10,18 @@ export function useUnsavedGuard(dirty: boolean): Blocker {
     ({ currentLocation, nextLocation }) =>
       dirty && currentLocation.pathname !== nextLocation.pathname,
   )
+  useBeforeUnloadWarning(dirty)
+  return blocker
+}
+
+/** 未保存のままタブを閉じる・再読み込みしようとしたら、ブラウザの確認を出す */
+export function useBeforeUnloadWarning(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return
     const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', warnBeforeUnload)
     return () => window.removeEventListener('beforeunload', warnBeforeUnload)
   }, [dirty])
-  return blocker
 }
 
 export function UnsavedAlert({ blocker }: { blocker: Blocker }) {

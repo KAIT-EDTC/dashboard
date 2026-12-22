@@ -88,7 +88,13 @@ export function MarkedTextarea({
   hint,
   textareaRef,
 }: Props) {
+  // 印を描くレイヤーの DOM を直接スクロールさせるので、useRef で覚えておく
   const backdropRef = useRef<HTMLDivElement>(null)
+  const segments = splitByMarks(
+    value,
+    marks.map((mark) => ({ ...mark, tone: 'request' as const })),
+  )
+  /** 長い文章をスクロールしても、後ろの印が文字からずれないようにする */
   const syncScroll = (textarea: HTMLTextAreaElement) => {
     if (backdropRef.current) backdropRef.current.scrollTop = textarea.scrollTop
   }
@@ -97,10 +103,7 @@ export function MarkedTextarea({
       {(a11y) => (
         <div className={frameStyle}>
           <div ref={backdropRef} aria-hidden="true" className={backdropStyle}>
-            {splitByMarks(
-              value,
-              marks.map((mark) => ({ ...mark, tone: 'request' as const })),
-            ).map((segment) =>
+            {segments.map((segment) =>
               segment.tone ? (
                 <mark key={segment.start} className={markStyle}>
                   {value.slice(segment.start, segment.end)}

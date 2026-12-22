@@ -16,6 +16,7 @@ import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { TextareaField } from '~/components/ui/Field'
 import { RoleBadge } from '~/features/events/EventBadges'
+import { getErrorMessage } from '~/lib/form'
 import { formatFullName } from '~/lib/format'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
@@ -23,6 +24,7 @@ import { isSameContent, type SummaryContent } from './content'
 import {
   DivisionApproverFields,
   FormAlerts,
+  getPendingIntent,
   SubmitCard,
   useAutosaveOnLeave,
   useRevisionRequests,
@@ -74,6 +76,35 @@ function alignAnalyses(content: SummaryContent, members: SummaryMember[]): Summa
   }
 }
 
+/** 提出できない理由。空なら提出できる */
+function listProblems({
+  content,
+  isLeader,
+  submitted,
+  required,
+}: {
+  content: SummaryContent
+  isLeader: boolean
+  /** 活動報告書を提出した人数 */
+  submitted: number
+  /** 活動報告書を提出する必要がある人数 */
+  required: number
+}): string[] {
+  const problems: string[] = []
+  if (submitted < required)
+    problems.push(`活動報告書を提出していない参加者がいます（${submitted} / ${required}人）`)
+
+  const checked = summarySubmitSchema.safeParse(content)
+  if (!checked.success) problems.push(...checked.error.issues.map((issue) => issue.message))
+
+  const hasEmptyAnalysis = content.analyses.some((analysis) => !analysis.text.trim())
+  if (hasEmptyAnalysis) problems.push('自己分析を入力していない参加者がいます')
+  if (isLeader && !content.approverId) problems.push('承認者を選んでください')
+
+  // 同じ理由が何度も並ばないように、Set で重複を除く
+  return [...new Set(problems)]
+}
+
 /** 参加者1人分の自己分析。評価と提出状況は本人の活動報告書から */
 function AnalysisInput({
   member,
@@ -89,6 +120,11 @@ function AnalysisInput({
   onChange: (value: string) => void
 }) {
   const reflection = member.report?.reflection
+  /** 本人の事後報告をそのまま入れる。すでに入力があれば、消してよいかを確かめる */
+  const insertReflection = (text: string) => {
+    if (value.trim() && !confirm('入力した内容を事後報告で置き換えますか？')) return
+    onChange(text)
+  }
   return (
     <li
       className={css({
@@ -133,14 +169,7 @@ function AnalysisInput({
         hint={
           <span className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
             {reflection && value.trim() !== reflection.trim() && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  (!value.trim() || confirm('入力した内容を事後報告で置き換えますか？')) &&
-                  onChange(reflection)
-                }
-              >
+              <Button size="sm" variant="ghost" onClick={() => insertReflection(reflection)}>
                 事後報告を入れる
               </Button>
             )}
@@ -158,6 +187,50 @@ function AnalysisInput({
   )
 }
 
+/** 主催か参加かを、並んだボタンで選ぶ */
+function HostingInput({
+  value,
+  error,
+  onChange,
+}: {
+  value: SummaryContent['hosting']
+  error?: string
+  onChange: (hosting: SummaryContent['hosting']) => void
+}) {
+  return (
+    <fieldset>
+      <legend
+        className={css({
+          fontSize: 'sm',
+          fontWeight: '600',
+          color: 'fg.muted',
+          mb: '6px',
+        })}
+      >
+        {SUMMARY_FIELD_LABELS.hosting}
+        <span className={css({ color: 'danger', ml: '2px' })}>*</span>
+      </legend>
+      <div className={css({ display: 'flex', gap: 'sm', maxW: '240px' })}>
+        {HOSTINGS.map((hosting) => (
+          <label key={hosting} className={choiceStyle}>
+            <input
+              type="radio"
+              name="hosting"
+              value={hosting}
+              checked={value === hosting}
+              onChange={() => onChange(hosting)}
+              className={css({ srOnly: true })}
+            />
+            {HOSTING_LABELS[hosting]}
+          </label>
+        ))}
+      </div>
+      {error && <p className={css({ fontSize: 'xs', color: 'danger.fg', mt: '6px' })}>{error}</p>}
+    </fieldset>
+  )
+}
+
+/** まとめ報告書の入力フォーム */
 export function SummaryForm({
   context,
   initial: rawInitial,
@@ -176,34 +249,21 @@ export function SummaryForm({
   const [initial] = useState(() => alignAnalyses(rawInitial, members))
   const [content, setContent] = useState<SummaryContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
-  const pendingIntent =
-    fetcher.state === 'idle'
-      ? null
-      : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
+  const idle = fetcher.state === 'idle'
   const dirty = !isSameContent(content, initial)
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
   const rejected = status === 'rejected' && !!rejection
 
   // 担当者は活動報告書を書かなくてよい
-  const required = members.filter((member) => !member.isWriter)
-  const submitted = required.filter(hasSubmitted).length
-  const check = summarySubmitSchema.safeParse(content)
-  const problems = [
-    ...new Set([
-      ...(submitted < required.length
-        ? [`活動報告書を提出していない参加者がいます（${submitted} / ${required.length}人）`]
-        : []),
-      ...(check.success ? [] : check.error.issues.map((issue) => issue.message)),
-      ...(content.analyses.some((analysis) => !analysis.text.trim())
-        ? ['自己分析を入力していない参加者がいます']
-        : []),
-      ...(isLeader && !content.approverId ? ['承認者を選んでください'] : []),
-    ]),
-  ]
+  const requiredMembers = members.filter((member) => !member.isWriter)
+  const required = requiredMembers.length
+  const submitted = requiredMembers.filter(hasSubmitted).length
+  const problems = listProblems({ content, isLeader, submitted, required })
 
-  const updateField = <K extends keyof SummaryContent>(key: K, value: SummaryContent[K]) =>
-    setContent((prev) => ({ ...prev, [key]: value }))
+  /** 入力内容の一部だけを書き換える（Partial は「一部の項目だけでよい」という型） */
+  const updateContent = (changes: Partial<SummaryContent>) =>
+    setContent((prev) => ({ ...prev, ...changes }))
   const setAnalysis = (userId: string, text: string) =>
     setContent((prev) => ({
       ...prev,
@@ -213,7 +273,7 @@ export function SummaryForm({
     }))
   const autosaveOnLeave = useAutosaveOnLeave({
     dirty,
-    idle: fetcher.state === 'idle',
+    idle,
     content,
     autosave,
   })
@@ -224,16 +284,16 @@ export function SummaryForm({
       { method: 'post', encType: 'application/json' },
     )
   }
-  const { textarea } = useRevisionRequests<SummaryTextField>({
+  const { renderTextarea } = useRevisionRequests<SummaryTextField>({
     rejection: rejected ? rejection : undefined,
-    value: (field) => content[field],
-    update: (field, value) => updateField(field, value),
+    getValue: (field) => content[field],
+    onChange: (field, value) => updateContent({ [field]: value }),
   })
   const renderField = (
     name: SummaryTextField,
     props: { rows: number; placeholder?: string; required?: boolean; max: number },
   ) =>
-    textarea(name, {
+    renderTextarea(name, {
       label: SUMMARY_FIELD_LABELS[name],
       rows: props.rows,
       placeholder: props.placeholder,
@@ -247,11 +307,7 @@ export function SummaryForm({
       <FormAlerts
         autosave={autosaveOnLeave}
         rejection={rejected ? rejection : undefined}
-        error={
-          fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-            ? fetcher.data.error
-            : undefined
-        }
+        error={idle ? getErrorMessage(fetcher.data) : undefined}
       />
 
       <div
@@ -272,7 +328,7 @@ export function SummaryForm({
                 isLeader={isLeader}
                 approvers={approvers}
                 errors={fieldErrors}
-                onChange={(next) => setContent((prev) => ({ ...prev, ...next }))}
+                onChange={updateContent}
               />
               {renderField('content', {
                 rows: 3,
@@ -280,47 +336,19 @@ export function SummaryForm({
                 placeholder: `計画していた活動内容（担当する作業・進行など）。1行に1つ（${SUMMARY_LIMITS.content.lines}行まで）`,
                 max: SUMMARY_LIMITS.content.max,
               })}
-              <fieldset>
-                <legend
-                  className={css({
-                    fontSize: 'sm',
-                    fontWeight: '600',
-                    color: 'fg.muted',
-                    mb: '6px',
-                  })}
-                >
-                  {SUMMARY_FIELD_LABELS.hosting}
-                  <span className={css({ color: 'danger', ml: '2px' })}>*</span>
-                </legend>
-                <div className={css({ display: 'flex', gap: 'sm', maxW: '240px' })}>
-                  {HOSTINGS.map((hosting) => (
-                    <label key={hosting} className={choiceStyle}>
-                      <input
-                        type="radio"
-                        name="hosting"
-                        value={hosting}
-                        checked={content.hosting === hosting}
-                        onChange={() => updateField('hosting', hosting)}
-                        className={css({ srOnly: true })}
-                      />
-                      {HOSTING_LABELS[hosting]}
-                    </label>
-                  ))}
-                </div>
-                {fieldErrors.hosting && (
-                  <p className={css({ fontSize: 'xs', color: 'danger.fg', mt: '6px' })}>
-                    {fieldErrors.hosting}
-                  </p>
-                )}
-              </fieldset>
+              <HostingInput
+                value={content.hosting}
+                error={fieldErrors.hosting}
+                onChange={(hosting) => updateContent({ hosting })}
+              />
             </div>
           </Card>
 
           <Card
             title={SUMMARY_FIELD_LABELS.analyses}
             action={
-              <Badge tone={submitted === required.length ? 'success' : 'warning'}>
-                活動報告書 提出 {submitted} / {required.length}人
+              <Badge tone={submitted === required ? 'success' : 'warning'}>
+                活動報告書 提出 {submitted} / {required}人
               </Badge>
             }
           >
@@ -362,7 +390,7 @@ export function SummaryForm({
               <RatingInput
                 label={SUMMARY_FIELD_LABELS.rating}
                 value={content.rating}
-                onChange={(rating) => updateField('rating', rating)}
+                onChange={(rating) => updateContent({ rating })}
                 error={fieldErrors.rating}
               />
               {renderField('notes', {
@@ -379,7 +407,7 @@ export function SummaryForm({
             status={status}
             dirty={dirty}
             canDelete={canDelete}
-            pendingIntent={pendingIntent}
+            pendingIntent={getPendingIntent(fetcher)}
             problems={problems}
             resubmit={rejected}
             onSend={send}

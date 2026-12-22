@@ -9,11 +9,6 @@
       "count": 2
     }
   },
-  "client/app/features/reports/CharCount.tsx": {
-    "no-nested-ternary": {
-      "count": 2
-    }
-  },
   "client/app/features/reports/CommentableText.tsx": {
     "no-nested-ternary": {
       "count": 1
@@ -25,16 +20,6 @@
     }
   },
   "client/app/features/reports/ReviewPanel.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
-  "client/app/features/reports/SummaryPhotos.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
-  "client/app/features/reports/form-parts.tsx": {
     "no-nested-ternary": {
       "count": 1
     }

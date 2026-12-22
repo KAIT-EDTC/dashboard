@@ -19,6 +19,7 @@ import { isSameContent } from '~/features/reports/content'
 import {
   DivisionApproverFields,
   FormAlerts,
+  getPendingIntent,
   SubmitCard,
   useAutosaveOnLeave,
   useRevisionRequests,
@@ -27,6 +28,7 @@ import {
 import type { ReportActionData } from '~/features/reports/ReportForm'
 import type { ApproverCandidate, ReportReview } from '~/features/reports/types'
 import type { Autosave } from '~/features/reports/autosave'
+import { getErrorMessage } from '~/lib/form'
 import { formatDate } from '~/lib/format'
 import { AnnualReportInfo } from './AnnualReportInfo'
 import type { AnnualReportContent, AnnualReportContext } from './types'
@@ -52,6 +54,15 @@ type Props = {
 
 const ROWS: Record<AnnualReportField, number> = { activities: 8, learnings: 8, outlook: 8 }
 
+/** 提出できない理由。空なら提出できる */
+function listProblems(content: AnnualReportContent, isLeader: boolean): string[] {
+  const checked = annualReportSubmitSchema.safeParse(content)
+  const problems = checked.success ? [] : checked.error.issues.map((issue) => issue.message)
+  if (isLeader && !content.approverId) problems.push('承認者を選んでください')
+  // 同じ理由が何度も並ばないように、Set で重複を除く
+  return [...new Set(problems)]
+}
+
 /** 年間報告書の入力フォーム（活動報告書のフォームと同じ部品を使う） */
 export function AnnualReportForm({
   context,
@@ -67,47 +78,35 @@ export function AnnualReportForm({
 }: Props) {
   const [content, setContent] = useState<AnnualReportContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
-  const pendingIntent =
-    fetcher.state === 'idle'
-      ? null
-      : (fetcher.json as { intent?: ReportIntent } | undefined)?.intent
+  const idle = fetcher.state === 'idle'
   const dirty = !isSameContent(content, initial)
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
-  const check = annualReportSubmitSchema.safeParse(content)
-  const problems = [
-    ...new Set([
-      ...(check.success ? [] : check.error.issues.map((issue) => issue.message)),
-      ...(isLeader && !content.approverId ? ['承認者を選んでください'] : []),
-    ]),
-  ]
+  const problems = listProblems(content, isLeader)
   const rejected = status === 'rejected' && !!rejection
   const late =
     (status === 'draft' || status === 'rejected') && isPastAnnualReportDeadline(context.fiscalYear)
 
-  const set = <K extends keyof AnnualReportContent>(key: K, value: AnnualReportContent[K]) =>
-    setContent((prev) => ({ ...prev, [key]: value }))
-  const leave = useAutosaveOnLeave({ dirty, idle: fetcher.state === 'idle', content, autosave })
+  /** 入力内容の一部だけを書き換える（Partial は「一部の項目だけでよい」という型） */
+  const updateContent = (changes: Partial<AnnualReportContent>) =>
+    setContent((prev) => ({ ...prev, ...changes }))
+  const autosaveOnLeave = useAutosaveOnLeave({ dirty, idle, content, autosave })
   const send = (intent: ReportIntent) => {
-    if (intent === 'save') leave.clearError()
+    if (intent === 'save') autosaveOnLeave.clearError()
     fetcher.submit({ intent, content }, { method: 'post', encType: 'application/json' })
   }
-  const { textarea } = useRevisionRequests<AnnualReportField>({
+  const { renderTextarea } = useRevisionRequests<AnnualReportField>({
     rejection: rejected ? rejection : undefined,
-    value: (field) => content[field],
-    update: (field, value) => set(field, value),
+    getValue: (field) => content[field],
+    onChange: (field, value) => updateContent({ [field]: value }),
   })
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
       <FormAlerts
-        autosave={leave}
+        autosave={autosaveOnLeave}
         rejection={rejected ? rejection : undefined}
-        error={
-          fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data
-            ? fetcher.data.error
-            : undefined
-        }
+        error={idle ? getErrorMessage(fetcher.data) : undefined}
       />
       {late && (
         <Alert tone="warning">
@@ -133,11 +132,11 @@ export function AnnualReportForm({
               isLeader={isLeader}
               approvers={approvers}
               errors={fieldErrors}
-              onChange={(next) => setContent((prev) => ({ ...prev, ...next }))}
+              onChange={updateContent}
             />
             {ANNUAL_REPORT_FIELDS.map((field) => (
               <div key={field}>
-                {textarea(field, {
+                {renderTextarea(field, {
                   label: ANNUAL_REPORT_FIELD_LABELS[field],
                   rows: ROWS[field],
                   placeholder: ANNUAL_REPORT_FIELD_PROMPTS[field],
@@ -170,7 +169,7 @@ export function AnnualReportForm({
             status={status}
             dirty={dirty}
             canDelete={canDelete}
-            pendingIntent={pendingIntent}
+            pendingIntent={getPendingIntent(fetcher)}
             problems={problems}
             resubmit={rejected}
             onSend={send}
