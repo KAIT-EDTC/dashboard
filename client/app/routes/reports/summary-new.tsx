@@ -1,8 +1,7 @@
-import { isDivisionHead, summaryDraftSchema, summarySubmitSchema } from '@edtc/shared'
+import { summaryDraftSchema, summarySubmitSchema } from '@edtc/shared'
 import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { useCurrentUser } from '~/features/auth/use-current-user'
 import { toActionErrors } from '~/features/reports/action'
 import { createSummaryDraft } from '~/features/reports/autosave'
 import type { SummaryContent } from '~/features/reports/content'
@@ -64,7 +63,6 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 
 export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
   const { eventId, event, author, division, members, analyses, approvers } = loaderData
-  const me = useCurrentUser()
   // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
   const autosave = useCallback(
     (content: SummaryContent) => createSummaryDraft(eventId, content),
@@ -94,10 +92,8 @@ export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
         photos={[]}
         reportId={null}
         status="draft"
-        divisions={me.divisions}
         canDelete={false}
         autosave={autosave}
-        isLeader={isDivisionHead(me)}
         approvers={approvers}
       />
     </>

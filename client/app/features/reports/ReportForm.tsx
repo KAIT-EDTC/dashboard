@@ -1,9 +1,9 @@
 import {
+  isDivisionHead,
   REPORT_FIELD_LABELS,
   REPORT_LIMITS,
   REPORT_ROLE_MAX,
   reportSubmitSchema,
-  type Division,
   type ReportStatus,
 } from '@edtc/shared'
 import { useState, type ReactNode } from 'react'
@@ -11,6 +11,7 @@ import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { TextField } from '~/components/ui/Field'
+import { useCurrentUser } from '~/features/auth/use-current-user'
 import { getErrorMessage, type FormErrors } from '~/lib/form'
 import type { Autosave } from './autosave'
 import { CharCount } from './CharCount'
@@ -40,16 +41,12 @@ type Props = {
   initial: ReportContent
   /** 作成ページではまだ報告書がないので draft 扱い */
   status: ReportStatus
-  /** 本人の所属部署（プロフィール） */
-  divisions: Division[]
   canDelete: boolean
   /** いちばん新しい差し戻し */
   rejection?: ReportReview
   /** 右側の列に追加で出すもの（承認の流れ・履歴） */
   aside?: ReactNode
-  /** 部署長なら承認者（本部長・代表）を選ぶ */
-  isLeader: boolean
-  /** 承認者の候補（自分以外の部署長・本部長・代表） */
+  /** 承認者の候補（自分以外の本部長・代表）。部署長だけが使う */
   approvers: ApproverCandidate[]
   /** ほかのページへ移るときに、未保存の変更を保存する */
   autosave: Autosave
@@ -69,14 +66,14 @@ export function ReportForm({
   context,
   initial,
   status,
-  divisions,
   canDelete,
   rejection,
   aside,
-  isLeader,
   approvers,
   autosave,
 }: Props) {
+  // 部署長なら承認者（本部長・代表）を選ぶ
+  const isLeader = isDivisionHead(useCurrentUser())
   const [content, setContent] = useState<ReportContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
   const idle = fetcher.state === 'idle'
@@ -138,7 +135,6 @@ export function ReportForm({
             <DivisionApproverFields
               division={content.division}
               approverId={content.approverId}
-              divisions={divisions}
               isLeader={isLeader}
               approvers={approvers}
               errors={fieldErrors}

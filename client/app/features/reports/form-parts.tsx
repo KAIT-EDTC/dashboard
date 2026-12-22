@@ -8,6 +8,7 @@ import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { SelectField } from '~/components/ui/Field'
 import { CheckIcon, SaveIcon, SendIcon, TrashIcon } from '~/components/ui/Icons'
+import { useCurrentUser } from '~/features/auth/use-current-user'
 import { useBeforeUnloadWarning } from '~/components/ui/UnsavedGuard'
 import { formatTimestamp, formatFullName } from '~/lib/format'
 import type { Autosave } from './autosave'
@@ -341,7 +342,6 @@ export function SubmitCard({
 export function DivisionApproverFields({
   division,
   approverId,
-  divisions,
   isLeader,
   approvers,
   errors,
@@ -349,13 +349,12 @@ export function DivisionApproverFields({
 }: {
   division: Division | null
   approverId: string | null
-  /** 本人の所属部署（プロフィール） */
-  divisions: Division[]
   isLeader: boolean
   approvers: ApproverCandidate[]
   errors: Record<string, string>
   onChange: (changes: { division?: Division | null; approverId?: string | null }) => void
 }) {
+  const { divisions } = useCurrentUser()
   // 部署を抜けた後でも、前に選んだ部署は選択肢に残す
   const options = division && !divisions.includes(division) ? [...divisions, division] : divisions
   return (

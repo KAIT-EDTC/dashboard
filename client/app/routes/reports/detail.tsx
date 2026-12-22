@@ -1,5 +1,4 @@
 import {
-  isDivisionHead,
   REPORT_KIND_LABELS,
   reportDraftSchema,
   reportReviewSchema,
@@ -188,7 +187,6 @@ function ReportEditor({
   canDelete,
   approvers,
 }: Route.ComponentProps['loaderData']) {
-  const me = useCurrentUser()
   // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
   const autosave = useCallback(
     (content: ReportContent) => saveDraft(report.id, content),
@@ -202,10 +200,8 @@ function ReportEditor({
   const formProps = {
     context: pickReportContext(report),
     status: report.status,
-    divisions: me.divisions,
     canDelete,
     rejection: findLatestRejection(report.reviews),
-    isLeader: isDivisionHead(me),
     approvers,
     aside: <ReviewProgress report={report} />,
   }

@@ -1,8 +1,7 @@
-import { isDivisionHead, reportDraftSchema, reportSubmitSchema } from '@edtc/shared'
+import { reportDraftSchema, reportSubmitSchema } from '@edtc/shared'
 import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { useCurrentUser } from '~/features/auth/use-current-user'
 import { toActionErrors } from '~/features/reports/action'
 import { createDraft } from '~/features/reports/autosave'
 import type { ReportContent } from '~/features/reports/content'
@@ -60,7 +59,6 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 
 export default function NewReportPage({ loaderData }: Route.ComponentProps) {
   const { eventId, event, author, division, approvers } = loaderData
-  const me = useCurrentUser()
   // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
   const autosave = useCallback((content: ReportContent) => createDraft(eventId, content), [eventId])
   return (
@@ -82,10 +80,8 @@ export default function NewReportPage({ loaderData }: Route.ComponentProps) {
           approverId: null,
         }}
         status="draft"
-        divisions={me.divisions}
         canDelete={false}
         autosave={autosave}
-        isLeader={isDivisionHead(me)}
         approvers={approvers}
       />
     </>

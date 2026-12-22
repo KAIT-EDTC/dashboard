@@ -1,10 +1,10 @@
 import {
   HOSTING_LABELS,
   HOSTINGS,
+  isDivisionHead,
   SUMMARY_FIELD_LABELS,
   SUMMARY_LIMITS,
   summarySubmitSchema,
-  type Division,
   type ReportStatus,
 } from '@edtc/shared'
 import { useState, type ReactNode } from 'react'
@@ -15,6 +15,7 @@ import { Badge } from '~/components/ui/Badge'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { TextareaField } from '~/components/ui/Field'
+import { useCurrentUser } from '~/features/auth/use-current-user'
 import { RoleBadge } from '~/features/events/EventBadges'
 import { getErrorMessage } from '~/lib/form'
 import { formatFullName } from '~/lib/format'
@@ -56,11 +57,9 @@ type Props = {
   reportId: string | null
   /** 作成ページではまだないので draft 扱い */
   status: ReportStatus
-  divisions: Division[]
   canDelete: boolean
   rejection?: ReportReview
   aside?: ReactNode
-  isLeader: boolean
   approvers: ApproverCandidate[]
   autosave: Autosave<SummaryContent>
 }
@@ -238,14 +237,14 @@ export function SummaryForm({
   photos,
   reportId,
   status,
-  divisions,
   canDelete,
   rejection,
   aside,
-  isLeader,
   approvers,
   autosave,
 }: Props) {
+  // 部署長なら承認者（本部長・代表）を選ぶ
+  const isLeader = isDivisionHead(useCurrentUser())
   const [initial] = useState(() => alignAnalyses(rawInitial, members))
   const [content, setContent] = useState<SummaryContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
@@ -324,7 +323,6 @@ export function SummaryForm({
               <DivisionApproverFields
                 division={content.division}
                 approverId={content.approverId}
-                divisions={divisions}
                 isLeader={isLeader}
                 approvers={approvers}
                 errors={fieldErrors}
