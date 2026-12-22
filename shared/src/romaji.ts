@@ -22,7 +22,7 @@ const SINGLES: Record<string, string> = {
   パ: 'pa', ピ: 'pi', プ: 'pu', ペ: 'pe', ポ: 'po', ヴ: 'vu', ァ: 'a', ィ: 'i', ゥ: 'u', ェ: 'e', ォ: 'o', ャ: 'ya', ュ: 'yu', ョ: 'yo',
 }
 
-export function convertKanaToRomaji(kana: string): string {
+export function kanaToRomaji(kana: string): string {
   const chars = [...kana.replace(/[\s　・]/g, '')]
   let romaji = ''
   let hasSokuon = false
@@ -58,7 +58,5 @@ const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1
 
 /** 山田 太郎（ヤマダ タロウ）→ YamadaTaro */
 export function toRomanizedName(lastNameKana: string, firstNameKana: string): string {
-  return (
-    capitalize(convertKanaToRomaji(lastNameKana)) + capitalize(convertKanaToRomaji(firstNameKana))
-  )
+  return capitalize(kanaToRomaji(lastNameKana)) + capitalize(kanaToRomaji(firstNameKana))
 }

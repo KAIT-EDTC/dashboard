@@ -10,7 +10,7 @@ import activityTemplateUrl from './template/activity-report.xlsx?url'
 import summaryTemplateUrl from './template/summary-report.xlsx?url'
 import {
   checkRating,
-  convertToJstDate,
+  toJstDate,
   readXml,
   forceRecalcOnLoad,
   setCells,
@@ -43,7 +43,7 @@ function fillTemplate(template: XlsxFiles, report: ExportedReport): Uint8Array {
   const { event, author } = report
 
   let sheet = setCells(readXml(files, SHEET), [
-    ['K4', report.submittedAt ? formatSlashDate(convertToJstDate(report.submittedAt)) : null],
+    ['K4', report.submittedAt ? formatSlashDate(toJstDate(report.submittedAt)) : null],
     ['B8', author.studentId],
     ['D8', report.division],
     // 署名欄のシートが「姓 名」の空白で姓を切り出すので、半角空白でつなぐ

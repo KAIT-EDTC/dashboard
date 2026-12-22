@@ -13,12 +13,12 @@ const ATTEMPTS: [maxWidth: number, quality: number][] = [
 
 /** 画像を選ぶ・貼り付ける・ドロップしたときの共通処理: WebPにしてアップロードし、ファイル名を返す */
 export async function uploadImageFile(postId: string, file: File): Promise<string> {
-  const webp = await convertToWebp(file)
+  const webp = await toWebp(file)
   return uploadBlogImage(postId, webp)
 }
 
 /** 画像を WebP にする。上限のサイズに収まるまで、幅と画質を順に下げて試す */
-export async function convertToWebp(file: File): Promise<Blob> {
+export async function toWebp(file: File): Promise<Blob> {
   if (!file.type.startsWith('image/')) throw new Error('画像ファイルを選択してください')
   const bitmap = await createImageBitmap(file)
   try {

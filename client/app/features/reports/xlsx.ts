@@ -122,5 +122,5 @@ export function forceRecalcOnLoad(files: XlsxFiles) {
 export const formatSlashDate = (date: string) => date.slice(0, 10).replace(/-/g, '/')
 
 /** ISO8601（UTC）を日本時間の日付に */
-export const convertToJstDate = (iso: string) =>
+export const toJstDate = (iso: string) =>
   new Date(new Date(iso).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)

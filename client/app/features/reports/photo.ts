@@ -14,7 +14,7 @@ const ATTEMPTS: [maxSide: number, quality: number][] = [
 ]
 
 /** 画像を JPEG にする。上限のサイズに収まるまで、大きさと画質を順に下げて試す */
-async function convertToJpeg(file: File): Promise<Blob> {
+async function toJpeg(file: File): Promise<Blob> {
   if (!file.type.startsWith('image/')) throw new Error('画像ファイルを選択してください')
   const bitmap = await createImageBitmap(file)
   try {
@@ -64,7 +64,7 @@ async function sendRequest(path: string, init: RequestInit): Promise<void> {
 
 /** 写真はバイナリをそのまま送るため、RPCクライアントではなく fetch を使う */
 export async function uploadSummaryPhoto(reportId: string, file: File): Promise<void> {
-  const body = await convertToJpeg(file)
+  const body = await toJpeg(file)
   await sendRequest(`${reportId}/photos`, {
     method: 'POST',
     headers: { 'Content-Type': 'image/jpeg' },
