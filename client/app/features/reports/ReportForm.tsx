@@ -53,10 +53,10 @@ type Props = {
 }
 
 /** 提出できない理由。空なら提出できる */
-function listProblems(content: ReportContent, isLeader: boolean): string[] {
+function listProblems(content: ReportContent, needsApprover: boolean): string[] {
   const checked = reportSubmitSchema.safeParse(content)
   const problems = checked.success ? [] : checked.error.issues.map((issue) => issue.message)
-  if (isLeader && !content.approverId) problems.push('承認者を選んでください')
+  if (needsApprover && !content.approverId) problems.push('承認者を選んでください')
   // 同じ理由が何度も並ばないように、Set で重複を除く
   return [...new Set(problems)]
 }
@@ -73,14 +73,14 @@ export function ReportForm({
   autosave,
 }: Props) {
   // 部署長なら承認者（本部長・代表）を選ぶ
-  const isLeader = isDivisionHead(useCurrentUser())
+  const needsApprover = isDivisionHead(useCurrentUser())
   const [content, setContent] = useState<ReportContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
   const idle = fetcher.state === 'idle'
   const dirty = !isSameContent(content, initial)
   const fieldErrors =
     fetcher.data && 'fieldErrors' in fetcher.data ? (fetcher.data.fieldErrors ?? {}) : {}
-  const problems = listProblems(content, isLeader)
+  const problems = listProblems(content, needsApprover)
   const rejected = status === 'rejected' && !!rejection
 
   /** 入力内容の一部だけを書き換える（Partial は「一部の項目だけでよい」という型） */
@@ -135,7 +135,7 @@ export function ReportForm({
             <DivisionApproverFields
               division={content.division}
               approverId={content.approverId}
-              isLeader={isLeader}
+              needsApprover={needsApprover}
               approvers={approvers}
               errors={fieldErrors}
               onChange={updateContent}
