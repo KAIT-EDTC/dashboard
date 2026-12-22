@@ -35,13 +35,11 @@ export async function loadSummaryAndWriter(
   event: { id: string; summaryWriterId: string | null },
 ) {
   const summary = await findSummaryReport(db, event.id)
-  return {
-    summary,
-    writerId: pickSummaryWriter({
-      summaryAuthorId: summary?.authorId,
-      designatedId: event.summaryWriterId,
-    }),
-  }
+  const writerId = pickSummaryWriter({
+    summaryAuthorId: summary?.authorId,
+    designatedId: event.summaryWriterId,
+  })
+  return { summary, writerId }
 }
 
 /**
@@ -69,14 +67,30 @@ function buildHandOverStatements(
   summary: SummaryRow | undefined,
   nextWriterId: string | null,
 ) {
-  if (!summary || !nextWriterId || nextWriterId === summary.authorId || !isEditable(summary))
-    return []
+  if (!summary || !isEditable(summary)) return []
+  if (!nextWriterId || nextWriterId === summary.authorId) return []
   return [
     db
       .update(activityReports)
       .set({ authorId: nextWriterId, division: null, approverId: null })
       .where(eq(activityReports.id, summary.id)),
   ]
+}
+
+/** 担当者にする人が、イベントに参加した人か確かめる */
+async function assertParticipated(db: Db, eventId: string, userId: string) {
+  const participant = await db
+    .select({ userId: eventParticipants.userId })
+    .from(eventParticipants)
+    .where(
+      and(
+        eq(eventParticipants.eventId, eventId),
+        eq(eventParticipants.userId, userId),
+        isTargetParticipant,
+      ),
+    )
+    .get()
+  if (!participant) throw badRequest('担当者は参加者から選んでください')
 }
 
 /**
@@ -90,27 +104,17 @@ export const eventSummaryWriterRoute = new Hono<AppEnv>().put(
     const { userId } = c.req.valid('json')
     const db = createDb(c.env)
     const event = await db
-      .select({ id: events.id, createdBy: events.createdBy })
+      .select({
+        id: events.id,
+        createdBy: events.createdBy,
+      })
       .from(events)
       .where(eq(events.id, c.req.param('id')!))
       .get()
     if (!event) throw notFound('イベントが見つかりません')
     assertCanManage(c.get('session'), event.createdBy)
 
-    if (userId) {
-      const participant = await db
-        .select({ userId: eventParticipants.userId })
-        .from(eventParticipants)
-        .where(
-          and(
-            eq(eventParticipants.eventId, event.id),
-            eq(eventParticipants.userId, userId),
-            isTargetParticipant,
-          ),
-        )
-        .get()
-      if (!participant) throw badRequest('担当者は参加者から選んでください')
-    }
+    if (userId) await assertParticipated(db, event.id, userId)
     const summary = await findSummaryReport(db, event.id)
     if (summary && !isEditable(summary))
       throw conflict('提出済みのまとめ報告書があるため、担当者を変更できません')

@@ -18,23 +18,30 @@ import { listApproverIds } from './queries'
  * 通知チャンネルに流すと関係ない人まで通知されるため
  */
 
-const buildDashboardUrl = (env: Bindings, report: ReportSummary) =>
-  `${env.FRONTEND_URL}/reports/${report.kind === 'annual' ? 'annual/' : ''}${report.id}`
+/** ダッシュボードの報告書のページの URL */
+function buildDashboardUrl(env: Bindings, report: ReportSummary): string {
+  const path = report.kind === 'annual' ? '/reports/annual' : '/reports'
+  return `${env.FRONTEND_URL}${path}/${report.id}`
+}
 
-const getReportLabel = (kind: ReportSummary['kind']) =>
-  kind === 'annual' ? ANNUAL_REPORT_LABEL : REPORT_KIND_LABELS[kind]
+/** 「活動報告書」のような、報告書の種類の呼び名 */
+function getReportLabel(kind: ReportSummary['kind']): string {
+  return kind === 'annual' ? ANNUAL_REPORT_LABEL : REPORT_KIND_LABELS[kind]
+}
 
 /** 「通知設定」でオフにされていないか（DMもチャンネル通知と同じく種類ごとに止められる） */
 async function isEnabled(env: Bindings, db: Db, kind: NotificationKind): Promise<boolean> {
   if (!env.DISCORD_BOT_TOKEN) return false
   try {
-    return (await getNotificationSettings(db)).enabled[kind]
+    const settings = await getNotificationSettings(db)
+    return settings.enabled[kind]
   } catch (error) {
     console.error('通知設定を読めませんでした', error)
     return false
   }
 }
 
+/** 通知に載せる報告書の情報 */
 export type ReportSummary = {
   id: string
   /** annual: 年間報告書 */
@@ -56,36 +63,40 @@ export async function notifyAwaitingReview(
   reason: 'submitted' | 'resubmitted' | 'advanced',
 ) {
   if (!(await isEnabled(env, db, 'reportReviewRequested'))) return
+
+  const label = getReportLabel(report.kind)
+  const stepLabel = APPROVAL_STEP_LABELS[step]
   const approverIds = await listApproverIds(db, step, report)
   if (approverIds.length === 0) {
     console.warn(
-      `${getReportLabel(report.kind)} ${report.id} を確認できる${APPROVAL_STEP_LABELS[step]}が見つからないため、DMを送れませんでした`,
+      `${label} ${report.id} を確認できる${stepLabel}が見つからないため、DMを送れませんでした`,
     )
     return
   }
-  const label = getReportLabel(report.kind)
-  const message = {
+
+  const messages = {
     submitted: `📝 ${label}が提出されました。確認をお願いします。`,
     resubmitted: `🔄 修正依頼した${label}が再提出されました。確認をお願いします。`,
     advanced: `📝 ${label}の確認をお願いします。`,
-  }[reason]
+  }
+  const fields = [{ name: '提出者', value: report.authorName, inline: true }]
+  if (report.division) fields.push({ name: '所属部署', value: report.division, inline: true })
+  fields.push({ name: 'あなたの確認', value: stepLabel, inline: true })
+
   await sendDirectMessages(env, approverIds, {
-    content: message,
+    content: messages[reason],
     embeds: [
       {
         title: report.eventTitle,
         url: buildDashboardUrl(env, report),
         color: EMBED_COLORS.info,
-        fields: [
-          { name: '提出者', value: report.authorName, inline: true },
-          ...(report.division ? [{ name: '所属部署', value: report.division, inline: true }] : []),
-          { name: 'あなたの確認', value: APPROVAL_STEP_LABELS[step], inline: true },
-        ],
+        fields,
       },
     ],
   })
 }
 
+/** 最後の承認者まで承認したとき。書いた本人に送る */
 export async function notifyApproved(env: Bindings, db: Db, report: ReportSummary) {
   if (!(await isEnabled(env, db, 'reportReviewed'))) return
   await sendDirectMessage(env, report.authorId, {
@@ -100,6 +111,7 @@ export async function notifyApproved(env: Bindings, db: Db, report: ReportSummar
   })
 }
 
+/** 修正を依頼されたとき。書いた本人に送る */
 export async function notifyRejected(
   env: Bindings,
   db: Db,
@@ -107,6 +119,13 @@ export async function notifyRejected(
   review: { reviewerName: string; step: ApprovalStep; comment: string; inlineCount: number },
 ) {
   if (!(await isEnabled(env, db, 'reportReviewed'))) return
+
+  const reviewer = `${review.reviewerName}（${APPROVAL_STEP_LABELS[review.step]}）`
+  const fields = [{ name: '確認者', value: reviewer, inline: true }]
+  if (review.inlineCount > 0) {
+    fields.push({ name: '修正依頼', value: `${review.inlineCount}件`, inline: true })
+  }
+
   await sendDirectMessage(env, report.authorId, {
     content: `✏️ ${getReportLabel(report.kind)}に修正依頼が届きました。`,
     embeds: [
@@ -115,16 +134,7 @@ export async function notifyRejected(
         url: buildDashboardUrl(env, report),
         description: review.comment || undefined,
         color: EMBED_COLORS.warning,
-        fields: [
-          {
-            name: '確認者',
-            value: `${review.reviewerName}（${APPROVAL_STEP_LABELS[review.step]}）`,
-            inline: true,
-          },
-          ...(review.inlineCount > 0
-            ? [{ name: '修正依頼', value: `${review.inlineCount}件`, inline: true }]
-            : []),
-        ],
+        fields,
       },
     ],
   })

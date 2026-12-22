@@ -41,10 +41,10 @@ import {
 
 export type ReportRow = typeof activityReports.$inferSelect
 
-/** 承認の流れを持つ報告書の表 */
+/** 報告書を保存する DB のテーブル */
 type ReportTable = typeof activityReports | typeof annualReports
 
-/** 承認の流れの列だけを変える値（どの報告書の表にもある列） */
+/** 承認が進んだときに変える値。変える項目だけを渡すので、Partial ですべて省略できるようにする */
 type ApprovalValues = Partial<
   Pick<
     ReportRow,
@@ -53,25 +53,33 @@ type ApprovalValues = Partial<
 >
 
 /**
- * 報告書の種類ごとの表と、通知に載せる要約の作り方。
- * 提出・取り消し・承認の処理は、これを受け取って活動報告書・まとめ報告書と年間報告書で同じものを使う
+ * 報告書の種類ごとに違うところ（保存するテーブルや、通知に載せる要約の作り方）をまとめたもの。
+ * 提出・取り消し・承認の処理はどの報告書も同じなので、これを受け取って、違うところだけを切り替える。
+ *
+ * Table には、活動報告書か年間報告書のテーブルの型が入る
  */
 export type ReportDefinition<Table extends ReportTable> = {
+  /** 報告書 */
   reports: Table
+  /** 承認・修正依頼の記録 */
   reviews: typeof activityReportReviews | typeof annualReportReviews
+  /** 本文の一部を選んで付けたコメント */
   comments: typeof activityReportComments | typeof annualReportComments
+  /** 通知に載せる要約を作る */
   buildSummary: (db: Db, report: Table['$inferSelect']) => Promise<ReportSummary>
-  /** その報告書で範囲コメントできる項目 */
+  /** 本文の一部を選んでコメントできる項目 */
   commentableFields: (report: Table['$inferSelect']) => readonly CommentableField[]
 }
 
-/** kind を指定すると、その種類でなければ見つからない扱いにする */
+/** 報告書を取得する。無ければ 404。kind（活動報告書かまとめ報告書か）を渡すと、その種類でないときも 404 */
 export async function findReport(db: Db, id: string, kind?: ReportKind): Promise<ReportRow> {
   const report = await db.select().from(activityReports).where(eq(activityReports.id, id)).get()
-  if (!report || (kind && report.kind !== kind)) throw notFound('報告書が見つかりません')
+  const isOtherKind = kind !== undefined && report?.kind !== kind
+  if (!report || isOtherKind) throw notFound('報告書が見つかりません')
   return report
 }
 
+/** 自分の報告書で、まだ編集できる状態（下書き・修正依頼）か確かめる */
 export function assertEditable(
   session: Session,
   report: { authorId: string; status: ReportStatus },
@@ -80,9 +88,13 @@ export function assertEditable(
   if (!isEditableStatus(report.status)) throw conflict('提出済みの報告書は編集できません')
 }
 
+/** 通知に載せる名前（姓と名） */
 export async function findUserName(db: Db, userId: string): Promise<string> {
   const user = await db
-    .select({ lastName: users.lastName, firstName: users.firstName })
+    .select({
+      lastName: users.lastName,
+      firstName: users.firstName,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .get()
@@ -92,12 +104,12 @@ export async function findUserName(db: Db, userId: string): Promise<string> {
 /** 所属部署は本人が所属している部署から選ぶ */
 export async function assertOwnDivision(db: Db, userId: string, division: Division | null) {
   if (!division) return
-  const row = await db
+  const ownDivision = await db
     .select({ division: userDivisions.division })
     .from(userDivisions)
     .where(and(eq(userDivisions.userId, userId), eq(userDivisions.division, division)))
     .get()
-  if (!row)
+  if (!ownDivision)
     throw badRequest('所属していない部署は選べません。プロフィールの所属部署を確認してください。')
 }
 
@@ -105,16 +117,24 @@ export async function assertOwnDivision(db: Db, userId: string, division: Divisi
 export async function assertApprover(db: Db, userId: string, approverId: string | null) {
   if (!approverId) return
   const approver = await db
-    .select({ headOf: users.headOf, officer: users.officer })
+    .select({
+      headOf: users.headOf,
+      officer: users.officer,
+    })
     .from(users)
     .where(eq(users.id, approverId))
     .get()
-  if (approverId === userId || !approver || !isOfficer(approver)) {
+  const canApprove = approver !== undefined && isOfficer(approver) && approverId !== userId
+  if (!canApprove) {
     throw badRequest('承認者は自分以外の本部長・代表から選んでください')
   }
 }
 
-/** 状態が変わっていないことを条件に更新する（同時に承認・再提出された場合に上書きしない） */
+/**
+ * 報告書を、読み込んだときから状態が変わっていないときだけ書き換える。
+ * 読み込んだ後にほかの人が承認・再提出していたら、その結果を上書きしないようにエラーにする。
+ * from は、書き換えてよい状態の一覧
+ */
 export async function updateIfUnchanged<Table extends ReportTable>(
   db: Db,
   table: Table,
@@ -122,7 +142,7 @@ export async function updateIfUnchanged<Table extends ReportTable>(
   from: readonly ReportStatus[],
   values: Partial<Table['$inferInsert']> | ApprovalValues,
 ) {
-  // 条件と承認の流れの列はどの表にも同じ名前・型であるので、活動報告書の表として組み立てる
+  // ここで使う列はどのテーブルにも同じ名前であるので、活動報告書のテーブルとして扱う
   const updated = await db
     .update(table as typeof activityReports)
     .set(values as Partial<ReportRow>)
@@ -140,6 +160,7 @@ export async function updateIfUnchanged<Table extends ReportTable>(
 
 /** 通知に載せる報告書の要約 */
 export async function buildReportSummary(db: Db, report: ReportRow): Promise<ReportSummary> {
+  // イベント名と、書いた人の名前
   const [event, authorName] = await Promise.all([
     db.select({ title: events.title }).from(events).where(eq(events.id, report.eventId)).get(),
     findUserName(db, report.authorId),
@@ -177,9 +198,10 @@ export async function submitReport<Table extends ReportTable>(
 ) {
   const session = c.get('session')
   const approvalSteps = decideApprovalSteps(session)
-  const designated = approvalSteps[0] === 'designated'
-  if (designated && !input.approverId) throw badRequest('承認者を選んでください')
-  const approverId = designated ? input.approverId : null
+  // 部署長が提出するときは、最初に承認する人を自分で選ぶ（designated）
+  const needsApprover = approvalSteps[0] === 'designated'
+  if (needsApprover && !input.approverId) throw badRequest('承認者を選んでください')
+  const approverId = needsApprover ? input.approverId : null
   await assertApprover(db, session.userId, approverId)
   await updateIfUnchanged(db, definition.reports, report, EDITABLE_REPORT_STATUSES, {
     ...input,
@@ -195,16 +217,8 @@ export async function submitReport<Table extends ReportTable>(
     division: input.division,
     approverId,
   })
-  runInBackground(
-    c,
-    notifyAwaitingReview(
-      c.env,
-      db,
-      summary,
-      approvalSteps[0],
-      report.status === 'rejected' ? 'resubmitted' : 'submitted',
-    ),
-  )
+  const reason = report.status === 'rejected' ? 'resubmitted' : 'submitted'
+  runInBackground(c, notifyAwaitingReview(c.env, db, summary, approvalSteps[0], reason))
 }
 
 /** 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ */
@@ -315,7 +329,7 @@ async function saveReview<Table extends ReportTable>(
   input: ReviewInput,
   inlineComments: InlineComment[],
 ) {
-  // 年間報告書の表も同じ列を持つので、活動報告書の表として扱う
+  // 年間報告書のテーブルも同じ列を持つので、活動報告書のテーブルとして扱う
   const reviewTable = definition.reviews as typeof activityReportReviews
   const commentTable = definition.comments as typeof activityReportComments
 
