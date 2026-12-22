@@ -4,7 +4,7 @@ import type { SummaryExport } from './types'
 import {
   appendRows,
   buildCellPattern,
-  checkRadio,
+  checkRating,
   convertToJstDate,
   findCellStyle,
   readXml,
@@ -22,7 +22,6 @@ const SHEET = 'xl/worksheets/sheet1.xml'
 /** 追加記入欄（署名欄・自己評価のグラフの元データ）。様式に収まらない参加者もここに書き足す */
 const EXTRA_SHEET = 'xl/worksheets/sheet2.xml'
 const CHART = 'xl/charts/chart1.xml'
-const VML = 'xl/drawings/vmlDrawing1.vml'
 const DRAWING = 'xl/drawings/drawing1.xml'
 const DRAWING_RELS = 'xl/drawings/_rels/drawing1.xml.rels'
 const CONTENT_TYPES = '[Content_Types].xml'
@@ -37,15 +36,6 @@ const CONTENT_ROWS = [23, 24, 25]
 const RATING_COUNT_ROWS = [11, 12, 13, 14, 15]
 /** 追加記入欄で書き足し始める行（様式は31行目まで） */
 const EXTRA_START_ROW = 34
-
-/** 総合評価のラジオボタン（左から 1:悪 〜 5:良） */
-const RATING_CONTROLS = [
-  { ctrlProp: 'xl/ctrlProps/ctrlProp1.xml', vmlShape: '_x0000_s1099' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp2.xml', vmlShape: '_x0000_s1101' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp3.xml', vmlShape: '_x0000_s1102' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp4.xml', vmlShape: '_x0000_s1103' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp5.xml', vmlShape: '_x0000_s1104' },
-]
 
 /**
  * 「図1. 活動写真」の枠（罫線は B33〜G42）。列幅（文字数）と行の高さ（pt）は様式の値。
@@ -136,66 +126,47 @@ function buildPhotoXml(position: PhotoPosition, number: number): string {
   )
 }
 
-/** 「rIdPhoto1 という名前は media/photo1.jpeg のこと」という対応の XML */
-const buildPhotoRelationshipXml = (number: number) =>
-  `<Relationship Id="rIdPhoto${number}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/photo${number}.jpeg"/>`
-
-/**
- * 活動写真を図として貼る。Excel に図を足すには、次の 4 つがそろっている必要がある。
- * 1. 画像そのもの（xl/media）
- * 2. 図の場所と大きさ（drawing1.xml）。画像は rIdPhoto1 のような名前で指す
- * 3. その名前と画像ファイルの対応（drawing1.xml.rels）
- * 4. .jpeg を使うという宣言（[Content_Types].xml）
- */
+/** 活動写真を図として貼る。Excel に図を足すには、画像のほかに、場所・対応表・形式の宣言が必要 */
 function placePhotos(files: XlsxFiles, photos: PhotoForExcel[]) {
   if (photos.length === 0) return
+
+  // 1. 画像そのもの
   photos.forEach((photo, index) => {
     files[`xl/media/photo${index + 1}.jpeg`] = photo.bytes
   })
+
+  // 2. 図の場所と大きさ。画像は rIdPhoto1 のような名前で指す。
+  //    その書き方（r:embed）を使うには、いちばん外側の要素に r の宣言が要るので足す（様式には無い）
   const photosXml = layOutPhotos(photos).map((position, index) =>
     buildPhotoXml(position, index + 1),
   )
-  addToDrawing(files, photosXml.join(''))
-  const relationshipsXml = photos.map((_photo, index) => buildPhotoRelationshipXml(index + 1))
-  addRelationships(files, relationshipsXml.join(''))
-  declareJpeg(files)
-  clearPhotoGuide(files)
-}
-
-function addToDrawing(files: XlsxFiles, photosXml: string) {
-  let drawing = readXml(files, DRAWING)
-  // r:embed を使うので、ルート要素に r の名前空間を宣言する（様式では中の図形ごとにしか宣言されていない）
-  const root = drawing.match(/<xdr:wsDr[^>]*>/)?.[0] ?? ''
-  if (!root.includes('xmlns:r=')) {
-    drawing = drawing.replace(
+  const drawing = readXml(files, DRAWING)
+    .replace(
       '<xdr:wsDr ',
       '<xdr:wsDr xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ',
     )
-  }
-  writeXml(files, DRAWING, drawing.replace('</xdr:wsDr>', `${photosXml}</xdr:wsDr>`))
-}
+    .replace('</xdr:wsDr>', `${photosXml.join('')}</xdr:wsDr>`)
+  writeXml(files, DRAWING, drawing)
 
-function addRelationships(files: XlsxFiles, relationshipsXml: string) {
-  const relationships = readXml(files, DRAWING_RELS)
-  writeXml(
-    files,
-    DRAWING_RELS,
-    relationships.replace('</Relationships>', `${relationshipsXml}</Relationships>`),
+  // 3. 「rIdPhoto1 という名前は media/photo1.jpeg のこと」という対応表
+  const relationshipsXml = photos.map(
+    (_photo, index) =>
+      `<Relationship Id="rIdPhoto${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/photo${index + 1}.jpeg"/>`,
   )
-}
-
-function declareJpeg(files: XlsxFiles) {
-  const types = readXml(files, CONTENT_TYPES)
-  if (types.includes('Extension="jpeg"')) return
-  writeXml(
-    files,
-    CONTENT_TYPES,
-    types.replace('<Default ', '<Default Extension="jpeg" ContentType="image/jpeg"/><Default '),
+  const relationships = readXml(files, DRAWING_RELS).replace(
+    '</Relationships>',
+    `${relationshipsXml.join('')}</Relationships>`,
   )
-}
+  writeXml(files, DRAWING_RELS, relationships)
 
-/** 写真を置いたら、枠の中の注意書きは消す（書式は残す） */
-function clearPhotoGuide(files: XlsxFiles) {
+  // 4. .jpeg を使うという宣言（様式には無い）
+  const contentTypes = readXml(files, CONTENT_TYPES).replace(
+    '<Default ',
+    '<Default Extension="jpeg" ContentType="image/jpeg"/><Default ',
+  )
+  writeXml(files, CONTENT_TYPES, contentTypes)
+
+  // 写真を置いたら、枠の中の注意書きは消す（書式は残す）
   let sheet = readXml(files, SHEET)
   for (const ref of PHOTO_AREA.guideCells) {
     sheet = sheet.replace(
@@ -325,7 +296,7 @@ export function fillSummaryTemplate(
   writeXml(files, EXTRA_SHEET, appendRows(readXml(files, EXTRA_SHEET), buildOverflowRows(members)))
   fillRatingChart(files, members)
   placePhotos(files, photos)
-  checkRadio(files, RATING_CONTROLS, VML, summary.rating)
+  checkRating(files, summary.rating)
   forceRecalcOnLoad(files)
   return zipSync(files)
 }
