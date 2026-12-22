@@ -1,27 +1,6 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  getTableColumns,
-  gte,
-  inArray,
-  lte,
-  or,
-  sql,
-  type SQL,
-} from 'drizzle-orm'
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { z } from 'zod'
-import {
-  DIVISIONS,
-  eventInputSchema,
-  MY_RSVP_FILTERS,
-  nowInJst,
-  type CategoryTone,
-  type Division,
-  type RsvpStatus,
-} from '@edtc/shared'
+import { eventInputSchema, nowInJst, type CategoryTone, type Division } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import {
   eventAttachments,
@@ -49,38 +28,14 @@ import { notifyEventCreated } from './notifications'
 import { eventAttachmentsRoute } from './attachments'
 import { eventItemsRoute } from './items'
 import { eventParticipantsRoute, eventRsvpRoute } from './participants'
+import { eventEndsAt, eventListFilterSchema, findEventList, sortDivisions } from './event-list'
 import { findEvent } from './queries'
 import { eventShiftsRoute, myUpcomingShifts, syncShifts } from './shifts'
-
-/** 終了日時が無いイベントは開始日の終わりまでを開催中とみなす */
-const effectiveEnd = sql`coalesce(${events.endsAt}, substr(${events.startsAt}, 1, 10) || 'T23:59')`
-
-const listQuerySchema = z.object({
-  scope: z.enum(['upcoming', 'past']).optional(),
-  /** カレンダー表示用: 開始日で絞り込む (YYYY-MM-DD) */
-  from: z.iso.date().optional(),
-  to: z.iso.date().optional(),
-  /** event_categories の id で絞り込む */
-  category: z.string().optional(),
-  mine: z.enum(MY_RSVP_FILTERS).optional(),
-})
 
 // --- 対象者 -----------------------------------------------------------------
 
 const td = eventTargetDivisions
 const tu = eventTargetUsers
-
-/** 部署は表示順（DIVISIONS の順）にそろえる */
-const sortDivisions = (divisions: string[]) =>
-  DIVISIONS.filter((division) => divisions.includes(division))
-
-/** 一覧で、そのユーザーがイベントの対象か（対象の指定が無ければ全員が対象） */
-const isTargetOf = (userId: string) =>
-  sql<boolean>`(
-    (not exists (select 1 from ${td} where ${td.eventId} = ${events.id}) and not exists (select 1 from ${tu} where ${tu.eventId} = ${events.id}))
-    or exists (select 1 from ${tu} where ${tu.eventId} = ${events.id} and ${tu.userId} = ${userId})
-    or exists (select 1 from ${td} inner join ${userDivisions} on ${userDivisions.division} = ${td.division} where ${td.eventId} = ${events.id} and ${userDivisions.userId} = ${userId})
-  )`.mapWith(Boolean)
 
 /** 対象の個人と、対象の部署に今所属している人。対象の指定が無ければ空 */
 function findTargetMembers(db: Db, eventId: string) {
@@ -120,10 +75,6 @@ function targetLabel(divisions: Division[], userCount: number): string | null {
   return parts.length > 0 ? parts.join(' ＋ ') : null
 }
 
-/** 一覧・詳細で種類の表示名と色を添える（種類が見つからなければ id と灰色） */
-const categoryLabelSql = sql<string>`coalesce((select ${eventCategories.label} from ${eventCategories} where ${eventCategories.id} = ${events.category}), ${events.category})`
-const categoryToneSql = sql<CategoryTone>`coalesce((select ${eventCategories.tone} from ${eventCategories} where ${eventCategories.id} = ${events.category}), 'neutral')`
-
 /** イベントの種類が今あるものか確かめて、その行を返す */
 async function findCategory(db: Db, id: string) {
   const category = await db.select().from(eventCategories).where(eq(eventCategories.id, id)).get()
@@ -158,50 +109,11 @@ export const eventsRoute = new Hono<AppEnv>()
   // /:id より先に登録する
   .route('/categories', eventCategoriesRoute)
 
-  .get('/', validate('query', listQuerySchema), async (c) => {
-    const { scope, from, to, category, mine } = c.req.valid('query')
+  .get('/', validate('query', eventListFilterSchema), async (c) => {
+    const db = createDb(c.env)
     const { userId } = c.get('session')
-    const now = nowInJst()
-
-    const where: SQL[] = []
-    if (scope === 'upcoming') where.push(sql`${effectiveEnd} >= ${now}`)
-    if (scope === 'past') where.push(sql`${effectiveEnd} < ${now}`)
-    if (from) where.push(gte(events.startsAt, from))
-    if (to) where.push(lte(events.startsAt, `${to}T23:59`))
-    if (category) where.push(eq(events.category, category))
-    const myRsvp = (status?: RsvpStatus) =>
-      sql`exists (select 1 from ${eventParticipants} where ${eventParticipants.eventId} = ${events.id} and ${eventParticipants.userId} = ${userId}${status ? sql` and ${eventParticipants.status} = ${status}` : sql``})`
-    if (mine === 'target') where.push(isTargetOf(userId))
-    if (mine === 'unanswered') where.push(sql`${isTargetOf(userId)} and not ${myRsvp()}`)
-    if (mine === 'going') where.push(myRsvp('going'))
-
-    const p = eventParticipants
-    const rows = await createDb(c.env)
-      .select({
-        ...getTableColumns(events),
-        goingCount: sql<number>`count(case when ${p.status} = 'going' then 1 end)`.mapWith(Number),
-        maybeCount: sql<number>`count(case when ${p.status} = 'maybe' then 1 end)`.mapWith(Number),
-        myStatus: sql<RsvpStatus | null>`max(case when ${p.userId} = ${userId} then ${p.status} end)`,
-        targetDivisions:
-          sql<string>`(select json_group_array(${td.division}) from ${td} where ${td.eventId} = ${events.id})`.mapWith(
-            (value: string) => sortDivisions(JSON.parse(value)),
-          ),
-        targetUserCount:
-          sql<number>`(select count(*) from ${tu} where ${tu.eventId} = ${events.id})`.mapWith(
-            Number,
-          ),
-        isTarget: isTargetOf(userId),
-        categoryLabel: categoryLabelSql,
-        categoryTone: categoryToneSql,
-      })
-      .from(events)
-      .leftJoin(p, eq(p.eventId, events.id))
-      .where(and(...where))
-      .groupBy(events.id)
-      .orderBy(scope === 'past' ? desc(events.startsAt) : asc(events.startsAt))
-      .limit(scope === 'past' ? 50 : 200)
-
-    return c.json({ events: rows })
+    const eventList = await findEventList(db, c.req.valid('query'), userId)
+    return c.json({ events: eventList })
   })
 
   // 自分が担当している、これからのイベントの持ち物
@@ -221,7 +133,7 @@ export const eventsRoute = new Hono<AppEnv>()
       .where(
         and(
           eq(eventItems.assigneeId, c.get('session').userId),
-          sql`${effectiveEnd} >= ${nowInJst()}`,
+          sql`${eventEndsAt} >= ${nowInJst()}`,
         ),
       )
       .orderBy(asc(events.startsAt))
