@@ -38,7 +38,7 @@ export const reportDraftSchema = z.object({
   reflection: buildReportTextSchema('reflection'),
   rating: rating.nullable(),
   notes: buildReportTextSchema('notes'),
-  /** 役職者が選ぶ承認者（部員は不要） */
+  /** 部署長が選ぶ承認者（部署長以外は不要） */
   approverId: z.string().min(1).nullable(),
 })
 export type ReportDraftInput = z.input<typeof reportDraftSchema>
