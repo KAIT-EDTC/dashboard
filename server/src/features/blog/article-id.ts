@@ -1,5 +1,5 @@
 import { and, eq, ne } from 'drizzle-orm'
-import { articleIdBase, isArticleIdOf, type BlogPostContent } from '@edtc/shared'
+import { buildArticleIdBase, matchesArticleIdBase, type BlogPostContent } from '@edtc/shared'
 import type { Db } from '../../db'
 import { blogPosts } from '../../db/schema'
 import { badRequest } from '../../lib/errors'
@@ -21,25 +21,34 @@ export async function resolveArticleId(
 ): Promise<string> {
   if (post.publishedAt && post.articleId) return post.articleId
 
-  const base = articleIdBase(content.eventDate, content.category)
-  if (post.articleId && (!content.category || isArticleIdOf(post.articleId, base)))
-    return post.articleId
+  const base = buildArticleIdBase(content.eventDate, content.category)
+  if (post.articleId) {
+    const canKeep = !content.category || matchesArticleIdBase(post.articleId, base)
+    if (canKeep) return post.articleId
+  }
   if (!base) throw badRequest('イベント実施日とカテゴリを入力してください')
 
-  for (let n = 1; n <= 99; n++) {
-    const candidate = n === 1 ? base : `${base}-${n}`
-    const taken = await db
-      .select({ id: blogPosts.id })
-      .from(blogPosts)
-      .where(
-        and(
-          eq(blogPosts.articleId, candidate),
-          ne(blogPosts.id, post.id),
-          ne(blogPosts.status, 'draft'),
-        ),
-      )
-      .get()
-    if (!taken && !(await publisher.articleExists(candidate))) return candidate
+  for (let number = 1; number <= 99; number++) {
+    const candidate = number === 1 ? base : `${base}-${number}`
+    const isUsed =
+      (await isUsedByOtherPost(db, candidate, post.id)) || (await publisher.hasArticle(candidate))
+    if (!isUsed) return candidate
   }
   throw badRequest('同じ日付・カテゴリの記事が多すぎます')
+}
+
+/** ほかの提出済みの記事が、その記事IDを使っているか */
+async function isUsedByOtherPost(db: Db, articleId: string, postId: string): Promise<boolean> {
+  const otherPost = await db
+    .select({ id: blogPosts.id })
+    .from(blogPosts)
+    .where(
+      and(
+        eq(blogPosts.articleId, articleId),
+        ne(blogPosts.id, postId),
+        ne(blogPosts.status, 'draft'),
+      ),
+    )
+    .get()
+  return otherPost !== undefined
 }

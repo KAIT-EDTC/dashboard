@@ -1,9 +1,9 @@
-import { articleIdBase, categoryLabel, type BlogPostContent } from '@edtc/shared'
+import { buildArticleIdBase, getCategoryLabel, type BlogPostContent } from '@edtc/shared'
 import { useMemo } from 'react'
 import { css } from 'styled-system/css'
 import { Badge } from '~/components/ui/Badge'
 import { ImageIcon } from '~/components/ui/Icons'
-import { blogImageUrl } from './image'
+import { buildBlogImageUrl } from './image'
 import { renderMarkdown } from './markdown'
 
 /** Markdownを描画した本文の見た目 */
@@ -74,7 +74,7 @@ export function ListCardPreview({ postId, content }: { postId: string; content: 
       >
         {content.thumbnail ? (
           <img
-            src={blogImageUrl(postId, content.thumbnail)}
+            src={buildBlogImageUrl(postId, content.thumbnail)}
             alt=""
             className={css({ w: 'full', h: 'full', objectFit: 'cover' })}
           />
@@ -105,14 +105,14 @@ export function ArticlePreview({
   content: BlogPostContent
   articleId?: string | null
 }) {
-  const articleId = fixedId || articleIdBase(content.eventDate, content.category)
+  const articleId = fixedId || buildArticleIdBase(content.eventDate, content.category)
   return (
     <article
       className={css({ display: 'flex', flexDirection: 'column', gap: 'md', maxW: '760px' })}
     >
       <header className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}>
         <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'xs' })}>
-          {content.category && <Badge tone="accent">{categoryLabel(content.category)}</Badge>}
+          {content.category && <Badge tone="accent">{getCategoryLabel(content.category)}</Badge>}
           {content.pickup && <Badge tone="warning">ピックアップ</Badge>}
         </div>
         <h2 className={css({ fontSize: '2xl', fontWeight: '700' })}>
@@ -127,7 +127,7 @@ export function ArticlePreview({
       </header>
       {content.thumbnail && (
         <img
-          src={blogImageUrl(postId, content.thumbnail)}
+          src={buildBlogImageUrl(postId, content.thumbnail)}
           alt=""
           className={css({
             w: 'full',

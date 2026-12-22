@@ -2,8 +2,8 @@ import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
 import { ImageIcon } from '~/components/ui/Icons'
-import { formatDate, formatTimestamp, fullName } from '~/lib/format'
-import { blogImageUrl } from './image'
+import { formatDate, formatTimestamp, formatFullName } from '~/lib/format'
+import { buildBlogImageUrl } from './image'
 import { PostStatusBadge } from './PostStatusBadge'
 import type { PostListItem } from './types'
 
@@ -45,7 +45,7 @@ export function PostList({ posts }: { posts: PostListItem[] }) {
             >
               {post.thumbnail ? (
                 <img
-                  src={blogImageUrl(post.id, post.thumbnail)}
+                  src={buildBlogImageUrl(post.id, post.thumbnail)}
                   alt=""
                   loading="lazy"
                   className={css({ w: 'full', h: 'full', objectFit: 'cover' })}
@@ -85,7 +85,9 @@ export function PostList({ posts }: { posts: PostListItem[] }) {
                 })}
               >
                 <Avatar user={post.author} size={20} />
-                <span className={css({ flex: 1, truncate: true })}>{fullName(post.author)}</span>
+                <span className={css({ flex: 1, truncate: true })}>
+                  {formatFullName(post.author)}
+                </span>
                 <span>{formatTimestamp(post.updatedAt)}</span>
               </div>
             </div>

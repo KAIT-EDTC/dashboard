@@ -17,11 +17,15 @@ import { readSessionUserId } from '../auth/session'
  * 許可するとトークンにユーザー ID が入り、MCP のツールはその人として API を呼ぶ（features/mcp/server.ts）
  */
 export const authorizeRoute = new Hono<AppEnv>()
+  // 許可するかどうかを選ぶ画面を出す
   .get('/', async (c) => {
-    const member = await signedInMember(c.env, await readSessionUserId(c))
+    const userId = await readSessionUserId(c)
+    const member = await findSignedInMember(c.env, userId)
     if (!member) {
+      // ログインした後に、この画面へ戻ってくるようにする
       const url = new URL(c.req.url)
-      return c.redirect(`/api/auth/login?next=${encodeURIComponent(url.pathname + url.search)}`)
+      const next = encodeURIComponent(url.pathname + url.search)
+      return c.redirect(`/api/auth/login?next=${next}`)
     }
     try {
       const oauth = c.env.OAUTH_PROVIDER
@@ -30,18 +34,19 @@ export const authorizeRoute = new Hono<AppEnv>()
       const details = await oauth.describeConsent(request)
       const consent = await oauth.beginConsent(request)
       consent.headers.set('Content-Type', 'text/html; charset=utf-8')
-      return new Response(String(consentPage(details, consent.handle, member.name)), {
-        headers: consent.headers,
-      })
+      const page = renderConsentPage(details, consent.handle, member.name)
+      return new Response(String(page), { headers: consent.headers })
     } catch (error) {
-      return authorizeError(error)
+      return handleAuthorizeError(error)
     }
   })
 
+  // 「許可する」「許可しない」のどちらかが押された
   .post('/', async (c) => {
-    const member = await signedInMember(c.env, await readSessionUserId(c))
+    const userId = await readSessionUserId(c)
+    const member = await findSignedInMember(c.env, userId)
     if (!member)
-      return messagePage('ログインの有効期限が切れました。接続をやり直してください。', 401)
+      return renderMessagePage('ログインの有効期限が切れました。接続をやり直してください。', 401)
     try {
       const oauth = c.env.OAUTH_PROVIDER
       const form = await c.req.formData()
@@ -61,7 +66,7 @@ export const authorizeRoute = new Hono<AppEnv>()
       approved.headers.set('Location', redirectTo)
       return new Response(null, { status: 302, headers: approved.headers })
     } catch (error) {
-      return authorizeError(error)
+      return handleAuthorizeError(error)
     }
   })
 
@@ -69,10 +74,14 @@ export const authorizeRoute = new Hono<AppEnv>()
 export type McpProps = { userId: string }
 
 /** ログイン中で、登録済みのメンバー。退会していれば null */
-async function signedInMember(env: AppEnv['Bindings'], userId: string | null) {
+async function findSignedInMember(env: AppEnv['Bindings'], userId: string | null) {
   if (!userId) return null
   const user = await createDb(env)
-    .select({ id: users.id, lastName: users.lastName, firstName: users.firstName })
+    .select({
+      id: users.id,
+      lastName: users.lastName,
+      firstName: users.firstName,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .get()
@@ -80,24 +89,24 @@ async function signedInMember(env: AppEnv['Bindings'], userId: string | null) {
 }
 
 /** クライアント名などはクライアントが自分で名乗った値なので、html`` で必ずエスケープする */
-function consentPage(details: ConsentDescription, handle: string, memberName: string) {
-  return layout(
-    `${details.clientName} に接続を許可しますか`,
-    html`<h1>${details.clientName} に接続を許可しますか</h1>
-      <p>許可すると、${details.clientName} が <strong>${memberName}</strong> さんとしてダッシュボードを操作できるようになります（イベントの確認・出欠の回答・イベントの登録など）。</p>
+function renderConsentPage(details: ConsentDescription, handle: string, memberName: string) {
+  const { clientName, clientDomain, redirectHost, redirectIsLoopback } = details
+  const provider = clientDomain
+    ? html`提供元: <strong>${clientDomain}</strong>`
+    : 'このアプリは自分で名前を登録しているため、名前が本物かは確認できていません。'
+  const loopbackWarning = redirectIsLoopback
+    ? html`<p class="warn">接続先はこのパソコンの中のアプリです。自分で接続を始めたときだけ許可してください。</p>`
+    : ''
+
+  return renderPage(
+    `${clientName} に接続を許可しますか`,
+    html`<h1>${clientName} に接続を許可しますか</h1>
+      <p>許可すると、${clientName} が <strong>${memberName}</strong> さんとしてダッシュボードを操作できるようになります（イベントの確認・出欠の回答・イベントの登録など）。</p>
       <p>
-        ${
-          details.clientDomain
-            ? html`提供元: <strong>${details.clientDomain}</strong>`
-            : 'このアプリは自分で名前を登録しているため、名前が本物かは確認できていません。'
-        }<br />
-        接続先: <strong>${details.redirectHost}</strong>
+        ${provider}<br />
+        接続先: <strong>${redirectHost}</strong>
       </p>
-      ${
-        details.redirectIsLoopback
-          ? html`<p class="warn">接続先はこのパソコンの中のアプリです。自分で接続を始めたときだけ許可してください。</p>`
-          : ''
-      }
+      ${loopbackWarning}
       <form method="post">
         <input type="hidden" name="handle" value="${handle}" />
         <button name="decision" value="approve">許可する</button>
@@ -106,14 +115,16 @@ function consentPage(details: ConsentDescription, handle: string, memberName: st
   )
 }
 
-function messagePage(message: string, status: number) {
-  return new Response(String(layout('MCP の接続', html`<p>${message}</p>`)), {
+/** 文章だけを出すページ */
+function renderMessagePage(message: string, status: number) {
+  return new Response(String(renderPage('MCP の接続', html`<p>${message}</p>`)), {
     status,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   })
 }
 
-function layout(title: string, body: unknown) {
+/** どのページにも共通の外側 */
+function renderPage(title: string, body: unknown) {
   return html`<!doctype html>
     <html lang="ja">
       <head>
@@ -135,15 +146,15 @@ function layout(title: string, body: unknown) {
 }
 
 /** 接続の要求が正しくないとき。クライアントへ戻してよいと確かめられたときだけリダイレクトする */
-function authorizeError(error: unknown) {
+function handleAuthorizeError(error: unknown) {
   if (error instanceof AuthorizationError && error.redirectTo)
     return Response.redirect(error.redirectTo, 302)
   if (error instanceof AuthorizationError)
-    return messagePage(
+    return renderMessagePage(
       `接続できませんでした（${error.description}）。接続をやり直してください。`,
       400,
     )
   if (error instanceof CimdFetchError)
-    return messagePage('接続しようとしているアプリの情報を確認できませんでした。', 400)
+    return renderMessagePage('接続しようとしているアプリの情報を確認できませんでした。', 400)
   throw error
 }

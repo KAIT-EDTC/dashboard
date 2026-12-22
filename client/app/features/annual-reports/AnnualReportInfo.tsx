@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { css } from 'styled-system/css'
 import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
-import { formatDate, formatTimestamp, fullName } from '~/lib/format'
+import { formatDate, formatTimestamp, formatFullName } from '~/lib/format'
 import type { AnnualReportContext } from './types'
 
 /** 提出期限。提出前に期限を過ぎていたら「期限切れ」（それでも提出はできる） */
@@ -45,7 +45,7 @@ export function AnnualReportInfo({ context }: { context: AnnualReportContext }) 
             {author.faculty} {author.department}
           </Row>
         </div>
-        <Row label="氏名">{fullName(author)}</Row>
+        <Row label="氏名">{formatFullName(author)}</Row>
         {author.studentId && <Row label="学籍番号">{author.studentId}</Row>}
         <Row label="提出日">{submittedAt ? formatTimestamp(submittedAt) : '未提出'}</Row>
       </dl>

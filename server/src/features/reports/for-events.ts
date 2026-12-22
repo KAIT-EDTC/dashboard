@@ -1,16 +1,16 @@
 import { eq } from 'drizzle-orm'
-import { nowInJst } from '@edtc/shared'
+import { getNowInJst, type EventReportMode } from '@edtc/shared'
 import type { Db } from '../../db'
 import { activityReports, reportPhotos } from '../../db/schema'
-import { photoKey } from '../../lib/storage'
+import { buildPhotoKey } from '../../lib/storage'
 import {
-  approvedReportsOf,
+  listApprovedReports,
   isReportTarget,
-  myReportOf,
-  submissionProgress,
-  summaryMembersOf,
+  findMyReport,
+  countSubmissions,
+  listSummaryMembers,
 } from './queries'
-import { summaryWriterOf } from './summary-writer'
+import { loadSummaryAndWriter } from './summary-writer'
 
 /** イベント側（イベント詳細・削除）から使う報告書の処理 */
 
@@ -21,62 +21,62 @@ type Participant<User> = {
   user: User
 }
 
-/** イベント詳細に載せる報告書の情報（活動報告書とまとめ報告書） */
-export async function reportSectionOf<User>(
+/** イベント詳細に載せる報告書の情報（活動報告書とまとめ報告書）を、見ている人（userId）に合わせて作る */
+export async function buildReportSection<User>(
   db: Db,
   event: {
     id: string
-    category: string
     startsAt: string
+    reportMode: EventReportMode
     summaryWriterId: string | null
     participants: Participant<User>[]
   },
-  hasReport: boolean,
   userId: string,
 ) {
   const [reports, myReport, { summary, writerId }, members] = await Promise.all([
-    approvedReportsOf(db, event.id),
-    myReportOf(db, event.id, userId),
-    summaryWriterOf(db, event),
-    summaryMembersOf(db, event.id),
+    listApprovedReports(db, event.id),
+    findMyReport(db, event.id, userId),
+    loadSummaryAndWriter(db, event),
+    listSummaryMembers(db, event.id),
   ])
-  const writer = writerId
-    ? (event.participants.find((p) => p.userId === writerId)?.user ?? null)
-    : null
-  const mine = event.participants.find((p) => p.userId === userId)
+  const writer = event.participants.find((participant) => participant.userId === writerId)
+  const myAnswer = event.participants.find((participant) => participant.userId === userId)
+
+  // 参加した人は、イベントが始まったら活動報告書を書ける。まとめ報告書の担当者は書かなくてよい
+  const hasParticipated = myAnswer !== undefined && isReportTarget(myAnswer)
+  const hasStarted = event.startsAt <= getNowInJst()
+  const hasReport = event.reportMode === 'full'
+  const canWriteReport = hasReport && hasParticipated && hasStarted && writerId !== userId
+
+  // まとめ報告書の下書きは、担当者にだけ見せる
+  const canSeeSummary = summary?.status !== 'draft' || summary.authorId === userId
+
   return {
     /** 承認済みの活動報告書と、自分の報告書の状態 */
     reports,
     myReport: myReport ?? null,
-    /** 参加した人は、イベントが始まったら報告書を書ける（報告書を書かない種類は除く。まとめ報告書の担当者は書かなくてよい） */
-    canWriteReport:
-      hasReport &&
-      !!mine &&
-      isReportTarget(mine) &&
-      event.startsAt <= nowInJst() &&
-      writerId !== userId,
-    /** まとめ報告書。下書きは担当者にだけ見せる */
+    canWriteReport,
     summary: {
-      writer,
+      writer: writer?.user ?? null,
       /** 指名された担当者 */
       assignedId: event.summaryWriterId,
-      report:
-        summary && (summary.status !== 'draft' || summary.authorId === userId)
-          ? { id: summary.id, status: summary.status }
-          : null,
+      report: summary && canSeeSummary ? { id: summary.id, status: summary.status } : null,
       /** 書き始めたか（提出前に担当を替えられるかの目安） */
-      started: !!summary,
-      ...submissionProgress(members, writerId),
+      started: summary !== undefined,
+      ...countSubmissions(members, writerId),
     },
   }
 }
 
 /** イベントのまとめ報告書の写真（R2 のキー）。イベントを消す前に集めておく */
-export async function summaryPhotoKeysOf(db: Db, eventId: string): Promise<string[]> {
+export async function listSummaryPhotoKeys(db: Db, eventId: string): Promise<string[]> {
   const photos = await db
-    .select({ reportId: reportPhotos.reportId, fileName: reportPhotos.fileName })
+    .select({
+      reportId: reportPhotos.reportId,
+      fileName: reportPhotos.fileName,
+    })
     .from(reportPhotos)
     .innerJoin(activityReports, eq(activityReports.id, reportPhotos.reportId))
     .where(eq(activityReports.eventId, eventId))
-  return photos.map((p) => photoKey(p.reportId, p.fileName))
+  return photos.map((participant) => buildPhotoKey(participant.reportId, participant.fileName))
 }

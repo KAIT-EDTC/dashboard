@@ -7,8 +7,8 @@ import { EmptyState } from '~/components/ui/EmptyState'
 import { FileTextIcon } from '~/components/ui/Icons'
 import { RoleBadge } from '~/features/events/EventBadges'
 import type { EventDetail, EventReport } from '~/features/events/types'
-import { fullName } from '~/lib/format'
-import { ExportButton } from './ExportButton'
+import { formatFullName } from '~/lib/format'
+import { buildZipName, ExportButton } from './ExportButton'
 import { RatingMeter } from './Rating'
 
 /** イベント詳細: 承認済みの活動報告書 */
@@ -18,11 +18,7 @@ export function EventReports({ event, reports }: { event: EventDetail; reports: 
       title={`活動報告書（${reports.length}）`}
       action={
         reports.length > 0 && (
-          <ExportButton
-            size="sm"
-            eventId={event.id}
-            zipName={`活動報告書_${event.title.replace(/[\\/:*?"<>|]/g, '_')}.zip`}
-          />
+          <ExportButton size="sm" eventId={event.id} zipName={buildZipName(event.title)} />
         )
       }
       padded={false}
@@ -31,55 +27,53 @@ export function EventReports({ event, reports }: { event: EventDetail; reports: 
         <EmptyState icon={<FileTextIcon size={28} />} title="承認された報告書はまだありません" />
       ) : (
         <ul>
-          {reports.map((report) => {
-            return (
-              <li key={report.id}>
-                <Link
-                  to={`/reports/${report.id}`}
+          {reports.map((report) => (
+            <li key={report.id}>
+              <Link
+                to={`/reports/${report.id}`}
+                className={css({
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 'xs',
+                  px: 'lg',
+                  py: '12px',
+                  color: 'fg',
+                  borderTopWidth: '1px',
+                  _first: { borderTopWidth: '0' },
+                  _hover: { bg: 'surface.subtle', color: 'fg' },
+                })}
+              >
+                <span
                   className={css({
                     display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'xs',
-                    px: 'lg',
-                    py: '12px',
-                    color: 'fg',
-                    borderTopWidth: '1px',
-                    _first: { borderTopWidth: '0' },
-                    _hover: { bg: 'surface.subtle', color: 'fg' },
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 'sm',
                   })}
                 >
-                  <span
-                    className={css({
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      gap: 'sm',
-                    })}
-                  >
-                    <Avatar user={report.author} size={24} />
-                    <span className={css({ fontSize: 'sm', fontWeight: '600' })}>
-                      {fullName(report.author)}
-                    </span>
-                    {report.role && <RoleBadge role={report.role} />}
-                    {report.division && <Badge>{report.division}</Badge>}
-                    <span className={css({ ml: 'auto' })}>
-                      <RatingMeter value={report.rating} />
-                    </span>
+                  <Avatar user={report.author} size={24} />
+                  <span className={css({ fontSize: 'sm', fontWeight: '600' })}>
+                    {formatFullName(report.author)}
                   </span>
-                  <span
-                    className={css({
-                      fontSize: 'sm',
-                      color: 'fg.muted',
-                      lineClamp: 2,
-                      whiteSpace: 'pre-wrap',
-                    })}
-                  >
-                    {report.content}
+                  {report.role && <RoleBadge role={report.role} />}
+                  {report.division && <Badge>{report.division}</Badge>}
+                  <span className={css({ ml: 'auto' })}>
+                    <RatingMeter value={report.rating} />
                   </span>
-                </Link>
-              </li>
-            )
-          })}
+                </span>
+                <span
+                  className={css({
+                    fontSize: 'sm',
+                    color: 'fg.muted',
+                    lineClamp: 2,
+                    whiteSpace: 'pre-wrap',
+                  })}
+                >
+                  {report.content}
+                </span>
+              </Link>
+            </li>
+          ))}
         </ul>
       )}
     </Card>
@@ -126,7 +120,7 @@ export function EventNotices({ reports }: { reports: EventReport[] }) {
               })}
             >
               <Avatar user={report.author} size={18} />
-              {fullName(report.author)}
+              {formatFullName(report.author)}
               {report.division && `（${report.division}）`}
             </span>
           </li>

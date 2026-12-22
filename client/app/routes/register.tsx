@@ -3,13 +3,14 @@ import { redirect, useNavigation } from 'react-router'
 import { PublicShell } from '~/components/layout/PublicShell'
 import { RegisterForm } from '~/features/auth/RegisterForm'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, text, texts, zodErrors } from '~/lib/form'
+import { catchApiError, readText, readTexts, toFormErrors } from '~/lib/form'
 import type { Route } from './+types/register'
 
 export const meta: Route.MetaFunction = () => [{ title: 'プロフィール登録 | EDTC ダッシュボード' }]
 
 export async function clientLoader() {
   const res = await api.auth.registration.$get()
+  // 登録画面はログイン前に開くので、unwrap の 401 の処理（ログイン画面へ）より先に、期限切れの理由を付けて戻す
   if (res.status === 401) throw redirect('/login?error=registration_expired')
   return { info: await unwrap(Promise.resolve(res)) }
 }
@@ -17,13 +18,13 @@ export async function clientLoader() {
 export async function clientAction({ request }: Route.ClientActionArgs) {
   const form = await request.formData()
   const parsed = registrationSchema.safeParse({
-    lastName: text(form, 'lastName'),
-    firstName: text(form, 'firstName'),
-    lastNameKana: text(form, 'lastNameKana'),
-    firstNameKana: text(form, 'firstNameKana'),
-    divisions: texts(form, 'divisions'),
+    lastName: readText(form, 'lastName'),
+    firstName: readText(form, 'firstName'),
+    lastNameKana: readText(form, 'lastNameKana'),
+    firstNameKana: readText(form, 'firstNameKana'),
+    divisions: readTexts(form, 'divisions'),
   })
-  if (!parsed.success) return zodErrors(parsed.error)
+  if (!parsed.success) return toFormErrors(parsed.error)
 
   const result = await catchApiError(() =>
     unwrap(api.auth.registration.$post({ json: parsed.data })),

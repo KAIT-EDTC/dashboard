@@ -8,6 +8,12 @@ import type { Route } from './+types/login'
 
 export const meta: Route.MetaFunction = () => [{ title: 'ログイン | EDTC ダッシュボード' }]
 
+/** ログインに失敗すると ?error= に理由の名前が付くので、表示する文に直す */
+function findLoginErrorMessage(error: string | null): string | null {
+  if (!error) return null
+  return LOGIN_ERROR_MESSAGES[error as keyof typeof LOGIN_ERROR_MESSAGES] ?? null
+}
+
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // ログイン済みならホームへ
   const res = await api.members.me.$get().catch(() => null)
@@ -15,9 +21,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 
   const error = new URL(request.url).searchParams.get('error')
   return {
-    errorMessage: error
-      ? (LOGIN_ERROR_MESSAGES[error as keyof typeof LOGIN_ERROR_MESSAGES] ?? null)
-      : null,
+    errorMessage: findLoginErrorMessage(error),
     devLoginUsers: await loadDevLoginUsers(),
   }
 }

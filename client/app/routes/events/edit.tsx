@@ -2,11 +2,11 @@ import { redirect, useNavigation, useSubmit } from 'react-router'
 import { Button, ButtonLink } from '~/components/ui/Button'
 import { TrashIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { filesFrom, uploadAttachments } from '~/features/events/attachments'
+import { buildSavedEventUrl, readFiles, uploadAttachments } from '~/features/events/attachments'
 import { parseEventForm } from '~/features/events/event-form'
 import { EventForm } from '~/features/events/EventForm'
 import { api, unwrap } from '~/lib/api'
-import { catchApiError, texts, zodErrors } from '~/lib/form'
+import { catchApiError, readTexts, toFormErrors } from '~/lib/form'
 import type { Route } from './+types/edit'
 
 export const meta: Route.MetaFunction = () => [{ title: 'イベントを編集 | EDTC ダッシュボード' }]
@@ -32,26 +32,36 @@ export async function clientAction({ request, params }: Route.ClientActionArgs) 
   }
 
   const parsed = parseEventForm(form)
-  if (!parsed.success) return zodErrors(parsed.error)
+  if (!parsed.success) return toFormErrors(parsed.error)
   const result = await catchApiError(() =>
     unwrap(api.events[':id'].$put({ param, json: parsed.data })),
   )
   if (result.errors) return result.errors
 
   // 削除を先に済ませてから追加する（個数の上限に収まるように）。失敗しても保存は取り消さず、詳細ページで知らせる
-  let failed = 0
-  for (const attachmentId of texts(form, 'removeAttachmentIds')) {
-    const removal = await catchApiError(() =>
+  const failedRemovals = await removeAttachments(
+    params.eventId,
+    readTexts(form, 'removeAttachmentIds'),
+  )
+  const failedUploads = await uploadAttachments(params.eventId, readFiles(form, 'files'))
+  const failedCount = failedRemovals + failedUploads.length
+  return redirect(buildSavedEventUrl(params.eventId, failedCount))
+}
+
+/** 添付ファイルを順に削除し、失敗した件数を返す（1つ失敗しても残りは続ける） */
+async function removeAttachments(eventId: string, attachmentIds: string[]): Promise<number> {
+  let failedCount = 0
+  for (const attachmentId of attachmentIds) {
+    const result = await catchApiError(() =>
       unwrap(
         api.events[':id'].attachments[':attachmentId'].$delete({
-          param: { ...param, attachmentId },
+          param: { id: eventId, attachmentId },
         }),
       ),
     )
-    if (removal.errors) failed++
+    if (result.errors) failedCount++
   }
-  failed += (await uploadAttachments(params.eventId, filesFrom(form, 'files'))).length
-  return redirect(`/events/${params.eventId}${failed > 0 ? `?attachFailed=${failed}` : ''}`)
+  return failedCount
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'

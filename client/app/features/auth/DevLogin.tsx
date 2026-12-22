@@ -1,4 +1,4 @@
-import { positionLabels } from '@edtc/shared'
+import { listPositionLabels } from '@edtc/shared'
 import type { InferResponseType } from 'hono/client'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -9,14 +9,16 @@ import { Badge } from '~/components/ui/Badge'
 import { Spinner } from '~/components/ui/Spinner'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 
 export type DevLoginUser = InferResponseType<typeof api.auth.dev.users.$get, 200>['users'][number]
 
 /** シードのダミーユーザー一覧。開発用ログインが無効なら null（サーバーが404を返す） */
 export async function loadDevLoginUsers(): Promise<DevLoginUser[] | null> {
   const res = await api.auth.dev.users.$get().catch(() => null)
-  return res?.ok ? (await res.json()).users : null
+  if (!res?.ok) return null
+  const { users } = await res.json()
+  return users
 }
 
 /** ローカル開発とPRプレビュー用: ダミーユーザーを選んでログインする */
@@ -25,7 +27,7 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string>()
 
-  const login = async (userId: string) => {
+  const loginAs = async (userId: string) => {
     setPending(userId)
     setError(undefined)
     const result = await catchApiError(() => unwrap(api.auth.dev.login.$post({ json: { userId } })))
@@ -80,12 +82,12 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
           })}
         >
           {users.map((user) => {
-            const positions = positionLabels(user)
+            const positions = listPositionLabels(user)
             return (
               <li key={user.id}>
                 <button
                   type="button"
-                  onClick={() => login(user.id)}
+                  onClick={() => loginAs(user.id)}
                   disabled={pending !== null}
                   className={css({
                     w: 'full',
@@ -115,7 +117,7 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
                         truncate: true,
                       })}
                     >
-                      {fullName(user)}
+                      {formatFullName(user)}
                     </span>
                     <span
                       className={css({

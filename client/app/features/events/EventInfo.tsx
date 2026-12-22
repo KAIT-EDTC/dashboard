@@ -3,7 +3,7 @@ import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
 import { Card } from '~/components/ui/Card'
 import { ClockIcon, MapPinIcon, UserIcon, UsersIcon, WalletIcon } from '~/components/ui/Icons'
-import { formatDateTime, formatRange, formatYen, fullName } from '~/lib/format'
+import { formatDateTime, formatRange, formatYen, formatFullName } from '~/lib/format'
 import { AttachmentList } from './AttachmentList'
 import type { EventDetail } from './types'
 
@@ -28,7 +28,9 @@ export function EventInfo({
   userId: string
   canManage: boolean
 }) {
-  const goingCount = event.participants.filter((p) => p.status === 'going').length
+  const goingCount = event.participants.filter(
+    (participant) => participant.status === 'going',
+  ).length
   return (
     <Card title="概要">
       <dl
@@ -58,9 +60,10 @@ export function EventInfo({
         <Row icon={<UserIcon size={16} />} label="対象">
           {event.targetDivisions.length === 0 && event.targetUsers.length === 0
             ? '全員'
-            : [...event.targetDivisions, ...event.targetUsers.map((user) => fullName(user))].join(
-                '、',
-              )}
+            : [
+                ...event.targetDivisions,
+                ...event.targetUsers.map((user) => formatFullName(user)),
+              ].join('、')}
         </Row>
       </dl>
       {event.description && (
@@ -80,7 +83,7 @@ export function EventInfo({
         })}
       >
         <Avatar user={event.creator} size={24} />
-        主催: {fullName(event.creator)}
+        主催: {formatFullName(event.creator)}
       </div>
     </Card>
   )

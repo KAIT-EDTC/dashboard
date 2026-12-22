@@ -63,10 +63,10 @@ export const ITEM_KINDS = ['personal', 'shared'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
 /** 2つの時間帯が重なるか（`YYYY-MM-DDTHH:mm` の文字列比較。終わりと始まりが同じ時刻なら重ならない） */
-export const timesOverlap = (
-  a: { startsAt: string; endsAt: string },
-  b: { startsAt: string; endsAt: string },
-) => a.startsAt < b.endsAt && b.startsAt < a.endsAt
+export const isOverlapping = (
+  first: { startsAt: string; endsAt: string },
+  second: { startsAt: string; endsAt: string },
+) => first.startsAt < second.endsAt && second.startsAt < first.endsAt
 
 /** シフトの時間帯で選べる時刻（時）。終了は 24 まで */
 export const SHIFT_HOUR_MIN = 0
@@ -74,52 +74,52 @@ export const SHIFT_HOUR_MAX = 24
 /** シフトを組める日数の上限（イベントの開始日から終了日まで） */
 export const SHIFT_DAYS_MAX = 7
 
-const pad2 = (n: number) => String(n).padStart(2, '0')
+const padToTwoDigits = (value: number) => String(value).padStart(2, '0')
 
 /** 時（9）→ 09:00。24 は 24:00 と書く */
-export const hourLabel = (hour: number) => `${pad2(hour)}:00`
+export const formatHour = (hour: number) => `${padToTwoDigits(hour)}:00`
 
-/** 1時間の枠の開始（`YYYY-MM-DDTHH:00`）。出られない時間はこの形で保存する */
-export const hourSlot = (day: string, hour: number) => `${day}T${pad2(hour)}:00`
+/** 日付と時から日時を作る（`YYYY-MM-DDTHH:00`）。シフトに出られない1時間は、その始まりをこの形で保存する */
+export const toHourStart = (day: string, hour: number) => `${day}T${padToTwoDigits(hour)}:00`
 
-/** 枠の終わりの日時。24時は翌日の0時にする（文字列比較で前後が分かるように） */
-export function dayTime(day: string, hour: number): string {
-  if (hour < 24) return hourSlot(day, hour)
+/** toHourStart と同じだが、24時は翌日の0時にする（文字列比較で前後が分かるように）。シフトの終わりに使う */
+export function toDateTime(day: string, hour: number): string {
+  if (hour < 24) return toHourStart(day, hour)
   const next = new Date(`${day}T00:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)
   return `${next.toISOString().slice(0, 10)}T00:00`
 }
 
 /** シフトを組む日（イベントの開始日〜終了日。終了日が無ければ開始日だけ）。多すぎる分は切る */
-export function shiftDays(event: { startsAt: string; endsAt: string | null }): string[] {
+export function listShiftDays(event: { startsAt: string; endsAt: string | null }): string[] {
   const first = event.startsAt.slice(0, 10)
   const last = (event.endsAt ?? event.startsAt).slice(0, 10)
   const days: string[] = []
-  for (
-    const d = new Date(`${first}T00:00:00Z`);
-    days.length < SHIFT_DAYS_MAX;
-    d.setUTCDate(d.getUTCDate() + 1)
-  ) {
-    const day = d.toISOString().slice(0, 10)
+
+  // 開始日から1日ずつ進める。文字列のまま計算するため、UTC として扱う（時差の計算は入らない）
+  const date = new Date(`${first}T00:00:00Z`)
+  while (days.length < SHIFT_DAYS_MAX) {
+    const day = date.toISOString().slice(0, 10)
     if (day > last) break
     days.push(day)
+    date.setUTCDate(date.getUTCDate() + 1)
   }
   return days
 }
 
-/** シフトの時間帯にかかる1時間ごとの枠（`YYYY-MM-DDTHH:00`）。出られない時間はこの中から選ぶ */
-export function shiftHours(range: { startsAt: string; endsAt: string }): string[] {
-  const slots: string[] = []
-  for (
-    const d = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`);
-    slots.length < SHIFT_DAYS_MAX * 24;
-    d.setUTCHours(d.getUTCHours() + 1)
-  ) {
-    const slot = d.toISOString().slice(0, 16)
-    if (slot >= range.endsAt) break
-    slots.push(slot)
+/** シフトの時間帯を1時間ごとに区切った、それぞれの始まり（`YYYY-MM-DDTHH:00`）。出られない時間はこの中から選ぶ */
+export function listShiftHours(range: { startsAt: string; endsAt: string }): string[] {
+  const hours: string[] = []
+
+  // 始まりの時刻から1時間ずつ進める。listShiftDays と同じく UTC として扱う
+  const date = new Date(`${range.startsAt.slice(0, 13)}:00:00Z`)
+  while (hours.length < SHIFT_DAYS_MAX * 24) {
+    const hour = date.toISOString().slice(0, 16)
+    if (hour >= range.endsAt) break
+    hours.push(hour)
+    date.setUTCHours(date.getUTCHours() + 1)
   }
-  return slots
+  return hours
 }
 
 /** イベントに添付できるファイルの上限（1ファイルあたりのバイト数と、1イベントあたりの個数） */

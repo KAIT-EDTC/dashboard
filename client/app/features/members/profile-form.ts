@@ -1,34 +1,29 @@
 import { profileSchema } from '@edtc/shared'
-import { text, texts } from '~/lib/form'
+import { readText, readTexts } from '~/lib/form'
 
 /** 「電子工作、Rust, 旅行」のような入力を配列にする */
 export function splitInterests(value: string): string[] {
-  return [
-    ...new Set(
-      value
-        .split(/[,、，\n]+/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ),
-  ]
+  const interests = value.split(/[,、，\n]+/).map((interest) => interest.trim())
+  const filled = interests.filter((interest) => interest !== '')
+  return [...new Set(filled)] // 重複を取り除く
 }
 
 export function parseProfileForm(form: FormData) {
   return profileSchema.safeParse({
-    lastName: text(form, 'lastName'),
-    firstName: text(form, 'firstName'),
-    lastNameKana: text(form, 'lastNameKana'),
-    firstNameKana: text(form, 'firstNameKana'),
-    divisions: texts(form, 'divisions'),
-    nickname: text(form, 'nickname'),
-    headline: text(form, 'headline'),
-    bio: text(form, 'bio'),
-    interests: splitInterests(text(form, 'interests')),
+    lastName: readText(form, 'lastName'),
+    firstName: readText(form, 'firstName'),
+    lastNameKana: readText(form, 'lastNameKana'),
+    firstNameKana: readText(form, 'firstNameKana'),
+    divisions: readTexts(form, 'divisions'),
+    nickname: readText(form, 'nickname'),
+    headline: readText(form, 'headline'),
+    bio: readText(form, 'bio'),
+    interests: splitInterests(readText(form, 'interests')),
     links: {
-      github: text(form, 'links.github'),
-      x: text(form, 'links.x'),
-      instagram: text(form, 'links.instagram'),
-      website: text(form, 'links.website'),
+      github: readText(form, 'links.github'),
+      x: readText(form, 'links.x'),
+      instagram: readText(form, 'links.instagram'),
+      website: readText(form, 'links.website'),
     },
   })
 }
