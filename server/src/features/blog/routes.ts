@@ -12,7 +12,7 @@ import { createDb, memberSummaryColumns, type Db } from '../../db'
 import { blogImages, blogPosts, events, users } from '../../db/schema'
 import type { AppEnv, Bindings } from '../../env'
 import { runInBackground } from '../../lib/background'
-import { convertBase64ToBytes, convertBytesToBase64 } from '../../lib/base64'
+import { base64ToBytes, bytesToBase64 } from '../../lib/base64'
 import { badRequest, notFound } from '../../lib/errors'
 import { isGitHubConfigured } from '../../lib/github'
 import { createFileName } from '../../lib/storage'
@@ -202,7 +202,7 @@ export const blogRoute = new Hono<AppEnv>()
     const fileName = createFileName('img', 'webp')
     await db
       .insert(blogImages)
-      .values({ postId: post.id, fileName, data: convertBytesToBase64(bytes), size: bytes.length })
+      .values({ postId: post.id, fileName, data: bytesToBase64(bytes), size: bytes.length })
     return c.json({ fileName }, 201)
   })
 
@@ -214,7 +214,7 @@ export const blogRoute = new Hono<AppEnv>()
       .where(and(eq(blogImages.postId, id), eq(blogImages.fileName, fileName)))
       .get()
     if (!image) throw notFound('画像が見つかりません')
-    return c.body(convertBase64ToBytes(image.data), 200, {
+    return c.body(base64ToBytes(image.data), 200, {
       'Content-Type': 'image/webp',
       // ファイル名ごとに中身は不変
       'Cache-Control': 'private, max-age=31536000, immutable',

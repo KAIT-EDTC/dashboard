@@ -5,7 +5,7 @@ import {
   appendRows,
   buildCellPattern,
   checkRating,
-  convertToJstDate,
+  toJstDate,
   findCellStyle,
   readXml,
   forceRecalcOnLoad,
@@ -55,7 +55,7 @@ const PHOTO_AREA = {
 const EMU_PER_PX = 9525
 const EMU_PER_PT = 12700
 /** 列幅（文字数）→ px（標準フォントの数字の幅を7pxとして Excel と同じ式で換算） */
-const convertColumnWidthToPx = (width: number) =>
+const columnWidthToPx = (width: number) =>
   Math.trunc(((256 * width + Math.trunc(128 / 7)) / 256) * 7)
 
 export type PhotoForExcel = { bytes: Uint8Array; width: number; height: number }
@@ -93,7 +93,7 @@ const sum = (values: number[]) => values.reduce((total, value) => total + value,
 
 /** 写真を枠の中に横一列で並べたときの、それぞれの場所と大きさ */
 function layOutPhotos(photos: PhotoForExcel[]): PhotoPosition[] {
-  const columns = PHOTO_AREA.columns.map((width) => convertColumnWidthToPx(width) * EMU_PER_PX)
+  const columns = PHOTO_AREA.columns.map((width) => columnWidthToPx(width) * EMU_PER_PX)
   const rows = PHOTO_AREA.rows.map((height) => height * EMU_PER_PT)
   const areaWidth = sum(columns)
   const areaHeight = sum(rows)
@@ -232,7 +232,7 @@ function buildSummaryCells(summary: SummaryExport): CellValue[] {
   })
 
   return [
-    ['G4', summary.submittedAt ? formatSlashDate(convertToJstDate(summary.submittedAt)) : null],
+    ['G4', summary.submittedAt ? formatSlashDate(toJstDate(summary.submittedAt)) : null],
     ['B8', author.studentId],
     ['D8', summary.division],
     ['E8', formatName(author)],
