@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte, or } from 'drizzle-orm'
+import { and, asc, desc, eq, lte, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import {
@@ -10,7 +10,6 @@ import {
   reportDraftSchema,
   reportReviewSchema,
   reportSubmitSchema,
-  SUBMISSION_STATUS_EVENT_LIMIT,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
 import {
@@ -47,7 +46,8 @@ import {
   summaryMembersOf,
 } from './queries'
 import { photosOf, summariesRoute, visibleMembers } from './summaries'
-import { isDefaultSummaryWriter, pickSummaryWriter } from './summary-writer'
+import { getSubmissionStatus } from './submission-status'
+import { isDefaultSummaryWriter } from './summary-writer'
 
 /** 報告書の一覧に出すイベントの情報 */
 const eventColumns = {
@@ -215,85 +215,11 @@ export const reportsRoute = new Hono<AppEnv>()
     })
   })
 
-  // 提出状況: 始まったイベントごとに、対象の参加者全員の状況とまとめ報告書の状況（中身は見せない。下書きは未提出扱い）
+  // 提出状況（メンバー全員が見られる）
   .get('/status', async (c) => {
-    const { userId } = c.get('session')
     const db = createDb(c.env)
-    const recent = await db
-      .select({
-        id: events.id,
-        title: events.title,
-        startsAt: events.startsAt,
-        endsAt: events.endsAt,
-        summaryWriterId: events.summaryWriterId,
-      })
-      .from(events)
-      .where(and(lte(events.startsAt, nowInJst()), eventHasReport))
-      .orderBy(desc(events.startsAt))
-      .limit(SUBMISSION_STATUS_EVENT_LIMIT)
-    if (recent.length === 0) return c.json({ events: [] })
-    const eventIds = recent.map((e) => e.id)
-
-    const [participants, reports] = await Promise.all([
-      db.query.eventParticipants.findMany({
-        columns: { eventId: true, userId: true },
-        with: { user: { columns: memberSummaryColumns } },
-        where: and(inArray(eventParticipants.eventId, eventIds), isTargetParticipant),
-        orderBy: asc(eventParticipants.createdAt),
-      }),
-      db
-        .select({
-          id: activityReports.id,
-          kind: activityReports.kind,
-          eventId: activityReports.eventId,
-          authorId: activityReports.authorId,
-          status: activityReports.status,
-          role: activityReports.role,
-        })
-        .from(activityReports)
-        .where(inArray(activityReports.eventId, eventIds)),
-    ])
-    // 開けるのは承認済みと自分の報告書だけ
-    const visibleId = (report: (typeof reports)[number]) =>
-      report.status === 'approved' || report.authorId === userId ? report.id : null
-    const shownStatus = (report: (typeof reports)[number] | undefined) =>
-      report && report.status !== 'draft' ? report.status : null
-    const reportOf = new Map(
-      reports.filter((r) => r.kind === 'activity').map((r) => [`${r.eventId}:${r.authorId}`, r]),
-    )
-    const summaryByEvent = new Map(
-      reports.filter((r) => r.kind === 'summary').map((r) => [r.eventId, r]),
-    )
-
-    return c.json({
-      events: recent.map(({ summaryWriterId, ...event }) => {
-        const members = participants.filter((p) => p.eventId === event.id)
-        const summary = summaryByEvent.get(event.id)
-        const writerId = pickSummaryWriter({
-          summaryAuthorId: summary?.authorId,
-          designatedId: summaryWriterId,
-        })
-        return {
-          ...event,
-          members: members.map((p) => {
-            const report = reportOf.get(`${event.id}:${p.userId}`)
-            return {
-              user: p.user,
-              role: report && report.status !== 'draft' ? report.role : '',
-              status: shownStatus(report),
-              reportId: report ? visibleId(report) : null,
-              /** まとめ報告書の担当者（活動報告書は書かなくてよい） */
-              isSummaryWriter: p.userId === writerId,
-            }
-          }),
-          summary: {
-            writer: members.find((m) => m.userId === writerId)?.user ?? null,
-            status: shownStatus(summary),
-            reportId: summary ? visibleId(summary) : null,
-          },
-        }
-      }),
-    })
+    const { userId } = c.get('session')
+    return c.json({ events: await getSubmissionStatus(db, userId) })
   })
 
   // Excel（活動報告書の様式）に書き出す承認済みの報告書。eventId・reportId で絞れる。学籍番号は管理者・役職者と本人にだけ渡す
