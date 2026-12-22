@@ -83,10 +83,5 @@
     "no-nested-ternary": {
       "count": 3
     }
-  },
-  "server/src/features/reports/common.ts": {
-    "no-nested-ternary": {
-      "count": 1
-    }
   }
 }

@@ -8,6 +8,7 @@ import {
   isEditableStatus,
   isOfficer,
   type reportReviewSchema,
+  type ApprovalStep,
   type CommentableField,
   type Division,
   type ReportKind,
@@ -215,79 +216,146 @@ export async function withdrawReport<T extends ReportTable>(
   await updateIfUnchanged(db, store.reports, report, ['submitted'], { status: 'draft' })
 }
 
-/** いまの段階を承認する、または修正を依頼する（範囲コメント付き）。次の段階の人・本人に知らせる */
+/**
+ * 確認した結果。
+ * rejected: 修正を依頼した / advanced: 承認して、次の承認者に回した / approved: 最後の承認者まで承認した
+ */
+type ReviewResult = 'rejected' | 'advanced' | 'approved'
+
+type ReviewInput = z.output<typeof reportReviewSchema>
+type InlineComment = Extract<ReviewInput, { decision: 'reject' }>['comments'][number]
+
+/**
+ * 提出された報告書を、承認するか修正を依頼する。
+ *
+ * 1. 確認してよい報告書か、コメントの位置が正しいかを確かめる
+ * 2. 報告書の状態を変える
+ * 3. 確認の記録（誰が・どう判断したか・コメント）を残す
+ * 4. 次の承認者か本人に Discord で知らせる
+ */
 export async function reviewReport<T extends ReportTable>(
   c: Context<AppEnv>,
   db: Db,
   store: ReportStore<T>,
   report: T['$inferSelect'],
-  input: z.output<typeof reportReviewSchema>,
+  input: ReviewInput,
 ) {
   const session = c.get('session')
   if (report.status !== 'submitted') throw conflict('承認待ちの報告書ではありません')
   if (!canReviewNow(session, report)) throw forbidden()
-  const step = report.approvalSteps[report.currentStep]
 
-  // 範囲コメントは、確認している本文のその位置を指していること
-  const comments = input.decision === 'reject' ? input.comments : []
-  const commentable = store.commentableFields(report)
-  for (const comment of comments) {
-    if (!commentable.includes(comment.field)) throw badRequest('コメントできない項目です')
-    const text = (report as Partial<Record<CommentableField, string>>)[comment.field] ?? ''
-    if (text.slice(comment.start, comment.end) !== comment.quote) {
-      throw badRequest('コメントした範囲の本文が変わっています。ページを再読み込みしてください。')
-    }
-  }
+  // 本文の一部を選んで付けたコメント。付けられるのは修正を依頼するときだけ
+  const inlineComments = input.decision === 'reject' ? input.comments : []
+  assertCommentsMatchText(store, report, inlineComments)
 
-  const nextStep = report.currentStep + 1
-  const finished = input.decision === 'approve' && nextStep >= report.approvalSteps.length
+  const result = decideReviewResult(report, input.decision)
   await updateIfUnchanged(
     db,
     store.reports,
     report,
     ['submitted'],
-    input.decision === 'reject'
-      ? { status: 'rejected' }
-      : finished
-        ? { status: 'approved', approvedAt: new Date().toISOString() }
-        : { currentStep: nextStep },
+    buildReviewedValues(report, result),
   )
+  await saveReview(db, store, report, session.userId, input, inlineComments)
+  await notifyReviewResult(c, db, store, report, result, input.comment, inlineComments.length)
+}
+
+/** コメントが指す範囲の文章が、いまの報告書の本文と同じか確かめる */
+function assertCommentsMatchText<T extends ReportTable>(
+  store: ReportStore<T>,
+  report: T['$inferSelect'],
+  inlineComments: InlineComment[],
+) {
+  const commentableFields = store.commentableFields(report)
+  // 項目の名前（content など）から本文を取り出せるようにする。報告書の種類によって無い項目もある
+  const texts = report as Partial<Record<CommentableField, string>>
+
+  for (const comment of inlineComments) {
+    if (!commentableFields.includes(comment.field)) throw badRequest('コメントできない項目です')
+
+    const text = texts[comment.field] ?? ''
+    const quotedText = text.slice(comment.start, comment.end)
+    if (quotedText !== comment.quote) {
+      throw badRequest('コメントした範囲の本文が変わっています。ページを再読み込みしてください。')
+    }
+  }
+}
+
+/** 承認か修正依頼かと、承認者がまだ残っているかから、確認の結果を決める */
+function decideReviewResult(
+  report: { currentStep: number; approvalSteps: ApprovalStep[] },
+  decision: ReviewInput['decision'],
+): ReviewResult {
+  if (decision === 'reject') return 'rejected'
+
+  const isLastStep = report.currentStep + 1 >= report.approvalSteps.length
+  return isLastStep ? 'approved' : 'advanced'
+}
+
+/** 確認の結果に合わせて、報告書のどの値を変えるかを決める */
+function buildReviewedValues(
+  report: { currentStep: number },
+  result: ReviewResult,
+): ApprovalValues {
+  if (result === 'rejected') return { status: 'rejected' }
+  if (result === 'approved') return { status: 'approved', approvedAt: new Date().toISOString() }
+  return { currentStep: report.currentStep + 1 }
+}
+
+/** 確認の記録と、本文に付けたコメントを保存する */
+async function saveReview<T extends ReportTable>(
+  db: Db,
+  store: ReportStore<T>,
+  report: T['$inferSelect'],
+  reviewerId: string,
+  input: ReviewInput,
+  inlineComments: InlineComment[],
+) {
+  // 年間報告書の表も同じ列を持つので、活動報告書の表として扱う
+  const reviewTable = store.reviews as typeof activityReportReviews
+  const commentTable = store.comments as typeof activityReportComments
 
   const reviewId = crypto.randomUUID()
-  // 項目は上で、その報告書で範囲コメントできるものだけに絞っている
-  const reviews = store.reviews as typeof activityReportReviews
-  const commentTable = store.comments as typeof activityReportComments
-  await db.batch([
-    db.insert(reviews).values({
-      id: reviewId,
-      reportId: report.id,
-      reviewerId: session.userId,
-      step,
-      decision: input.decision,
-      comment: input.comment,
-    }),
-    ...comments.map((comment) =>
-      db.insert(commentTable).values({ id: crypto.randomUUID(), reviewId, ...comment }),
-    ),
-  ])
+  const insertReview = db.insert(reviewTable).values({
+    id: reviewId,
+    reportId: report.id,
+    reviewerId,
+    step: report.approvalSteps[report.currentStep],
+    decision: input.decision,
+    comment: input.comment,
+  })
+  const insertComments = inlineComments.map((comment) =>
+    db.insert(commentTable).values({ id: crypto.randomUUID(), reviewId, ...comment }),
+  )
+  // 記録だけ、コメントだけが残らないように、まとめて保存する
+  await db.batch([insertReview, ...insertComments])
+}
 
+/** 確認の結果を Discord で知らせる。修正依頼と承認の完了は本人に、途中の承認は次の承認者に送る */
+async function notifyReviewResult<T extends ReportTable>(
+  c: Context<AppEnv>,
+  db: Db,
+  store: ReportStore<T>,
+  report: T['$inferSelect'],
+  result: ReviewResult,
+  comment: string,
+  inlineCount: number,
+) {
   const summary = await store.summaryOf(db, report)
-  if (input.decision === 'reject') {
-    runInBackground(
-      c,
-      notifyRejected(c.env, db, summary, {
-        reviewerName: await nameOf(db, session.userId),
-        step,
-        comment: input.comment,
-        inlineCount: comments.length,
-      }),
-    )
-  } else if (finished) {
-    runInBackground(c, notifyApproved(c.env, db, summary))
-  } else {
-    runInBackground(
-      c,
-      notifyAwaitingReview(c.env, db, summary, report.approvalSteps[nextStep], 'advanced'),
-    )
+
+  if (result === 'rejected') {
+    const reviewerName = await nameOf(db, c.get('session').userId)
+    const step = report.approvalSteps[report.currentStep]
+    const review = { reviewerName, step, comment, inlineCount }
+    runInBackground(c, notifyRejected(c.env, db, summary, review))
+    return
   }
+
+  if (result === 'approved') {
+    runInBackground(c, notifyApproved(c.env, db, summary))
+    return
+  }
+
+  const nextStep = report.approvalSteps[report.currentStep + 1]
+  runInBackground(c, notifyAwaitingReview(c.env, db, summary, nextStep, 'advanced'))
 }
