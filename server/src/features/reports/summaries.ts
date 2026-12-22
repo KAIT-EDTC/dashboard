@@ -4,7 +4,6 @@ import { z } from 'zod'
 import {
   countChars,
   EDITABLE_REPORT_STATUSES,
-  isLeader,
   SUMMARY_LIMITS,
   getNowInJst,
   summaryCreateSchema,
@@ -13,12 +12,12 @@ import {
   type SummaryDraftInput,
 } from '@edtc/shared'
 import { createDb, memberSummaryColumns, type Db } from '../../db'
-import { activityReports, events, reportPhotos, userDivisions, users } from '../../db/schema'
+import { activityReports, events, reportPhotos, users } from '../../db/schema'
 import type { AppEnv, Session } from '../../env'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { assertStorageAvailable, buildPhotoKey } from '../../lib/storage'
 import { validate } from '../../lib/validator'
-import { canView, isApprover } from './access'
+import { canSeeAllStudentIds, canView, isApprover } from './access'
 import {
   activityReportDefinition,
   assertApprover,
@@ -31,6 +30,8 @@ import {
 } from './common'
 import {
   countSubmissions,
+  findDefaultDivision,
+  findEventInfo,
   listSummaryMembers,
   findSummaryReport,
   type SummaryMember,
@@ -51,20 +52,24 @@ export function buildVisibleMembers(
   members: SummaryMember[],
 ) {
   const isAuthor = summary.authorId === session.userId
-  const privileged = isAuthor || session.role === 'admin' || isLeader(session)
+  const canSeeStudentIds = isAuthor || canSeeAllStudentIds(session)
   const canReadReflection = isAuthor || (summary.status !== 'draft' && isApprover(session, summary))
-  return members.map(({ user: { studentId, ...user }, report }) => ({
-    user: { ...user, studentId: privileged ? studentId : null },
-    /** まとめ報告書の担当者（活動報告書は書かなくてよい） */
-    isWriter: user.id === summary.authorId,
-    report: report && {
-      id: report.status === 'approved' || report.authorId === session.userId ? report.id : null,
-      status: report.status,
-      role: report.role,
-      rating: report.rating,
-      reflection: canReadReflection ? report.reflection : null,
-    },
-  }))
+
+  return members.map(({ user: { studentId, ...user }, report }) => {
+    const canOpen = report?.status === 'approved' || report?.authorId === session.userId
+    return {
+      user: { ...user, studentId: canSeeStudentIds ? studentId : null },
+      /** まとめ報告書の担当者（活動報告書は書かなくてよい） */
+      isWriter: user.id === summary.authorId,
+      report: report && {
+        id: canOpen ? report.id : null,
+        status: report.status,
+        role: report.role,
+        rating: report.rating,
+        reflection: canReadReflection ? report.reflection : null,
+      },
+    }
+  })
 }
 
 /** 書けるのは担当者だけで、イベントが始まってから */
@@ -81,21 +86,26 @@ async function assertSummaryWriter(db: Db, eventId: string, userId: string) {
     .get()
   if (!event) throw notFound('イベントが見つかりません')
   if (event.reportMode !== 'full') throw badRequest('このイベントは報告書を書きません')
-  if ((await loadSummaryAndWriter(db, event)).writerId !== userId)
-    throw forbidden('まとめ報告書は担当者だけが書けます')
+  const { writerId } = await loadSummaryAndWriter(db, event)
+  if (writerId !== userId) throw forbidden('まとめ報告書は担当者だけが書けます')
   if (event.startsAt > getNowInJst())
     throw badRequest('まとめ報告書はイベントが始まってから書けます')
   return event
 }
 
-/** JPEG（FF D8 FF で始まる） */
-const isJpeg = (bytes: Uint8Array) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+/** 送られてきたファイルが JPEG 画像か。JPEG は、先頭の 3 バイトが FF D8 FF と決まっている */
+function isJpeg(bytes: Uint8Array): boolean {
+  return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+}
+
 const PHOTO_FILE_PATTERN = /^photo-[a-z0-9]{8}\.jpg$/
 
 /** photo-xxxxxxxx.jpg */
 function createPhotoFileName(): string {
-  const random = crypto.getRandomValues(new Uint8Array(8))
-  return `photo-${[...random].map((byte) => (byte % 36).toString(36)).join('')}.jpg`
+  const randomBytes = [...crypto.getRandomValues(new Uint8Array(8))]
+  // 0〜35 の数を 36 進数にすると、0〜9 と a〜z の 1 文字になる
+  const randomName = randomBytes.map((byte) => (byte % 36).toString(36)).join('')
+  return `photo-${randomName}.jpg`
 }
 
 /** まとめ報告書の写真のファイル名（追加した順） */
@@ -108,12 +118,103 @@ export async function listPhotoNames(db: Db, reportId: string): Promise<string[]
   return rows.map((row) => row.fileName)
 }
 
-/** 自己分析は参加者の分だけ残し、参加者の並びにそろえる */
-function pickAnalyses(members: SummaryMember[], analyses: SummaryDraftInput['analyses']) {
-  return members.map((member) => ({
-    userId: member.user.id,
-    text: analyses.find((analysis) => analysis.userId === member.user.id)?.text.trim() ?? '',
-  }))
+/** 送られた自己分析のうち、参加者の分だけを、参加者の並び順にそろえて返す。書いていない人は空にする */
+function pickAnalyses(members: SummaryMember[], sentAnalyses: SummaryDraftInput['analyses']) {
+  return members.map((member) => {
+    const analysis = sentAnalyses.find(({ userId }) => userId === member.user.id)
+    return { userId: member.user.id, text: analysis?.text.trim() ?? '' }
+  })
+}
+
+/** 書き出す、承認済みのまとめ報告書を取得する。イベントや報告書の ID を渡すと、それだけに絞る */
+function findApprovedSummaries(db: Db, eventId: string | undefined, reportId: string | undefined) {
+  return db.query.activityReports.findMany({
+    columns: {
+      id: true,
+      eventId: true,
+      authorId: true,
+      division: true,
+      content: true,
+      hosting: true,
+      analyses: true,
+      overview: true,
+      impressions: true,
+      rating: true,
+      notes: true,
+      submittedAt: true,
+    },
+    with: {
+      author: {
+        columns: {
+          lastName: true,
+          firstName: true,
+          lastNameKana: true,
+          firstNameKana: true,
+          studentId: true,
+        },
+      },
+      event: { columns: { title: true, startsAt: true, endsAt: true, location: true } },
+    },
+    where: and(
+      eq(activityReports.kind, 'summary'),
+      eq(activityReports.status, 'approved'),
+      eventId ? eq(activityReports.eventId, eventId) : undefined,
+      reportId ? eq(activityReports.id, reportId) : undefined,
+    ),
+  })
+}
+type ApprovedSummary = Awaited<ReturnType<typeof findApprovedSummaries>>[number]
+
+/** まとめ報告書 1 件を、様式に書き出す形にする */
+async function buildExportSummary(db: Db, session: Session, approvedSummary: ApprovedSummary) {
+  const { author, analyses, ...summary } = approvedSummary
+  const { studentId, ...authorName } = author
+  const canSeeStudentIds = canSeeAllStudentIds(session) || summary.authorId === session.userId
+
+  const members = await listSummaryMembers(db, summary.eventId)
+  // 様式の参加者欄・自己分析欄は、担当者を先頭にする。ほかの人の並び順は変えない
+  const writer = members.filter((member) => member.user.id === summary.authorId)
+  const others = members.filter((member) => member.user.id !== summary.authorId)
+
+  const exportMembers = [...writer, ...others].map(({ user, report }) => {
+    const analysis = analyses.find(({ userId }) => userId === user.id)
+    // 評価は各自の活動報告書から。担当者が活動報告書を書いていなければ、まとめ報告書の総合評価を使う
+    const defaultRating = user.id === summary.authorId ? summary.rating : null
+    return {
+      lastName: user.lastName,
+      firstName: user.firstName,
+      studentId: canSeeStudentIds ? user.studentId : null,
+      rating: report?.rating ?? defaultRating,
+      analysis: analysis?.text ?? '',
+    }
+  })
+
+  return {
+    ...summary,
+    author: { ...authorName, studentId: canSeeStudentIds ? studentId : null },
+    photos: await listPhotoNames(db, summary.id),
+    members: exportMembers,
+  }
+}
+
+/** 提出してよいか確かめる。参加者全員（担当者を除く）の活動報告書が提出され、全員の自己分析を書いていればよい */
+function assertReadyToSubmit(
+  members: SummaryMember[],
+  writerId: string,
+  analyses: SummaryDraftInput['analyses'],
+) {
+  const { submitted, total } = countSubmissions(members, writerId)
+  if (submitted < total)
+    throw badRequest(
+      `参加者全員の活動報告書が提出されてから提出できます（提出済み ${submitted} / ${total}人）`,
+    )
+
+  const hasEmpty = analyses.some((analysis) => analysis.text.length === 0)
+  if (hasEmpty) throw badRequest('参加者全員の自己分析を入力してください')
+
+  const { min } = SUMMARY_LIMITS.analysis
+  const hasTooShort = analyses.some((analysis) => countChars(analysis.text) < min)
+  if (hasTooShort) throw badRequest(`自己分析は${min}文字以上にしてください`)
 }
 
 export const summariesRoute = new Hono<AppEnv>()
@@ -127,47 +228,38 @@ export const summariesRoute = new Hono<AppEnv>()
     if (existing) return c.json({ existingId: existing.id, draft: null })
 
     await assertSummaryWriter(db, eventId, session.userId)
-    const [event, author, divisions, members] = await Promise.all([
-      db
-        .select({
-          id: events.id,
-          title: events.title,
-          startsAt: events.startsAt,
-          endsAt: events.endsAt,
-          location: events.location,
-        })
-        .from(events)
-        .where(eq(events.id, eventId))
-        .get(),
+    const [event, author, division, members] = await Promise.all([
+      findEventInfo(db, eventId),
       db.query.users.findFirst({
         columns: { ...memberSummaryColumns, studentId: true },
         where: eq(users.id, session.userId),
       }),
-      db
-        .select({ division: userDivisions.division })
-        .from(userDivisions)
-        .where(eq(userDivisions.userId, session.userId)),
+      findDefaultDivision(db, session.userId),
       listSummaryMembers(db, eventId),
     ])
     if (!event || !author) throw notFound('イベントが見つかりません')
-    const notCreated = {
+
+    // まだ作っていないので、自分が書いた下書きとして、見せてよい情報を決める
+    const newSummary = {
       authorId: session.userId,
-      status: 'draft',
+      status: 'draft' as const,
       division: null,
       approverId: null,
+      approvalSteps: [],
       currentStep: 0,
-    } as const
+    }
+    const analyses = members.map(({ user, report }) => ({
+      userId: user.id,
+      text: report?.reflection ?? '',
+    }))
     return c.json({
       existingId: null,
       draft: {
         event,
         author,
-        division: divisions.length === 1 ? divisions[0].division : null,
-        members: buildVisibleMembers(session, { ...notCreated, approvalSteps: [] }, members),
-        analyses: members.map((member) => ({
-          userId: member.user.id,
-          text: member.report?.reflection ?? '',
-        })),
+        division,
+        members: buildVisibleMembers(session, newSummary, members),
+        analyses,
       },
     })
   })
@@ -178,7 +270,8 @@ export const summariesRoute = new Hono<AppEnv>()
     const { userId } = c.get('session')
     const db = createDb(c.env)
 
-    if (await findSummaryReport(db, eventId))
+    const existing = await findSummaryReport(db, eventId)
+    if (existing)
       throw conflict('このイベントのまとめ報告書はすでにあります。ページを再読み込みしてください。')
     await assertSummaryWriter(db, eventId, userId)
     await assertOwnDivision(db, userId, content.division)
@@ -208,70 +301,11 @@ export const summariesRoute = new Hono<AppEnv>()
       const { eventId, reportId } = c.req.valid('query')
       const session = c.get('session')
       const db = createDb(c.env)
-      const rows = await db.query.activityReports.findMany({
-        columns: {
-          id: true,
-          eventId: true,
-          authorId: true,
-          division: true,
-          content: true,
-          hosting: true,
-          analyses: true,
-          overview: true,
-          impressions: true,
-          rating: true,
-          notes: true,
-          submittedAt: true,
-        },
-        with: {
-          author: {
-            columns: {
-              lastName: true,
-              firstName: true,
-              lastNameKana: true,
-              firstNameKana: true,
-              studentId: true,
-            },
-          },
-          event: { columns: { title: true, startsAt: true, endsAt: true, location: true } },
-        },
-        where: and(
-          eq(activityReports.kind, 'summary'),
-          eq(activityReports.status, 'approved'),
-          eventId ? eq(activityReports.eventId, eventId) : undefined,
-          reportId ? eq(activityReports.id, reportId) : undefined,
-        ),
-      })
-      const privileged = session.role === 'admin' || isLeader(session)
-
+      const approvedSummaries = await findApprovedSummaries(db, eventId, reportId)
       const summaries = await Promise.all(
-        rows.map(async ({ author: { studentId, ...author }, analyses, ...summary }) => {
-          const canSeeIds = privileged || summary.authorId === session.userId
-          const members = await listSummaryMembers(db, summary.eventId)
-          return {
-            ...summary,
-            author: { ...author, studentId: canSeeIds ? studentId : null },
-            photos: await listPhotoNames(db, summary.id),
-            // 様式の参加者欄・自己分析欄の並び（担当者が先頭）。評価は各自の活動報告書から
-            members: [...members]
-              .sort(
-                (a, b) =>
-                  Number(b.user.id === summary.authorId) - Number(a.user.id === summary.authorId),
-              )
-              .map((member) => ({
-                lastName: member.user.lastName,
-                firstName: member.user.firstName,
-                studentId: canSeeIds ? member.user.studentId : null,
-                // 担当者が活動報告書を書いていなければ、まとめ報告書の総合評価を使う
-                rating:
-                  member.report?.rating ??
-                  (member.user.id === summary.authorId ? summary.rating : null),
-                analysis:
-                  analyses.find((analysis) => analysis.userId === member.user.id)?.text ?? '',
-              })),
-          }
-        }),
+        approvedSummaries.map((summary) => buildExportSummary(db, session, summary)),
       )
+      // イベントの新しい順
       summaries.sort((a, b) => b.event.startsAt.localeCompare(a.event.startsAt))
       return c.json({ summaries })
     },
@@ -294,7 +328,7 @@ export const summariesRoute = new Hono<AppEnv>()
     return c.json({ ok: true })
   })
 
-  // 提出できるのは、参加者全員（担当者を除く）の活動報告書が提出され（承認待ち・承認済み）、全員の自己分析を書いたとき
+  // 提出
   .post('/:id/submit', validate('json', summarySubmitSchema), async (c) => {
     const session = c.get('session')
     const { analyses, ...input } = c.req.valid('json')
@@ -304,18 +338,13 @@ export const summariesRoute = new Hono<AppEnv>()
     await assertOwnDivision(db, session.userId, input.division)
 
     const members = await listSummaryMembers(db, report.eventId)
-    const { submitted, total } = countSubmissions(members, report.authorId)
-    if (submitted < total)
-      throw badRequest(
-        `参加者全員の活動報告書が提出されてから提出できます（提出済み ${submitted} / ${total}人）`,
-      )
-    const sorted = pickAnalyses(members, analyses)
-    if (sorted.some((analysis) => analysis.text.length === 0))
-      throw badRequest('参加者全員の自己分析を入力してください')
-    if (sorted.some((analysis) => countChars(analysis.text) < SUMMARY_LIMITS.analysis.min))
-      throw badRequest(`自己分析は${SUMMARY_LIMITS.analysis.min}文字以上にしてください`)
+    const memberAnalyses = pickAnalyses(members, analyses)
+    assertReadyToSubmit(members, report.authorId, memberAnalyses)
 
-    await submitReport(c, db, activityReportDefinition, report, { ...input, analyses: sorted })
+    await submitReport(c, db, activityReportDefinition, report, {
+      ...input,
+      analyses: memberAnalyses,
+    })
     return c.json({ ok: true })
   })
 
@@ -329,7 +358,8 @@ export const summariesRoute = new Hono<AppEnv>()
     const bytes = new Uint8Array(await c.req.arrayBuffer())
     if (bytes.length === 0 || !isJpeg(bytes)) throw badRequest('JPEG画像を送信してください')
     if (bytes.length > SUMMARY_LIMITS.photos.maxBytes) throw badRequest('画像サイズが大きすぎます')
-    if ((await listPhotoNames(db, report.id)).length >= SUMMARY_LIMITS.photos.max) {
+    const photos = await listPhotoNames(db, report.id)
+    if (photos.length >= SUMMARY_LIMITS.photos.max) {
       throw badRequest(`写真は${SUMMARY_LIMITS.photos.max}枚までです`)
     }
     await assertStorageAvailable(db, bytes.length)
