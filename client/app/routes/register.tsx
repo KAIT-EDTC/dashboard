@@ -10,6 +10,7 @@ export const meta: Route.MetaFunction = () => [{ title: 'プロフィール登�
 
 export async function clientLoader() {
   const response = await api.auth.registration.$get()
+  // 登録画面はログイン前に開くので、unwrap の 401 の処理（ログイン画面へ）より先に、期限切れの理由を付けて戻す
   if (response.status === 401) throw redirect('/login?error=registration_expired')
   return { info: await unwrap(Promise.resolve(response)) }
 }

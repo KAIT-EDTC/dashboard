@@ -16,7 +16,9 @@ export type DevLoginUser = InferResponseType<typeof api.auth.dev.users.$get, 200
 /** シードのダミーユーザー一覧。開発用ログインが無効なら null（サーバーが404を返す） */
 export async function loadDevLoginUsers(): Promise<DevLoginUser[] | null> {
   const response = await api.auth.dev.users.$get().catch(() => null)
-  return response?.ok ? (await response.json()).users : null
+  if (!response?.ok) return null
+  const { users } = await response.json()
+  return users
 }
 
 /** ローカル開発とPRプレビュー用: ダミーユーザーを選んでログインする */

@@ -12,6 +12,7 @@ type Props = {
 
 /** 「＋ ファイルを追加」ボタンか、ドラッグ＆ドロップでファイルを受け取る領域 */
 export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
+  // 見た目を整えたボタンから、隠してある <input type="file"> を押すために使う
   const inputRef = useRef<HTMLInputElement>(null)
   const [isDragOver, setOver] = useState(false)
   const passFiles = (list: FileList | null) => {

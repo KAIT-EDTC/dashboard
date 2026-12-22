@@ -1,9 +1,4 @@
 {
-  "client/app/components/layout/RouteErrorBoundary.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
   "client/app/features/annual-reports/AnnualReportView.tsx": {
     "no-nested-ternary": {
       "count": 1
@@ -60,11 +55,6 @@
     }
   },
   "client/app/features/reports/form-parts.tsx": {
-    "no-nested-ternary": {
-      "count": 1
-    }
-  },
-  "client/app/lib/api.ts": {
     "no-nested-ternary": {
       "count": 1
     }
