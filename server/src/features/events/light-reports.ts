@@ -14,7 +14,7 @@ import { isReportTarget } from '../reports/queries'
  */
 
 /** イベント詳細に載せる簡易報告書（書いた順） */
-export function lightReportsOf(db: Db, eventId: string) {
+export function listLightReports(db: Db, eventId: string) {
   return db.query.eventLightReports.findMany({
     columns: { userId: true, body: true, createdAt: true, updatedAt: true },
     with: { user: { columns: memberSummaryColumns } },
@@ -27,7 +27,7 @@ export function lightReportsOf(db: Db, eventId: string) {
  * 簡易報告書を書けない理由（書けるなら null）。
  * 書けるのは、簡易報告書を書くイベントに参加した人（参加と回答した・出席した）で、イベントが始まってから
  */
-export function lightReportBlocker(
+export function findLightReportBlocker(
   event: Pick<typeof events.$inferSelect, 'startsAt' | 'reportMode'>,
   participant: Pick<typeof eventParticipants.$inferSelect, 'status' | 'attended'> | undefined,
 ): string | null {
@@ -57,7 +57,7 @@ export const eventLightReportsRoute = new Hono<AppEnv>()
       .from(eventParticipants)
       .where(and(eq(eventParticipants.eventId, event.id), eq(eventParticipants.userId, userId)))
       .get()
-    const blocker = lightReportBlocker(event, participant)
+    const blocker = findLightReportBlocker(event, participant)
     if (blocker) throw badRequest(blocker)
 
     await db

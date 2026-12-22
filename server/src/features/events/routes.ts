@@ -23,19 +23,16 @@ import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
 import { reportSectionOf, summaryPhotoKeysOf } from '../reports/for-events'
 import { eventSummaryWriterRoute } from '../reports/summary-writer'
 import { eventCategoriesRoute } from './categories'
-import { eventLightReportsRoute, lightReportBlocker, lightReportsOf } from './light-reports'
+import { eventLightReportsRoute, findLightReportBlocker, listLightReports } from './light-reports'
 import { notifyEventCreated } from './notifications'
 import { eventAttachmentsRoute } from './attachments'
 import { eventItemsRoute } from './items'
 import { eventParticipantsRoute, eventRsvpRoute } from './participants'
 import { eventEndsAt, eventListFilterSchema, findEventList, sortDivisions } from './event-list'
 import { findEvent } from './queries'
-import { eventShiftsRoute, myUpcomingShifts, syncShifts } from './shifts'
+import { eventShiftsRoute, listMyUpcomingShifts, buildShiftStatements } from './shifts'
 
 // --- 対象者 -----------------------------------------------------------------
-
-const td = eventTargetDivisions
-const tu = eventTargetUsers
 
 /** 対象の個人と、対象の部署に今所属している人。対象の指定が無ければ空 */
 function findTargetMembers(db: Db, eventId: string) {
@@ -51,7 +48,13 @@ function findTargetMembers(db: Db, eventId: string) {
     .from(users)
     .where(
       or(
-        inArray(users.id, db.select({ id: tu.userId }).from(tu).where(eq(tu.eventId, eventId))),
+        inArray(
+          users.id,
+          db
+            .select({ id: eventTargetUsers.userId })
+            .from(eventTargetUsers)
+            .where(eq(eventTargetUsers.eventId, eventId)),
+        ),
         inArray(
           users.id,
           db
@@ -60,7 +63,10 @@ function findTargetMembers(db: Db, eventId: string) {
             .where(
               inArray(
                 userDivisions.division,
-                db.select({ division: td.division }).from(td).where(eq(td.eventId, eventId)),
+                db
+                  .select({ division: eventTargetDivisions.division })
+                  .from(eventTargetDivisions)
+                  .where(eq(eventTargetDivisions.eventId, eventId)),
               ),
             ),
         ),
@@ -70,7 +76,7 @@ function findTargetMembers(db: Db, eventId: string) {
 }
 
 /** 通知などに使う対象の表記（例: 広報部・企画部 ＋ 2人）。全員向けなら null */
-function targetLabel(divisions: Division[], userCount: number): string | null {
+function formatTargetLabel(divisions: Division[], userCount: number): string | null {
   const parts = [divisions.join('・'), userCount > 0 ? `${userCount}人` : ''].filter(Boolean)
   return parts.length > 0 ? parts.join(' ＋ ') : null
 }
@@ -90,15 +96,19 @@ async function assertUsersExist(db: Db, userIds: string[]) {
 }
 
 /** 対象の指定を送られた内容に置き換える文（イベントの保存と同じ batch で実行する） */
-function replaceTargets(db: Db, eventId: string, divisions: Division[], userIds: string[]) {
+function buildTargetStatements(db: Db, eventId: string, divisions: Division[], userIds: string[]) {
   return [
-    db.delete(td).where(eq(td.eventId, eventId)),
-    db.delete(tu).where(eq(tu.eventId, eventId)),
+    db.delete(eventTargetDivisions).where(eq(eventTargetDivisions.eventId, eventId)),
+    db.delete(eventTargetUsers).where(eq(eventTargetUsers.eventId, eventId)),
     ...(divisions.length > 0
-      ? [db.insert(td).values(divisions.map((division) => ({ eventId, division })))]
+      ? [
+          db
+            .insert(eventTargetDivisions)
+            .values(divisions.map((division) => ({ eventId, division }))),
+        ]
       : []),
     ...(userIds.length > 0
-      ? [db.insert(tu).values(userIds.map((userId) => ({ eventId, userId })))]
+      ? [db.insert(eventTargetUsers).values(userIds.map((userId) => ({ eventId, userId })))]
       : []),
   ]
 }
@@ -142,13 +152,17 @@ export const eventsRoute = new Hono<AppEnv>()
 
   // 自分が入っている、これからのシフト
   .get('/my-shifts', async (c) => {
-    const shifts = await myUpcomingShifts(createDb(c.env), c.get('session').userId, getNowInJst())
+    const shifts = await listMyUpcomingShifts(
+      createDb(c.env),
+      c.get('session').userId,
+      getNowInJst(),
+    )
     return c.json({ shifts })
   })
 
   .post('/', validate('json', eventInputSchema), async (c) => {
-    const { targetDivisions, targetUserIds: rawUserIds, ...input } = c.req.valid('json')
-    const targetUserIds = [...new Set(rawUserIds)]
+    const { targetDivisions, targetUserIds: sentUserIds, ...input } = c.req.valid('json')
+    const targetUserIds = [...new Set(sentUserIds)]
     const { userId } = c.get('session')
     const db = createDb(c.env)
     const id = crypto.randomUUID()
@@ -159,8 +173,8 @@ export const eventsRoute = new Hono<AppEnv>()
     await db.batch([
       db.insert(events).values({ ...input, id, createdBy: userId }),
       db.insert(eventParticipants).values({ eventId: id, userId, status: 'going' }),
-      ...replaceTargets(db, id, targetDivisions, targetUserIds),
-      ...(await syncShifts(db, id, input, null)),
+      ...buildTargetStatements(db, id, targetDivisions, targetUserIds),
+      ...(await buildShiftStatements(db, id, input, null)),
     ])
 
     const organizer = await db
@@ -168,9 +182,11 @@ export const eventsRoute = new Hono<AppEnv>()
       .from(users)
       .where(eq(users.id, userId))
       .get()
-    const label = targetLabel(targetDivisions, targetUserIds.length)
+    const label = formatTargetLabel(targetDivisions, targetUserIds.length)
     const mentionIds = label
-      ? (await findTargetMembers(db, id)).map((m) => m.id).filter((memberId) => memberId !== userId)
+      ? (await findTargetMembers(db, id))
+          .map((member) => member.id)
+          .filter((memberId) => memberId !== userId)
       : []
     runInBackground(
       c,
@@ -239,30 +255,30 @@ export const eventsRoute = new Hono<AppEnv>()
       .get()
     const [reportSection, lightReports] = await Promise.all([
       reportSectionOf(db, event, event.reportMode === 'full', userId),
-      lightReportsOf(db, event.id),
+      listLightReports(db, event.id),
     ])
     const targeted = targetDivisions.length > 0 || targetUsers.length > 0
     const targetMembers = targeted ? await findTargetMembers(db, event.id) : []
-    const answered = new Set(event.participants.map((p) => p.userId))
-    const mine = event.participants.find((p) => p.userId === userId)
+    const answered = new Set(event.participants.map((participant) => participant.userId))
+    const myAnswer = event.participants.find((participant) => participant.userId === userId)
     return c.json({
       event: {
         ...event,
         categoryLabel: category?.label ?? event.category,
         categoryTone: category?.tone ?? ('neutral' as CategoryTone),
-        targetDivisions: sortDivisions(targetDivisions.map((t) => t.division)),
-        targetUsers: targetUsers.map((t) => t.user),
+        targetDivisions: sortDivisions(targetDivisions.map((target) => target.division)),
+        targetUsers: targetUsers.map((target) => target.user),
       },
       canManage: canManage(c.get('session'), event.createdBy),
       /** 自分が対象か（全員向けなら常に true） */
-      isTarget: !targeted || targetMembers.some((m) => m.id === userId),
+      isTarget: !targeted || targetMembers.some((member) => member.id === userId),
       /** 対象者のうち、まだ出欠を回答していない人 */
-      pending: targetMembers.filter((m) => !answered.has(m.id)),
+      pending: targetMembers.filter((member) => !answered.has(member.id)),
       /** 活動報告書・まとめ報告書（reports / myReport / canWriteReport / summary） */
       ...reportSection,
       /** 簡易報告書（承認なし。書いた人の名前付きで全員に見せる）と、自分が書けるか */
       lightReports,
-      canWriteLightReport: lightReportBlocker(event, mine) === null,
+      canWriteLightReport: findLightReportBlocker(event, myAnswer) === null,
     })
   })
 
@@ -276,8 +292,8 @@ export const eventsRoute = new Hono<AppEnv>()
     await assertUsersExist(db, targetUserIds)
     await db.batch([
       db.update(events).set(input).where(eq(events.id, event.id)),
-      ...replaceTargets(db, event.id, targetDivisions, targetUserIds),
-      ...(await syncShifts(db, event.id, input, event)),
+      ...buildTargetStatements(db, event.id, targetDivisions, targetUserIds),
+      ...(await buildShiftStatements(db, event.id, input, event)),
     ])
     return c.json({ id: event.id })
   })
@@ -296,7 +312,7 @@ export const eventsRoute = new Hono<AppEnv>()
     ])
     await db.delete(events).where(eq(events.id, event.id))
     // 行は先に消えているので、R2の削除に失敗しても画面上は残らない（実体だけが残る）
-    const keys = [...files.map((f) => f.r2Key), ...photoKeys]
+    const keys = [...files.map((file) => file.r2Key), ...photoKeys]
     if (keys.length > 0) await c.env.FILES.delete(keys)
     return c.json({ ok: true })
   })

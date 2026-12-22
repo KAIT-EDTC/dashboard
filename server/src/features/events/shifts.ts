@@ -22,7 +22,7 @@ type ShiftSettings = Pick<
 >
 
 /** イベントの設定から作る枠: 日ごとに、区切りがあれば午前・午後、無ければ1枠 */
-function slotsOf(event: ShiftSettings) {
+function buildShiftTimes(event: ShiftSettings) {
   const { shiftStartHour: start, shiftEndHour: end, shiftSplitHour: split } = event
   if (!event.hasShifts || start === null || end === null) return []
   return listShiftDays(event).flatMap((day) =>
@@ -40,25 +40,25 @@ function slotsOf(event: ShiftSettings) {
   )
 }
 
-const sameSlots = (a: ShiftSettings, b: ShiftSettings) =>
-  JSON.stringify(slotsOf(a)) === JSON.stringify(slotsOf(b))
+const hasSameShiftTimes = (a: ShiftSettings, b: ShiftSettings) =>
+  JSON.stringify(buildShiftTimes(a)) === JSON.stringify(buildShiftTimes(b))
 
 /**
  * イベントの保存に合わせてシフトの枠をそろえる文（batch に入れる）。
  * シフトなしにしたら枠を消す。時間帯などを変えたら作り直し、入っていた人は同じ日の同じ枠（午前・午後）に移す。
  * 同じ名前の枠が無ければ（区切りを足した・外したとき）、同じ日の時間が重なる枠に移す
  */
-export async function syncShifts(
+export async function buildShiftStatements(
   db: Db,
   eventId: string,
   next: ShiftSettings,
-  prev: ShiftSettings | null,
+  previous: ShiftSettings | null,
 ) {
   const removeAll = db.delete(eventShifts).where(eq(eventShifts.eventId, eventId))
-  if (!next.hasShifts) return prev?.hasShifts ? [removeAll] : []
-  if (prev?.hasShifts && sameSlots(prev, next)) return []
+  if (!next.hasShifts) return previous?.hasShifts ? [removeAll] : []
+  if (previous?.hasShifts && hasSameShiftTimes(previous, next)) return []
 
-  const members = prev
+  const members = previous
     ? await db
         .select({
           userId: eventShiftMembers.userId,
@@ -70,7 +70,7 @@ export async function syncShifts(
         .innerJoin(eventShifts, eq(eventShifts.id, eventShiftMembers.shiftId))
         .where(eq(eventShifts.eventId, eventId))
     : []
-  const slots = slotsOf(next).map((slot) => ({ ...slot, id: crypto.randomUUID(), eventId }))
+  const slots = buildShiftTimes(next).map((slot) => ({ ...slot, id: crypto.randomUUID(), eventId }))
   const moved = new Map<string, { shiftId: string; userId: string }>()
   for (const member of members) {
     const sameDay = slots.filter(
@@ -187,7 +187,7 @@ export const eventShiftsRoute = new Hono<AppEnv>()
   })
 
 /** 自分が入っている、これからのシフト（ホーム用） */
-export function myUpcomingShifts(db: Db, userId: string, now: string) {
+export function listMyUpcomingShifts(db: Db, userId: string, now: string) {
   return db
     .select({
       id: eventShifts.id,
