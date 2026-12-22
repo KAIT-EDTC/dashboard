@@ -44,13 +44,6 @@ function buildShiftTime(label: string, day: string, startHour: number, endHour: 
   return { label, startsAt: toDateTime(day, startHour), endsAt: toDateTime(day, endHour) }
 }
 
-/** 2 つの設定から作るシフトが、名前も時間もすべて同じか */
-function hasSameShiftTimes(settings: ShiftSettings, otherSettings: ShiftSettings): boolean {
-  const shiftTimes = JSON.stringify(buildShiftTimes(settings))
-  const otherShiftTimes = JSON.stringify(buildShiftTimes(otherSettings))
-  return shiftTimes === otherShiftTimes
-}
-
 /**
  * イベントを保存するときに一緒に実行する、シフトを作り直す文を作る（ここではまだ実行しない）。
  *
@@ -68,10 +61,15 @@ export async function buildShiftStatements(
 ): Promise<BatchItem<'sqlite'>[]> {
   const deleteShifts = db.delete(eventShifts).where(eq(eventShifts.eventId, eventId))
   if (!next.hasShifts) return previous?.hasShifts ? [deleteShifts] : []
-  if (previous?.hasShifts && hasSameShiftTimes(previous, next)) return []
+
+  const shiftTimes = buildShiftTimes(next)
+  // 前の設定から作るシフトと、名前も時間もすべて同じか
+  const isUnchanged =
+    previous?.hasShifts && JSON.stringify(buildShiftTimes(previous)) === JSON.stringify(shiftTimes)
+  if (isUnchanged) return []
 
   const currentMembers = previous ? await listShiftMembers(db, eventId) : []
-  const newShifts = buildShiftTimes(next).map((shiftTime) => ({
+  const newShifts = shiftTimes.map((shiftTime) => ({
     ...shiftTime,
     id: crypto.randomUUID(),
     eventId,
@@ -149,12 +147,7 @@ async function assertParticipating(db: Db, eventId: string, userId: string) {
 }
 
 /** 同じイベントの別のシフトと時間が重ならないか（1人が同時に2か所には入れない） */
-async function assertNoOverlap(
-  db: Db,
-  eventId: string,
-  shift: typeof eventShifts.$inferSelect,
-  userId: string,
-) {
+async function assertNoOverlap(db: Db, shift: typeof eventShifts.$inferSelect, userId: string) {
   // このイベントで、すでに入っている別のシフト
   const otherShifts = await db
     .select({
@@ -166,7 +159,7 @@ async function assertNoOverlap(
     .innerJoin(eventShifts, eq(eventShifts.id, eventShiftMembers.shiftId))
     .where(
       and(
-        eq(eventShifts.eventId, eventId),
+        eq(eventShifts.eventId, shift.eventId),
         eq(eventShiftMembers.userId, userId),
         ne(eventShifts.id, shift.id),
       ),
@@ -226,7 +219,7 @@ export const eventShiftsRoute = new Hono<AppEnv>()
     }
 
     await assertParticipating(db, event.id, userId)
-    await assertNoOverlap(db, event.id, shift, userId)
+    await assertNoOverlap(db, shift, userId)
     await db.insert(eventShiftMembers).values({ shiftId: shift.id, userId }).onConflictDoNothing()
     return c.json({ ok: true })
   })
