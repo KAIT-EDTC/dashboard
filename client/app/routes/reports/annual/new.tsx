@@ -1,8 +1,7 @@
-import { annualReportDraftSchema, annualReportSubmitSchema, isLeader } from '@edtc/shared'
+import { annualReportDraftSchema, annualReportSubmitSchema } from '@edtc/shared'
 import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { useCurrentUser } from '~/features/auth/use-current-user'
 import { AnnualReportForm } from '~/features/annual-reports/AnnualReportForm'
 import { formatAnnualReportTitle, createAnnualDraft } from '~/features/annual-reports/content'
 import type { AnnualReportContent } from '~/features/annual-reports/types'
@@ -72,7 +71,6 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 
 export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps) {
   const { fiscalYear, deadline, author, division, approvers } = loaderData
-  const me = useCurrentUser()
   // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
   const autosave = useCallback(
     (content: AnnualReportContent) => createAnnualDraft(fiscalYear, content),
@@ -89,10 +87,8 @@ export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps
         context={{ fiscalYear, deadline, author, submittedAt: null }}
         initial={{ division, activities: '', learnings: '', outlook: '', approverId: null }}
         status="draft"
-        divisions={me.divisions}
         canDelete={false}
         autosave={autosave}
-        isLeader={isLeader(me)}
         approvers={approvers}
       />
     </>

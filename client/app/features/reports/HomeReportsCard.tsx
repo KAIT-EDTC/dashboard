@@ -10,7 +10,7 @@ import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
 import type { AnnualReviewItem, AnnualTarget } from '~/features/annual-reports/types'
 import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
-import { buildReportPath, buildSummaryPath } from './content'
+import { buildReportPath, buildReviewRows, buildSummaryPath } from './content'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import type { ReportTarget, ReviewItem, SummaryTarget } from './types'
 
@@ -144,29 +144,6 @@ export function HomeReportsCard({
         </ul>
       )}
     </Card>
-  )
-}
-
-/** 承認待ちの報告書と年間報告書を、同じ形の行にそろえて、提出の古い順に混ぜて並べる */
-function buildReviewRows(reports: ReviewItem[], annual: AnnualReviewItem[]) {
-  const annualRows = annual.map((report) => ({
-    key: `annual-${report.id}`,
-    to: buildAnnualReportPath(report.id),
-    author: report.author,
-    kind: 'annual' as const,
-    title: formatAnnualReportTitle(report.fiscalYear),
-    submittedAt: report.submittedAt,
-  }))
-  const reportRows = reports.map((report) => ({
-    key: report.id,
-    to: `/reports/${report.id}`,
-    author: report.author,
-    kind: report.kind,
-    title: report.event.title,
-    submittedAt: report.submittedAt,
-  }))
-  return [...annualRows, ...reportRows].sort((a, b) =>
-    (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''),
   )
 }
 

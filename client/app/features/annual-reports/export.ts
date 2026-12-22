@@ -64,14 +64,17 @@ function fillParagraph(
   return xml.replace(
     pattern,
     (_match, startTag: string, style: string | undefined, endTag: string) => {
-      const newStyle = center ? addCentering(style ?? '<w:pPr></w:pPr>') : (style ?? '')
-      return `${startTag}${newStyle}${buildRuns(value)}${endTag}`
+      if (!center) return `${startTag}${style ?? ''}${buildRuns(value)}${endTag}`
+
+      // 段落の書式に、中央寄せの指定を足す
+      const centeredStyle = (style ?? '<w:pPr></w:pPr>').replace(
+        '<w:pPr>',
+        '<w:pPr><w:jc w:val="center"/>',
+      )
+      return `${startTag}${centeredStyle}${buildRuns(value)}${endTag}`
     },
   )
 }
-
-/** 段落の書式（<w:pPr>）に、中央寄せの指定を足す */
-const addCentering = (style: string) => style.replace('<w:pPr>', '<w:pPr><w:jc w:val="center"/>')
 
 /** 見出しの年度（様式では「(2」「02」「6」「年度)」に分かれている）を書き換える */
 function setTitleYear(xml: string, fiscalYear: number): string {

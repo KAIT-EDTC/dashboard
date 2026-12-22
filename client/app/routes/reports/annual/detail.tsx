@@ -1,9 +1,4 @@
-import {
-  annualReportDraftSchema,
-  annualReportSubmitSchema,
-  isLeader,
-  reportReviewSchema,
-} from '@edtc/shared'
+import { annualReportDraftSchema, annualReportSubmitSchema, reportReviewSchema } from '@edtc/shared'
 import { useCallback } from 'react'
 import { redirect } from 'react-router'
 import { css } from 'styled-system/css'
@@ -166,18 +161,14 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
           context={pickAnnualContext(report)}
           initial={pickAnnualContent(report)}
           status={report.status}
-          divisions={me.divisions}
           canDelete={canDelete}
           rejection={findLatestRejection(report.reviews)}
-          isLeader={isLeader(me)}
           approvers={approvers}
           autosave={autosave}
           aside={<ReviewProgress report={report} />}
         />
       )}
-      {!canEdit && canReview && (
-        <AnnualReviewWorkspace key={`${report.id}-${report.currentStep}`} report={report} />
-      )}
+      {!canEdit && canReview && <AnnualReviewWorkspace key={report.id} report={report} />}
       {!canEdit && !canReview && (
         <AnnualReportView
           report={report}

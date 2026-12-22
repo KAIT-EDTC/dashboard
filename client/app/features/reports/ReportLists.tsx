@@ -8,7 +8,7 @@ import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { CalendarIcon, CheckIcon, EditIcon, FileTextIcon, PenIcon } from '~/components/ui/Icons'
 import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
-import { buildReportPath, buildSummaryPath } from './content'
+import { buildReportPath, buildReviewRows, buildSummaryPath } from './content'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
@@ -268,35 +268,6 @@ export function MyReportList({ reports, annual }: { reports: MyReport[]; annual:
         </li>
       ))}
     </ListCard>
-  )
-}
-
-/** 承認待ちの報告書と年間報告書を、同じ形の行にそろえて、提出の古い順に混ぜて並べる */
-function buildReviewRows(reports: ReviewItem[], annual: AnnualReviewItem[]) {
-  const reportRows = reports.map((report) => ({
-    key: report.id,
-    to: `/reports/${report.id}`,
-    author: report.author,
-    title: report.event.title,
-    kind: report.kind,
-    division: report.division,
-    status: report.status,
-    step: report.approvalSteps[report.currentStep],
-    submittedAt: report.submittedAt,
-  }))
-  const annualRows = annual.map((report) => ({
-    key: report.id,
-    to: buildAnnualReportPath(report.id),
-    author: report.author,
-    title: formatAnnualReportTitle(report.fiscalYear),
-    kind: 'annual' as const,
-    division: report.division,
-    status: report.status,
-    step: report.approvalSteps[report.currentStep],
-    submittedAt: report.submittedAt,
-  }))
-  return [...reportRows, ...annualRows].sort((a, b) =>
-    (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''),
   )
 }
 

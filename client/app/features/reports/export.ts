@@ -9,7 +9,7 @@ import type { SummaryExport } from './types'
 import activityTemplateUrl from './template/activity-report.xlsx?url'
 import summaryTemplateUrl from './template/summary-report.xlsx?url'
 import {
-  checkRadio,
+  checkRating,
   convertToJstDate,
   readXml,
   forceRecalcOnLoad,
@@ -23,19 +23,9 @@ import {
 
 type ExportedReport = InferResponseType<typeof api.reports.export.$get, 200>['reports'][number]
 
-/** 活動評価のラジオボタン（左から 1:悪 〜 5:良）。様式の ctrlProp と、古いExcel向けの VML の図形 */
-const RATING_CONTROLS = [
-  { ctrlProp: 'xl/ctrlProps/ctrlProp1.xml', vmlShape: '_x0000_s1099' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp2.xml', vmlShape: '_x0000_s1101' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp3.xml', vmlShape: '_x0000_s1102' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp4.xml', vmlShape: '_x0000_s1103' },
-  { ctrlProp: 'xl/ctrlProps/ctrlProp5.xml', vmlShape: '_x0000_s1104' },
-]
-
 const SHEET = 'xl/worksheets/sheet1.xml'
 /** 署名欄のシート（本人の欄に、本書の氏名から姓を切り出す式がある） */
 const SIGNATURE_SHEET = 'xl/worksheets/sheet2.xml'
-const VML = 'xl/drawings/vmlDrawing1.vml'
 
 // '2026-09-12T13:30' のような日時から、時と分の数字を取り出す
 const readHour = (dateTime: string | null) => (dateTime ? Number(dateTime.slice(11, 13)) : null)
@@ -78,7 +68,7 @@ function fillTemplate(template: XlsxFiles, report: ExportedReport): Uint8Array {
   const signatureSheet = readXml(files, SIGNATURE_SHEET)
   writeXml(files, SIGNATURE_SHEET, setFormulaResult(signatureSheet, 'D6', author.lastName))
 
-  checkRadio(files, RATING_CONTROLS, VML, report.rating)
+  checkRating(files, report.rating)
   // 文字数（LEN）と署名欄の式を、開いたときに計算し直させる
   forceRecalcOnLoad(files)
   return zipSync(files)

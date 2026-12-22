@@ -29,18 +29,15 @@ export const findCellStyle = (attrs: string) => attrs.match(/ s="\d+"/)?.[0] ?? 
 export const buildCellPattern = (ref: string) =>
   new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`)
 
-/** 様式のセルに値を入れる（セルの書式はそのまま使う） */
-function setCell(sheet: string, ref: string, value: string | number | null): string {
-  if (value === null || value === '') return sheet
-  return sheet.replace(buildCellPattern(ref), (_match, attrs: string) =>
-    buildCellXml(ref, findCellStyle(attrs), value),
-  )
-}
-
-/** 様式のたくさんのセルに、まとめて値を入れる */
+/** 様式のたくさんのセルに、まとめて値を入れる（セルの書式はそのまま使う） */
 export function setCells(sheet: string, cells: CellValue[]): string {
   let filled = sheet
-  for (const [ref, value] of cells) filled = setCell(filled, ref, value)
+  for (const [ref, value] of cells) {
+    if (value === null || value === '') continue
+    filled = filled.replace(buildCellPattern(ref), (_match, attrs: string) =>
+      buildCellXml(ref, findCellStyle(attrs), value),
+    )
+  }
   return filled
 }
 
@@ -59,9 +56,12 @@ export function setFormulaResult(sheet: string, ref: string, value: string | num
 /** 様式の最後の行より下に、行を書き足す（書式なし） */
 export function appendRows(sheet: string, rows: ExtraRow[]): string {
   if (rows.length === 0) return sheet
-  const xml = rows.map(buildRowXml).join('')
+  const rowsXml = rows.map(({ row, cells }) => {
+    const cellsXml = cells.map(([column, value]) => buildCellXml(`${column}${row}`, '', value))
+    return `<row r="${row}">${cellsXml.join('')}</row>`
+  })
   const lastRow = rows[rows.length - 1].row
-  const extended = sheet.replace('</sheetData>', `${xml}</sheetData>`)
+  const extended = sheet.replace('</sheetData>', `${rowsXml.join('')}</sheetData>`)
   // <dimension> は使っている範囲（A1:H31 など）。最後の行の番号を、書き足した行に合わせる
   return extended.replace(
     /<dimension ref="([A-Z]+\d+):([A-Z]+)\d+"\/>/,
@@ -69,30 +69,30 @@ export function appendRows(sheet: string, rows: ExtraRow[]): string {
   )
 }
 
-function buildRowXml({ row, cells }: ExtraRow): string {
-  const cellsXml = cells.map(([column, value]) => buildCellXml(`${column}${row}`, '', value))
-  return `<row r="${row}">${cellsXml.join('')}</row>`
-}
-
 export const readXml = (files: XlsxFiles, path: string) => strFromU8(files[path])
 export const writeXml = (files: XlsxFiles, path: string, xml: string) => {
   files[path] = strToU8(xml)
 }
 
+/** 評価のラジオボタン（左から 1:悪 〜 5:良）。活動報告書とまとめ報告書の様式で同じ */
+const RATING_CONTROLS = [
+  { ctrlProp: 'xl/ctrlProps/ctrlProp1.xml', vmlShape: '_x0000_s1099' },
+  { ctrlProp: 'xl/ctrlProps/ctrlProp2.xml', vmlShape: '_x0000_s1101' },
+  { ctrlProp: 'xl/ctrlProps/ctrlProp3.xml', vmlShape: '_x0000_s1102' },
+  { ctrlProp: 'xl/ctrlProps/ctrlProp4.xml', vmlShape: '_x0000_s1103' },
+  { ctrlProp: 'xl/ctrlProps/ctrlProp5.xml', vmlShape: '_x0000_s1104' },
+]
+const VML = 'xl/drawings/vmlDrawing1.vml'
+
 /**
- * 1〜5 のラジオボタン（様式のフォームコントロール）を選ぶ。
+ * 評価（1〜5）のラジオボタン（様式のフォームコントロール）を選ぶ。
  * 新しいExcelは ctrlProp、古いExcelは VML の図形を見るので両方に入れる
  */
-export function checkRadio(
-  files: XlsxFiles,
-  controls: { ctrlProp: string; vmlShape: string }[],
-  vmlPath: string,
-  value: number | null,
-) {
+export function checkRating(files: XlsxFiles, rating: number | null) {
   // 様式で選ばれているものを外してから、選ぶボタンだけに印を付ける
-  let vml = readXml(files, vmlPath).replace(/<x:Checked>1<\/x:Checked>/g, '')
-  controls.forEach(({ ctrlProp, vmlShape }, index) => {
-    const checked = value === index + 1
+  let vml = readXml(files, VML).replace(/<x:Checked>1<\/x:Checked>/g, '')
+  RATING_CONTROLS.forEach(({ ctrlProp, vmlShape }, index) => {
+    const checked = rating === index + 1
     const prop = readXml(files, ctrlProp).replace(/ checked="Checked"/g, '')
     writeXml(
       files,
@@ -105,7 +105,7 @@ export function checkRadio(
         '$1<x:Checked>1</x:Checked>$2',
       )
   })
-  writeXml(files, vmlPath, vml)
+  writeXml(files, VML, vml)
 }
 
 /** 開いたときに式を計算し直させる */

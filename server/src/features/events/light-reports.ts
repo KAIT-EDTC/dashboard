@@ -16,7 +16,12 @@ import { isReportTarget } from '../reports/queries'
 /** イベント詳細に載せる簡易報告書（書いた順） */
 export function listLightReports(db: Db, eventId: string) {
   return db.query.eventLightReports.findMany({
-    columns: { userId: true, body: true, createdAt: true, updatedAt: true },
+    columns: {
+      userId: true,
+      body: true,
+      createdAt: true,
+      updatedAt: true,
+    },
     with: { user: { columns: memberSummaryColumns } },
     where: eq(eventLightReports.eventId, eventId),
     orderBy: asc(eventLightReports.createdAt),

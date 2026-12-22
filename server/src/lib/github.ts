@@ -48,17 +48,11 @@ async function createAppJwt(appId: string, privateKey: string): Promise<string> 
 }
 
 /** GitHub API に 1 回リクエストを送り、返ってきた JSON を返す。失敗したら GitHubError を投げる */
-async function sendRequest<T>(
-  token: string,
-  scheme: 'Bearer' | 'token',
-  method: string,
-  path: string,
-  body?: unknown,
-) {
+async function sendRequest<T>(token: string, method: string, path: string, body?: unknown) {
   const response = await fetch(`${API_URL}${path}`, {
     method,
     headers: {
-      Authorization: `${scheme} ${token}`,
+      Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'edtc-dashboard',
@@ -67,7 +61,7 @@ async function sendRequest<T>(
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!response.ok) {
-    const message = await readErrorMessage(response)
+    const message = await response.text()
     throw new GitHubError(
       response.status,
       `GitHub API ${method} ${path} failed (${response.status}): ${message}`,
@@ -76,18 +70,6 @@ async function sendRequest<T>(
   // 204 は「成功したが返す中身は無い」（ブランチの削除など）
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
-}
-
-/** GitHub が返したエラーの説明を取り出す */
-async function readErrorMessage(response: Response): Promise<string> {
-  const text = await response.text()
-  try {
-    const { message } = JSON.parse(text) as { message?: string }
-    return message ?? text
-  } catch {
-    // JSONでなければ本文をそのまま使う
-    return text
-  }
 }
 
 // isolate が生きている間はトークンを使い回す（有効期限1時間）
@@ -112,13 +94,11 @@ async function getInstallationToken(env: Bindings): Promise<string> {
   const jwt = await createAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY)
   const installation = await sendRequest<{ id: number }>(
     jwt,
-    'Bearer',
     'GET',
     `/repos/${env.BLOG_REPO}/installation`,
   )
   const { token, expires_at } = await sendRequest<{ token: string; expires_at: string }>(
     jwt,
-    'Bearer',
     'POST',
     `/app/installations/${installation.id}/access_tokens`,
   )
@@ -137,7 +117,7 @@ export async function createRepoClient(env: Bindings): Promise<GitHubRepoClient>
   return {
     repo: env.BLOG_REPO,
     request: (method, path, body) =>
-      sendRequest(token, 'token', method, `/repos/${env.BLOG_REPO}${path}`, body),
+      sendRequest(token, method, `/repos/${env.BLOG_REPO}${path}`, body),
   }
 }
 
@@ -148,21 +128,6 @@ export function isGitHubConfigured(env: Bindings): boolean {
 // ---------------------------------------------------------------------------
 // Webhook
 // ---------------------------------------------------------------------------
-
-/**
- * 2 つの文字列が同じか。=== は違う文字が見つかった時点で終わるので、かかった時間から
- * 正しい署名を推測されるおそれがある。最後まで必ず比べて、時間の差が出ないようにする
- */
-function isEqualInConstantTime(expected: string, actual: string): boolean {
-  if (expected.length !== actual.length) return false
-
-  // 文字が同じなら ^ の結果は 0。1 か所でも違えば difference は 0 でなくなる
-  let difference = 0
-  for (let i = 0; i < expected.length; i++) {
-    difference |= expected.charCodeAt(i) ^ actual.charCodeAt(i)
-  }
-  return difference === 0
-}
 
 /**
  * Webhook が本当に GitHub から届いたものか確かめる。
@@ -180,14 +145,10 @@ export async function verifyWebhookSignature(
     new TextEncoder().encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
-    ['sign'],
+    ['verify'],
   )
-  const signatureBytes = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))
-
-  // 1 バイトずつ 2 桁の 16 進数にしてつなげる（GitHub の署名と同じ書き方）
-  const hexBytes = [...new Uint8Array(signatureBytes)].map((byte) =>
-    byte.toString(16).padStart(2, '0'),
-  )
-  const expectedSignature = `sha256=${hexBytes.join('')}`
-  return isEqualInConstantTime(expectedSignature, signature)
+  // 届いた署名は 1 バイトを 2 桁の 16 進数で書いた文字列なので、バイトの並びに直してから比べる
+  const hexBytes = signature.slice('sha256='.length).match(/../g) ?? []
+  const signatureBytes = Uint8Array.from(hexBytes, (hex) => parseInt(hex, 16))
+  return crypto.subtle.verify('HMAC', key, signatureBytes, new TextEncoder().encode(body))
 }

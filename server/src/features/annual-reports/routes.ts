@@ -10,7 +10,6 @@ import {
   annualReportSubmitSchema,
   listAnnualReportYears,
   getLatestOpenAnnualReportYear,
-  EDITABLE_REPORT_STATUSES,
   isEditableStatus,
   isLeader,
   reportReviewSchema,
@@ -22,11 +21,11 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
 import { canReviewNow, canSeeAllStudentIds, canView, isApprover } from '../reports/access'
+import { findUserName } from '../members/queries'
 import {
   assertApprover,
   assertEditable,
   assertOwnDivision,
-  findUserName,
   reviewReport,
   submitReport,
   updateIfUnchanged,
@@ -135,7 +134,12 @@ function findReportWithRelations(db: Db, id: string) {
     where: eq(annualReports.id, id),
     with: {
       author: {
-        columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+          faculty: true,
+          department: true,
+        },
       },
       approver: { columns: memberSummaryColumns },
       reviews: {
@@ -268,7 +272,12 @@ export const annualReportsRoute = new Hono<AppEnv>()
 
     const [author, division] = await Promise.all([
       db.query.users.findFirst({
-        columns: { ...memberSummaryColumns, studentId: true, faculty: true, department: true },
+        columns: {
+          ...memberSummaryColumns,
+          studentId: true,
+          faculty: true,
+          department: true,
+        },
         where: eq(users.id, userId),
       }),
       findDefaultDivision(db, userId),
@@ -331,7 +340,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
     await assertApprover(db, session.userId, input.approverId)
-    await updateIfUnchanged(db, annualReports, report, EDITABLE_REPORT_STATUSES, input)
+    await updateIfUnchanged(db, annualReports, report, input)
     return c.json({ ok: true })
   })
 
@@ -343,15 +352,15 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const report = await findAnnualReport(db, c.req.param('id'))
     assertEditable(session, report)
     await assertOwnDivision(db, session.userId, input.division)
-    await submitReport(c, db, annualReportDefinition, report, input)
+    await submitReport(c, annualReportDefinition, report, input)
     return c.json({ ok: true })
   })
 
-  // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ
+  // 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにする
   .post('/:id/withdraw', async (c) => {
     const db = createDb(c.env)
     const report = await findAnnualReport(db, c.req.param('id'))
-    await withdrawReport(c, db, annualReportDefinition, report)
+    await withdrawReport(c, annualReportDefinition, report)
     return c.json({ ok: true })
   })
 
@@ -360,7 +369,7 @@ export const annualReportsRoute = new Hono<AppEnv>()
     const input = c.req.valid('json')
     const db = createDb(c.env)
     const report = await findAnnualReport(db, c.req.param('id'))
-    await reviewReport(c, db, annualReportDefinition, report, input)
+    await reviewReport(c, annualReportDefinition, report, input)
     return c.json({ ok: true })
   })
 

@@ -1,10 +1,10 @@
 import {
   HOSTING_LABELS,
   HOSTINGS,
+  isDivisionHead,
   SUMMARY_FIELD_LABELS,
   SUMMARY_LIMITS,
   summarySubmitSchema,
-  type Division,
   type ReportStatus,
 } from '@edtc/shared'
 import { useState, type ReactNode } from 'react'
@@ -15,6 +15,7 @@ import { Badge } from '~/components/ui/Badge'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { TextareaField } from '~/components/ui/Field'
+import { useCurrentUser } from '~/features/auth/use-current-user'
 import { RoleBadge } from '~/features/events/EventBadges'
 import { getErrorMessage } from '~/lib/form'
 import { formatFullName } from '~/lib/format'
@@ -56,11 +57,9 @@ type Props = {
   reportId: string | null
   /** 作成ページではまだないので draft 扱い */
   status: ReportStatus
-  divisions: Division[]
   canDelete: boolean
   rejection?: ReportReview
   aside?: ReactNode
-  isLeader: boolean
   approvers: ApproverCandidate[]
   autosave: Autosave<SummaryContent>
 }
@@ -79,12 +78,12 @@ function alignAnalyses(content: SummaryContent, members: SummaryMember[]): Summa
 /** 提出できない理由。空なら提出できる */
 function listProblems({
   content,
-  isLeader,
+  needsApprover,
   submitted,
   required,
 }: {
   content: SummaryContent
-  isLeader: boolean
+  needsApprover: boolean
   /** 活動報告書を提出した人数 */
   submitted: number
   /** 活動報告書を提出する必要がある人数 */
@@ -99,7 +98,7 @@ function listProblems({
 
   const hasEmptyAnalysis = content.analyses.some((analysis) => !analysis.text.trim())
   if (hasEmptyAnalysis) problems.push('自己分析を入力していない参加者がいます')
-  if (isLeader && !content.approverId) problems.push('承認者を選んでください')
+  if (needsApprover && !content.approverId) problems.push('承認者を選んでください')
 
   // 同じ理由が何度も並ばないように、Set で重複を除く
   return [...new Set(problems)]
@@ -238,14 +237,14 @@ export function SummaryForm({
   photos,
   reportId,
   status,
-  divisions,
   canDelete,
   rejection,
   aside,
-  isLeader,
   approvers,
   autosave,
 }: Props) {
+  // 部署長なら承認者（本部長・代表）を選ぶ
+  const needsApprover = isDivisionHead(useCurrentUser())
   const [initial] = useState(() => alignAnalyses(rawInitial, members))
   const [content, setContent] = useState<SummaryContent>(initial)
   const fetcher = useFetcher<ReportActionData>()
@@ -259,7 +258,7 @@ export function SummaryForm({
   const requiredMembers = members.filter((member) => !member.isWriter)
   const required = requiredMembers.length
   const submitted = requiredMembers.filter(hasSubmitted).length
-  const problems = listProblems({ content, isLeader, submitted, required })
+  const problems = listProblems({ content, needsApprover, submitted, required })
 
   /** 入力内容の一部だけを書き換える（Partial は「一部の項目だけでよい」という型） */
   const updateContent = (changes: Partial<SummaryContent>) =>
@@ -324,8 +323,7 @@ export function SummaryForm({
               <DivisionApproverFields
                 division={content.division}
                 approverId={content.approverId}
-                divisions={divisions}
-                isLeader={isLeader}
+                needsApprover={needsApprover}
                 approvers={approvers}
                 errors={fieldErrors}
                 onChange={updateContent}

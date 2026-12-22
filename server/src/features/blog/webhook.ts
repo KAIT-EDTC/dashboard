@@ -77,46 +77,37 @@ export const githubWebhookRoute = new Hono<AppEnv>().post('/', async (c) => {
   return c.json({ ok: true })
 })
 
-/** PR が閉じられたとき。マージされていれば公開済みに、されていなければ下書きに戻す */
+/** PR が閉じられたとき。マージされていれば公開済みに、されていなければもう一度提出できる状態に戻し、執筆者に知らせる */
 async function handlePullRequest(c: Context<AppEnv>, payload: PullRequestPayload) {
   if (payload.action !== 'closed') return
 
   const db = createDb(c.env)
   const post = await findPostByPullRequest(db, payload.pull_request.number)
   if (!post) return
-
-  if (payload.pull_request.merged) {
-    await publishPost(c, db, post)
-  } else {
-    await returnPostToAuthor(c, db, post)
-  }
-}
-
-/** 記事を公開済みにして執筆者に知らせ、使い終わったブランチを消す */
-async function publishPost(c: Context<AppEnv>, db: Db, post: PostRow) {
   const summary = await buildPostSummary(db, post)
+
+  if (!payload.pull_request.merged) {
+    // 公開済み記事の修正PRが閉じられた場合は公開済みに戻す
+    await db
+      .update(blogPosts)
+      .set({ status: post.publishedAt ? 'published' : 'draft' })
+      .where(eq(blogPosts.id, post.id))
+    runInBackground(c, notifyClosed(c.env, summary))
+    return
+  }
+
   await db
     .update(blogPosts)
     .set({ status: 'published', publishedAt: new Date().toISOString() })
     .where(eq(blogPosts.id, post.id))
-  runInBackground(c, notifyPublished(c.env, db, summary, post.articleId))
-  if (post.branch) runInBackground(c, deleteBranch(c.env, db, post.branch))
+  runInBackground(c, notifyPublished(c.env, summary, post.articleId))
+  if (post.branch) runInBackground(c, deleteBranch(c.env, post.branch))
 }
 
-async function deleteBranch(env: Bindings, db: Db, branch: string) {
-  const publisher = await BlogPublisher.create(env, db)
+/** 使い終わった記事用のブランチを消す */
+async function deleteBranch(env: Bindings, branch: string) {
+  const publisher = await BlogPublisher.create(env)
   await publisher.deleteBranch(branch)
-}
-
-/** PR がマージされずに閉じられた記事を、もう一度提出できる状態に戻して執筆者に知らせる */
-async function returnPostToAuthor(c: Context<AppEnv>, db: Db, post: PostRow) {
-  const summary = await buildPostSummary(db, post)
-  // 公開済み記事の修正PRが閉じられた場合は公開済みに戻す
-  await db
-    .update(blogPosts)
-    .set({ status: post.publishedAt ? 'published' : 'draft' })
-    .where(eq(blogPosts.id, post.id))
-  runInBackground(c, notifyClosed(c.env, db, summary))
 }
 
 /** PR がレビューされたとき（承認・修正依頼・コメント）。執筆者に知らせる */
@@ -157,7 +148,7 @@ async function sendFeedback(c: Context<AppEnv>, prNumber: number, feedback: Feed
   if (!post) return
 
   const summary = await buildPostSummary(db, post)
-  runInBackground(c, notifyFeedback(c.env, db, summary, feedback))
+  runInBackground(c, notifyFeedback(c.env, summary, feedback))
 }
 
 /** その番号の PR で提出された記事を取得する */
