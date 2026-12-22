@@ -5,7 +5,7 @@ import {
   type BlogPostContent,
 } from '@edtc/shared'
 import { useEffect, useState } from 'react'
-import { useBlocker, useFetcher, useSearchParams } from 'react-router'
+import { useFetcher, useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
 import { Alert } from '~/components/ui/Alert'
 import { Button, ButtonLink } from '~/components/ui/Button'
@@ -13,6 +13,7 @@ import { Card } from '~/components/ui/Card'
 import { ChipCheckbox, SelectField, TextareaField, TextField } from '~/components/ui/Field'
 import { ChevronLeftIcon, ChevronRightIcon, SaveIcon, TrashIcon } from '~/components/ui/Icons'
 import { TabLinks } from '~/components/ui/Tabs'
+import { UnsavedAlert, useUnsavedGuard } from '~/components/ui/UnsavedGuard'
 import type { FormErrors } from '~/lib/form'
 import { ListCardPreview, MarkdownBody } from './ArticlePreview'
 import { pickContent } from './content'
@@ -61,17 +62,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
   const sendContent = (intent: EditorIntent) =>
     fetcher.submit({ intent, content }, { method: 'post', encType: 'application/json' })
 
-  // 未保存のまま離れようとしたら確認する
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
-  )
-  useEffect(() => {
-    if (!dirty) return
-    const warnBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warnBeforeUnload)
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [dirty])
+  const blocker = useUnsavedGuard(dirty)
 
   // Ctrl/Cmd + S で保存
   useEffect(() => {
@@ -87,19 +78,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-      {blocker.state === 'blocked' && (
-        <Alert tone="warning">
-          保存していない変更があります。
-          <span className={css({ display: 'inline-flex', gap: 'sm', ml: 'md' })}>
-            <Button size="sm" onClick={() => blocker.reset()}>
-              編集に戻る
-            </Button>
-            <Button size="sm" variant="danger" onClick={() => blocker.proceed()}>
-              破棄して移動
-            </Button>
-          </span>
-        </Alert>
-      )}
+      <UnsavedAlert blocker={blocker} />
       {fetcher.state === 'idle' &&
         fetcher.data &&
         'error' in fetcher.data &&
