@@ -48,17 +48,11 @@ async function createAppJwt(appId: string, privateKey: string): Promise<string> 
 }
 
 /** GitHub API に 1 回リクエストを送り、返ってきた JSON を返す。失敗したら GitHubError を投げる */
-async function sendRequest<T>(
-  token: string,
-  scheme: 'Bearer' | 'token',
-  method: string,
-  path: string,
-  body?: unknown,
-) {
+async function sendRequest<T>(token: string, method: string, path: string, body?: unknown) {
   const response = await fetch(`${API_URL}${path}`, {
     method,
     headers: {
-      Authorization: `${scheme} ${token}`,
+      Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'edtc-dashboard',
@@ -112,13 +106,11 @@ async function getInstallationToken(env: Bindings): Promise<string> {
   const jwt = await createAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY)
   const installation = await sendRequest<{ id: number }>(
     jwt,
-    'Bearer',
     'GET',
     `/repos/${env.BLOG_REPO}/installation`,
   )
   const { token, expires_at } = await sendRequest<{ token: string; expires_at: string }>(
     jwt,
-    'Bearer',
     'POST',
     `/app/installations/${installation.id}/access_tokens`,
   )
@@ -137,7 +129,7 @@ export async function createRepoClient(env: Bindings): Promise<GitHubRepoClient>
   return {
     repo: env.BLOG_REPO,
     request: (method, path, body) =>
-      sendRequest(token, 'token', method, `/repos/${env.BLOG_REPO}${path}`, body),
+      sendRequest(token, method, `/repos/${env.BLOG_REPO}${path}`, body),
   }
 }
 

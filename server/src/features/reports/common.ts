@@ -218,7 +218,7 @@ export async function submitReport<Table extends ReportTable>(
     approverId,
   })
   const reason = report.status === 'rejected' ? 'resubmitted' : 'submitted'
-  runInBackground(c, notifyAwaitingReview(c.env, db, summary, approvalSteps[0], reason))
+  runInBackground(c, notifyAwaitingReview(c.env, summary, approvalSteps[0], reason))
 }
 
 /** 提出の取り消し（承認待ちの間だけ）。下書きに戻して編集できるようにし、進んだ段階は保つ */
@@ -365,15 +365,15 @@ async function notifyReviewResult<Table extends ReportTable>(
     const reviewerName = await findUserName(db, c.get('session').userId)
     const step = report.approvalSteps[report.currentStep]
     const review = { reviewerName, step, comment, inlineCount }
-    runInBackground(c, notifyRejected(c.env, db, summary, review))
+    runInBackground(c, notifyRejected(c.env, summary, review))
     return
   }
 
   if (result === 'approved') {
-    runInBackground(c, notifyApproved(c.env, db, summary))
+    runInBackground(c, notifyApproved(c.env, summary))
     return
   }
 
   const nextStep = report.approvalSteps[report.currentStep + 1]
-  runInBackground(c, notifyAwaitingReview(c.env, db, summary, nextStep, 'advanced'))
+  runInBackground(c, notifyAwaitingReview(c.env, summary, nextStep, 'advanced'))
 }

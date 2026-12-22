@@ -99,7 +99,7 @@ async function publishPost(c: Context<AppEnv>, db: Db, post: PostRow) {
     .update(blogPosts)
     .set({ status: 'published', publishedAt: new Date().toISOString() })
     .where(eq(blogPosts.id, post.id))
-  runInBackground(c, notifyPublished(c.env, db, summary, post.articleId))
+  runInBackground(c, notifyPublished(c.env, summary, post.articleId))
   if (post.branch) runInBackground(c, deleteBranch(c.env, db, post.branch))
 }
 
@@ -116,7 +116,7 @@ async function returnPostToAuthor(c: Context<AppEnv>, db: Db, post: PostRow) {
     .update(blogPosts)
     .set({ status: post.publishedAt ? 'published' : 'draft' })
     .where(eq(blogPosts.id, post.id))
-  runInBackground(c, notifyClosed(c.env, db, summary))
+  runInBackground(c, notifyClosed(c.env, summary))
 }
 
 /** PR がレビューされたとき（承認・修正依頼・コメント）。執筆者に知らせる */
@@ -157,7 +157,7 @@ async function sendFeedback(c: Context<AppEnv>, prNumber: number, feedback: Feed
   if (!post) return
 
   const summary = await buildPostSummary(db, post)
-  runInBackground(c, notifyFeedback(c.env, db, summary, feedback))
+  runInBackground(c, notifyFeedback(c.env, summary, feedback))
 }
 
 /** その番号の PR で提出された記事を取得する */

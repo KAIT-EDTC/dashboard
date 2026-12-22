@@ -124,7 +124,7 @@ export const eventsRoute = new Hono<AppEnv>()
     const mentionIds = targetMembers
       .map((member) => member.id)
       .filter((memberId) => memberId !== userId)
-    runInBackground(c, notifyEventCreated(c.env, db, summary, organizerName, { label, mentionIds }))
+    runInBackground(c, notifyEventCreated(c.env, summary, organizerName, { label, mentionIds }))
 
     return c.json({ id }, 201)
   })

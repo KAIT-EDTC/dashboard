@@ -291,7 +291,7 @@ export const blogRoute = new Hono<AppEnv>()
       }
       const isResubmission = !pullRequest.created
       const reviewerIds = await listReviewerIds(db)
-      runInBackground(c, notifySubmitted(c.env, db, summary, isResubmission, reviewerIds))
+      runInBackground(c, notifySubmitted(c.env, summary, isResubmission, reviewerIds))
       return c.json({ prUrl: pullRequest.prUrl, created: pullRequest.created })
     } catch (error) {
       if (error instanceof HTTPException) throw error
