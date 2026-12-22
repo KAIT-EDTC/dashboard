@@ -1,7 +1,7 @@
 import { redirect, useNavigation } from 'react-router'
 import { ButtonLink } from '~/components/ui/Button'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { readFiles, uploadAttachments } from '~/features/events/attachments'
+import { buildSavedEventUrl, readFiles, uploadAttachments } from '~/features/events/attachments'
 import { parseEventForm } from '~/features/events/event-form'
 import { EventForm } from '~/features/events/EventForm'
 import { api, unwrap } from '~/lib/api'
@@ -26,9 +26,7 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
   if (result.errors) return result.errors
   // イベントは作成済みなので、添付に失敗しても取り消さず、詳細ページで知らせる
   const failed = await uploadAttachments(result.data.id, readFiles(form, 'files'))
-  return redirect(
-    `/events/${result.data.id}${failed.length > 0 ? `?attachFailed=${failed.length}` : ''}`,
-  )
+  return redirect(buildSavedEventUrl(result.data.id, failed.length))
 }
 
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'

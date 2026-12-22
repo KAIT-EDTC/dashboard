@@ -28,7 +28,8 @@ export function AttachmentField({ existing = [], eventId }: Props) {
   const [removed, setRemoved] = useState<string[]>([])
   const [error, setError] = useState<string>()
 
-  // 選んだファイルを、フォーム送信に載せる隠し input へ反映する
+  // 選んだファイルを、フォーム送信に載せる隠し input へ反映する。
+  // input のファイルはブラウザの決まりで 1 つずつは足せないので、DataTransfer に並べて一覧ごと入れ替える
   useEffect(() => {
     if (!inputRef.current) return
     const transfer = new DataTransfer()
@@ -43,6 +44,7 @@ export function AttachmentField({ existing = [], eventId }: Props) {
     setError(error)
     setStaged((prev) => [...prev, ...accepted])
   }
+  /** 保存済みのファイルに、削除の印を付ける。もう一度押すと外す */
   const toggleRemoved = (id: string) =>
     setRemoved((prev) =>
       prev.includes(id) ? prev.filter((removedId) => removedId !== id) : [...prev, id],

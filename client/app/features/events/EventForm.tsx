@@ -97,9 +97,22 @@ function ReportModeSettings({
   )
 }
 
+/** 時刻の選択肢（0〜24 時） */
 const HOURS = Array.from({ length: 25 }, (_, hour) => hour)
 
-/** シフトの有無と時間帯。区切りがあれば日ごとに午前・午後の2枠、無ければ1枠を作る */
+/** 選んだ時刻から、どんなシフトができるかを説明する。時刻の前後が逆のあいだは何も出さない */
+function describeShifts(start: number, end: number, split: number | null): string {
+  if (end <= start) return ''
+  const hasValidSplit = split !== null && split > start && split < end
+  if (!hasValidSplit) {
+    return `イベントの日ごとに ${formatHour(start)}〜${formatHour(end)} の枠を1つ作ります。`
+  }
+  const morning = `午前 ${formatHour(start)}〜${formatHour(split)}`
+  const afternoon = `午後 ${formatHour(split)}〜${formatHour(end)}`
+  return `イベントの日ごとに「${morning}」「${afternoon}」の枠を作ります。`
+}
+
+/** シフトの有無と時間帯。区切りがあれば日ごとに午前・午後の 2 つ、無ければ 1 つのシフトを作る */
 function ShiftSettings({
   defaultValue,
   errors,
@@ -118,7 +131,6 @@ function ShiftSettings({
     gridTemplateColumns: { base: '1fr 1fr', md: 'repeat(3, 1fr)' },
     gap: 'md',
   })
-  const hasValidSplit = split !== null && split > start && split < end
 
   return (
     <Card title="シフト">
@@ -177,10 +189,7 @@ function ShiftSettings({
               </SelectField>
             </div>
             <p className={css({ fontSize: 'sm', color: 'fg.muted' })}>
-              {end > start &&
-                (hasValidSplit
-                  ? `イベントの日ごとに「午前 ${formatHour(start)}〜${formatHour(split)}」「午後 ${formatHour(split)}〜${formatHour(end)}」の枠を作ります。`
-                  : `イベントの日ごとに ${formatHour(start)}〜${formatHour(end)} の枠を1つ作ります。`)}
+              {describeShifts(start, end, split)}
             </p>
           </>
         )}
@@ -205,6 +214,7 @@ export function EventForm({
     defaultValue.targetDivisions ?? [],
   )
   const [targetUserIds, setTargetUserIds] = useState<string[]>(defaultValue.targetUserIds ?? [])
+  // 部署で選ばれた人と、個別に選ばれた人の合計（両方に当てはまる人は 1 人と数える）
   const targetCount = members.filter(
     (member) =>
       targetUserIds.includes(member.id) ||
