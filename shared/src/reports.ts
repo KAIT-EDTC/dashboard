@@ -25,8 +25,8 @@ export const REPORT_KIND_LABELS: Record<ReportKind, string> = {
   summary: 'まとめ報告書',
 }
 /** 本人が書き直せる状態（下書き・修正依頼） */
-export const EDITABLE_REPORT_STATUSES: readonly ReportStatus[] = ['draft', 'rejected']
-export const isEditableStatus = (status: ReportStatus) => EDITABLE_REPORT_STATUSES.includes(status)
+export const isEditableStatus = (status: ReportStatus) =>
+  status === 'draft' || status === 'rejected'
 
 /** 役割（講師・講師補助・展示説明員など。自由記述・任意）の上限 */
 export const REPORT_ROLE_MAX = 30

@@ -1,12 +1,10 @@
-import { and, desc, eq, inArray, lt, ne, notInArray, or } from 'drizzle-orm'
+import { and, desc, eq, lt, ne, notInArray, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
 import {
   blogPostInputSchema,
-  IMAGE_FILE_PATTERN,
   MAX_IMAGE_BYTES,
-  listReferencedImages,
   validateForSubmit,
   type BlogPostContent,
 } from '@edtc/shared'
@@ -17,6 +15,7 @@ import { runInBackground } from '../../lib/background'
 import { convertBase64ToBytes, convertBytesToBase64 } from '../../lib/base64'
 import { badRequest, notFound } from '../../lib/errors'
 import { isGitHubConfigured } from '../../lib/github'
+import { createFileName } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
 import { resolveArticleId } from './article-id'
@@ -34,65 +33,9 @@ function isWebp(bytes: Uint8Array): boolean {
   return first === 'RIFF' && format === 'WEBP'
 }
 
-/** img-xxxxxxxx.webp（記事フォルダ内で一意） */
-function createImageFileName(): string {
-  const randomBytes = [...crypto.getRandomValues(new Uint8Array(8))]
-  // 0〜35 の数を 36 進数にすると、0〜9 と a〜z の 1 文字になる
-  const randomName = randomBytes.map((byte) => (byte % 36).toString(36)).join('')
-  return `img-${randomName}.webp`
-}
-
-/** 新しい記事の執筆者名の初期値（姓と名の間は全角の空白） */
-async function buildDefaultAuthorName(db: Db, userId: string): Promise<string> {
-  const author = await db
-    .select({
-      lastName: users.lastName,
-      firstName: users.firstName,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get()
-  return author ? `${author.lastName}　${author.firstName}` : ''
-}
-
-/** 新しい記事に引き継ぐ、イベントのタイトルと日付。イベントから作らないときは空にする */
-async function loadEventDefaults(db: Db, eventId: string | undefined) {
-  const empty = { title: '', eventDate: '' }
-  if (!eventId) return empty
-
-  const event = await db
-    .select({
-      title: events.title,
-      startsAt: events.startsAt,
-    })
-    .from(events)
-    .where(eq(events.id, eventId))
-    .get()
-  if (!event) return empty
-  return { title: event.title, eventDate: event.startsAt.slice(0, 10) }
-}
-
-/** 記事が使っている画像が、すべてアップロードされているか確かめる */
-async function assertImagesUploaded(db: Db, postId: string, content: BlogPostContent) {
-  const fileNames = listReferencedImages(content)
-  if (fileNames.length === 0) return
-
-  const images = await db
-    .select({ fileName: blogImages.fileName })
-    .from(blogImages)
-    .where(and(eq(blogImages.postId, postId), inArray(blogImages.fileName, fileNames)))
-  const uploadedNames = images.map((image) => image.fileName)
-  const missingNames = fileNames.filter((fileName) => !uploadedNames.includes(fileName))
-  if (missingNames.length > 0) {
-    throw badRequest(
-      `画像が見つかりません。アップロードし直してください: ${missingNames.join(', ')}`,
-    )
-  }
-}
-
 /** 記事を GitHub に送って PR を作り（前の PR が開いていれば更新し）、記事をレビュー中にする */
 async function submitPost(env: Bindings, db: Db, post: PostRow, content: BlogPostContent) {
-  const publisher = await BlogPublisher.create(env, db)
+  const publisher = await BlogPublisher.create(env)
   const articleId = await resolveArticleId(db, publisher, post, content)
   const authorLabel = await buildAuthorLabel(db, post.authorId)
   const pullRequest = await publisher.sync({
@@ -135,7 +78,11 @@ export const blogRoute = new Hono<AppEnv>()
           : or(ne(blogPosts.status, 'draft'), eq(blogPosts.authorId, userId))
       // 記事の一覧を、更新が新しい順に取得する。本文は一覧では使わないので取らない
       const posts = await createDb(c.env).query.blogPosts.findMany({
-        columns: { body: false, submittedContent: false, description: false },
+        columns: {
+          body: false,
+          submittedContent: false,
+          description: false,
+        },
         with: { author: { columns: memberSummaryColumns } },
         where: condition,
         orderBy: desc(blogPosts.updatedAt),
@@ -149,16 +96,34 @@ export const blogRoute = new Hono<AppEnv>()
     const { eventId } = c.req.valid('json')
     const { userId } = c.get('session')
     const db = createDb(c.env)
-    const authorName = await buildDefaultAuthorName(db, userId)
-    const { title, eventDate } = await loadEventDefaults(db, eventId)
+    // 執筆者名の初期値にする、自分の名前
+    const author = await db
+      .select({
+        lastName: users.lastName,
+        firstName: users.firstName,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .get()
+    // イベントから作るときに引き継ぐ、タイトルと日付
+    const event = eventId
+      ? await db
+          .select({
+            title: events.title,
+            startsAt: events.startsAt,
+          })
+          .from(events)
+          .where(eq(events.id, eventId))
+          .get()
+      : undefined
 
     const id = crypto.randomUUID()
     await db.insert(blogPosts).values({
       id,
       authorId: userId,
-      authorName,
-      title,
-      eventDate,
+      authorName: author ? `${author.lastName}　${author.firstName}` : '',
+      title: event?.title ?? '',
+      eventDate: event?.startsAt.slice(0, 10) ?? '',
     })
     return c.json({ id }, 201)
   })
@@ -234,7 +199,7 @@ export const blogRoute = new Hono<AppEnv>()
     if (bytes.length === 0 || !isWebp(bytes)) throw badRequest('WebP画像を送信してください')
     if (bytes.length > MAX_IMAGE_BYTES) throw badRequest('画像サイズが大きすぎます')
 
-    const fileName = createImageFileName()
+    const fileName = createFileName('img', 'webp')
     await db
       .insert(blogImages)
       .values({ postId: post.id, fileName, data: convertBytesToBase64(bytes), size: bytes.length })
@@ -243,7 +208,6 @@ export const blogRoute = new Hono<AppEnv>()
 
   .get('/posts/:id/images/:fileName', async (c) => {
     const { id, fileName } = c.req.param()
-    if (!IMAGE_FILE_PATTERN.test(fileName)) throw notFound('画像が見つかりません')
     const image = await createDb(c.env)
       .select({ data: blogImages.data })
       .from(blogImages)
@@ -278,8 +242,6 @@ export const blogRoute = new Hono<AppEnv>()
       throw badRequest('公開済みの記事は日付を変更できません')
     }
 
-    await assertImagesUploaded(db, post.id, content)
-
     try {
       const { pullRequest, authorLabel } = await submitPost(c.env, db, post, content)
       const summary = {
@@ -291,7 +253,7 @@ export const blogRoute = new Hono<AppEnv>()
       }
       const isResubmission = !pullRequest.created
       const reviewerIds = await listReviewerIds(db)
-      runInBackground(c, notifySubmitted(c.env, db, summary, isResubmission, reviewerIds))
+      runInBackground(c, notifySubmitted(c.env, summary, isResubmission, reviewerIds))
       return c.json({ prUrl: pullRequest.prUrl, created: pullRequest.created })
     } catch (error) {
       if (error instanceof HTTPException) throw error

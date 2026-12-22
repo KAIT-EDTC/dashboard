@@ -4,12 +4,14 @@ import {
   type ReportDraftInput,
   type SummaryDraftInput,
 } from '@edtc/shared'
-import type { ReportContext, ReportDetail, ReportReview } from './types'
+import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
+import type { AnnualReviewItem } from '~/features/annual-reports/types'
+import type { ReportContext, ReportDetail, ReportReview, ReviewItem } from './types'
 
 export type ReportContent = Required<ReportDraftInput>
 export type SummaryContent = Required<SummaryDraftInput>
 
-export function contentOf(report: ReportDetail): ReportContent {
+export function pickReportContent(report: ReportDetail): ReportContent {
   return {
     division: report.division,
     role: report.role,
@@ -21,7 +23,7 @@ export function contentOf(report: ReportDetail): ReportContent {
   }
 }
 
-export function summaryContentOf(report: ReportDetail): SummaryContent {
+export function pickSummaryContent(report: ReportDetail): SummaryContent {
   return {
     division: report.division,
     content: report.content,
@@ -35,7 +37,7 @@ export function summaryContentOf(report: ReportDetail): SummaryContent {
   }
 }
 
-export function contextOf(report: ReportDetail): ReportContext {
+export function pickReportContext(report: ReportDetail): ReportContext {
   return {
     event: report.event,
     author: report.author,
@@ -45,19 +47,63 @@ export function contextOf(report: ReportDetail): ReportContext {
 }
 
 /** サーバーは前後の空白を除いて保存するので、それを無視して比べる */
-export function sameContent<T>(a: T, b: T): boolean {
-  const normalize = (c: T) =>
-    JSON.stringify(c, (_key, value) => (typeof value === 'string' ? value.trim() : value))
-  return normalize(a) === normalize(b)
+export function isSameContent<Content>(current: Content, saved: Content): boolean {
+  const normalize = (content: Content) =>
+    JSON.stringify(content, (_key, value) => (typeof value === 'string' ? value.trim() : value))
+  return normalize(current) === normalize(saved)
 }
 
-/** 修正依頼の番号順（項目の順・本文の位置の順） */
-export const byPosition = (
+/** 修正依頼を番号順（項目の順、同じ項目なら本文の位置の順）に並べるための比較 */
+export function compareByPosition(
   a: { field: CommentableField; start: number },
   b: { field: CommentableField; start: number },
-) => COMMENTABLE_FIELDS.indexOf(a.field) - COMMENTABLE_FIELDS.indexOf(b.field) || a.start - b.start
+): number {
+  if (a.field === b.field) return a.start - b.start
+  return COMMENTABLE_FIELDS.indexOf(a.field) - COMMENTABLE_FIELDS.indexOf(b.field)
+}
 
 /** いちばん新しい差し戻し（本人が直すときに見る） */
-export function latestRejection(reviews: ReportReview[]): ReportReview | undefined {
+export function findLatestRejection(reviews: ReportReview[]): ReportReview | undefined {
   return [...reviews].reverse().find((review) => review.decision === 'reject')
+}
+
+/** 活動報告書のリンク先。まだ書いていなければ、そのイベントの作成ページ */
+export function buildReportPath(reportId: string | null, eventId: string): string {
+  if (reportId) return `/reports/${reportId}`
+  return `/reports/new?eventId=${encodeURIComponent(eventId)}`
+}
+
+/** まとめ報告書のリンク先。まだ書いていなければ、そのイベントの作成ページ */
+export function buildSummaryPath(reportId: string | null, eventId: string): string {
+  if (reportId) return `/reports/${reportId}`
+  return `/reports/summaries/new?eventId=${encodeURIComponent(eventId)}`
+}
+
+/** 承認待ちの報告書と年間報告書を、同じ形の行にそろえて、提出の古い順に混ぜて並べる */
+export function buildReviewRows(reports: ReviewItem[], annual: AnnualReviewItem[]) {
+  const reportRows = reports.map((report) => ({
+    key: report.id,
+    to: `/reports/${report.id}`,
+    author: report.author,
+    title: report.event.title,
+    kind: report.kind,
+    division: report.division,
+    status: report.status,
+    step: report.approvalSteps[report.currentStep],
+    submittedAt: report.submittedAt,
+  }))
+  const annualRows = annual.map((report) => ({
+    key: report.id,
+    to: buildAnnualReportPath(report.id),
+    author: report.author,
+    title: formatAnnualReportTitle(report.fiscalYear),
+    kind: 'annual' as const,
+    division: report.division,
+    status: report.status,
+    step: report.approvalSteps[report.currentStep],
+    submittedAt: report.submittedAt,
+  }))
+  return [...reportRows, ...annualRows].sort((a, b) =>
+    (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''),
+  )
 }

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { css } from 'styled-system/css'
 import { Field } from '~/components/ui/Field'
-import { segmentsOf } from './CommentableText'
+import { splitByMarks } from './CommentableText'
 
 const frameStyle = css({
   position: 'relative',
@@ -72,7 +72,7 @@ type Props = {
   required?: boolean
   error?: string
   hint?: ReactNode
-  textareaRef?: (el: HTMLTextAreaElement | null) => void
+  textareaRef?: (textarea: HTMLTextAreaElement | null) => void
 }
 
 /** 修正依頼の箇所に赤い印が付く入力欄（印は入力欄の後ろに重ねたレイヤーに描く） */
@@ -88,19 +88,22 @@ export function MarkedTextarea({
   hint,
   textareaRef,
 }: Props) {
-  const backdrop = useRef<HTMLDivElement>(null)
-  const syncScroll = (el: HTMLTextAreaElement) => {
-    if (backdrop.current) backdrop.current.scrollTop = el.scrollTop
+  // 印を描くレイヤーの DOM を直接スクロールさせるので、useRef で覚えておく
+  const backdropRef = useRef<HTMLDivElement>(null)
+  const segments = splitByMarks(
+    value,
+    marks.map((mark) => ({ ...mark, tone: 'request' as const })),
+  )
+  /** 長い文章をスクロールしても、後ろの印が文字からずれないようにする */
+  const syncScroll = (textarea: HTMLTextAreaElement) => {
+    if (backdropRef.current) backdropRef.current.scrollTop = textarea.scrollTop
   }
   return (
     <Field label={label} error={error} hint={hint} required={required}>
       {(a11y) => (
         <div className={frameStyle}>
-          <div ref={backdrop} aria-hidden="true" className={backdropStyle}>
-            {segmentsOf(
-              value,
-              marks.map((m) => ({ ...m, tone: 'request' as const })),
-            ).map((segment) =>
+          <div ref={backdropRef} aria-hidden="true" className={backdropStyle}>
+            {segments.map((segment) =>
               segment.tone ? (
                 <mark key={segment.start} className={markStyle}>
                   {value.slice(segment.start, segment.end)}

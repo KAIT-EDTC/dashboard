@@ -1,4 +1,3 @@
-import type { Db } from '../../db'
 import type { Bindings } from '../../env'
 import { EMBED_COLORS, formatMention, notify } from '../../lib/discord'
 
@@ -17,7 +16,6 @@ const formatDateTime = (value: string) => value.replace('T', ' ')
 /** イベントが登録されたことを知らせる。target.label が null なら全員向け（メンションしない） */
 export function notifyEventCreated(
   env: Bindings,
-  db: Db,
   event: EventSummary,
   organizerName: string,
   target: { label: string | null; mentionIds: string[] },
@@ -26,7 +24,7 @@ export function notifyEventCreated(
   const eventName = target.label ? `${target.label}向けのイベント` : '新しいイベント'
   const text = `📅 ${eventName}が登録されました。出欠の回答をお願いします！`
 
-  return notify(env, db, 'eventCreated', {
+  return notify(env, 'eventCreated', {
     content: [...mentions, text].join(' '),
     mentionUserIds: target.mentionIds,
     embeds: [

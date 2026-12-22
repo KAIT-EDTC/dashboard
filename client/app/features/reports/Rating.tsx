@@ -2,7 +2,7 @@ import { RATING_LABELS, RATING_MAX, RATING_MIN } from '@edtc/shared'
 import type { ReactNode } from 'react'
 import { css, cva } from 'styled-system/css'
 
-const STEPS = Array.from({ length: RATING_MAX - RATING_MIN + 1 }, (_, i) => RATING_MIN + i)
+const STEPS = Array.from({ length: RATING_MAX - RATING_MIN + 1 }, (_, index) => RATING_MIN + index)
 
 /** 並んだボタンで1つ選ぶ（活動評価・主催/参加） */
 export const choiceStyle = css({

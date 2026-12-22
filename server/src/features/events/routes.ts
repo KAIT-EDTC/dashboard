@@ -8,14 +8,14 @@ import {
   eventItems,
   eventParticipants,
   events,
-  users,
 } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { runInBackground } from '../../lib/background'
 import { badRequest } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertCanManage, requireAuth } from '../../middleware/auth'
-import { summaryPhotoKeysOf } from '../reports/for-events'
+import { findUserName } from '../members/queries'
+import { listSummaryPhotoKeys } from '../reports/for-events'
 import { eventSummaryWriterRoute } from '../reports/summary-writer'
 import { eventCategoriesRoute } from './categories'
 import { eventLightReportsRoute } from './light-reports'
@@ -39,19 +39,6 @@ async function findCategory(db: Db, id: string) {
   const category = await db.select().from(eventCategories).where(eq(eventCategories.id, id)).get()
   if (!category) throw badRequest('イベントの種類が正しくありません。画面を読み込み直してください')
   return category
-}
-
-/** 通知に載せる名前（姓と名） */
-async function findUserName(db: Db, userId: string): Promise<string> {
-  const user = await db
-    .select({
-      lastName: users.lastName,
-      firstName: users.firstName,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get()
-  return user ? `${user.lastName} ${user.firstName}` : ''
 }
 
 export const eventsRoute = new Hono<AppEnv>()
@@ -124,7 +111,7 @@ export const eventsRoute = new Hono<AppEnv>()
     const mentionIds = targetMembers
       .map((member) => member.id)
       .filter((memberId) => memberId !== userId)
-    runInBackground(c, notifyEventCreated(c.env, db, summary, organizerName, { label, mentionIds }))
+    runInBackground(c, notifyEventCreated(c.env, summary, organizerName, { label, mentionIds }))
 
     return c.json({ id }, 201)
   })
@@ -161,7 +148,7 @@ export const eventsRoute = new Hono<AppEnv>()
         .select({ r2Key: eventAttachments.r2Key })
         .from(eventAttachments)
         .where(eq(eventAttachments.eventId, event.id)),
-      summaryPhotoKeysOf(db, event.id),
+      listSummaryPhotoKeys(db, event.id),
     ])
     await db.delete(events).where(eq(events.id, event.id))
     // イベントは先に消えているので、R2の削除に失敗しても画面上は残らない（実体だけが残る）
