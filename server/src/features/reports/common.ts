@@ -28,6 +28,7 @@ import {
 import type { AppEnv, Session } from '../../env'
 import { runInBackground } from '../../lib/background'
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
+import { findUserName } from '../members/queries'
 import { canReviewNow } from './access'
 import {
   notifyApproved,
@@ -85,19 +86,6 @@ export function assertEditable(
 ) {
   if (report.authorId !== session.userId) throw forbidden()
   if (!isEditableStatus(report.status)) throw conflict('提出済みの報告書は編集できません')
-}
-
-/** 通知に載せる名前（姓と名） */
-export async function findUserName(db: Db, userId: string): Promise<string> {
-  const user = await db
-    .select({
-      lastName: users.lastName,
-      firstName: users.firstName,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .get()
-  return user ? `${user.lastName} ${user.firstName}` : ''
 }
 
 /** 所属部署は本人が所属している部署から選ぶ */

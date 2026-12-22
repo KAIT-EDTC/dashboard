@@ -21,11 +21,11 @@ import { badRequest, conflict, forbidden, notFound } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { requireAuth } from '../../middleware/auth'
 import { canReviewNow, canSeeAllStudentIds, canView, isApprover } from '../reports/access'
+import { findUserName } from '../members/queries'
 import {
   assertApprover,
   assertEditable,
   assertOwnDivision,
-  findUserName,
   reviewReport,
   submitReport,
   updateIfUnchanged,
