@@ -1,5 +1,5 @@
 import type { NotificationKind } from '@edtc/shared'
-import type { Db } from '../db'
+import { createDb } from '../db'
 import type { Bindings } from '../env'
 import {
   getNotificationSettings,
@@ -180,12 +180,11 @@ export async function fetchGuildTextChannels(
  */
 export async function notify(
   env: Bindings,
-  db: Db,
   kind: NotificationKind,
   message: NotificationMessage,
 ): Promise<void> {
   try {
-    const settings = await getNotificationSettings(db)
+    const settings = await getNotificationSettings(createDb(env))
     const channelId = settings.channels[getNotificationTarget(kind)]
     if (!env.DISCORD_BOT_TOKEN || !channelId || !settings.enabled[kind]) return
     const result = await sendChannelMessage(env, channelId, message)

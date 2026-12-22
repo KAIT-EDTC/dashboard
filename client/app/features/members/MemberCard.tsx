@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 import { MemberBadges } from './MemberBadges'
 import type { MemberListItem } from './types'
 
@@ -27,7 +27,7 @@ export function MemberCard({ member }: { member: MemberListItem }) {
         <Avatar user={member} size={44} />
         <div className={css({ minW: 0 })}>
           <p className={css({ fontWeight: '600', truncate: true })}>
-            {fullName(member)}
+            {formatFullName(member)}
             {member.nickname && (
               <span className={css({ ml: 'xs', fontSize: 'sm', color: 'fg.muted' })}>
                 （{member.nickname}）

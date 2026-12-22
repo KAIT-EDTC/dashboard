@@ -1,16 +1,69 @@
 import { asc, count, eq } from 'drizzle-orm'
+import type { BatchItem } from 'drizzle-orm/batch'
 import { Hono } from 'hono'
+import type { z } from 'zod'
 import { eventCategoriesSaveSchema } from '@edtc/shared'
-import { createDb } from '../../db'
+import { createDb, type Db } from '../../db'
 import { eventCategories, events } from '../../db/schema'
 import type { AppEnv } from '../../env'
 import { badRequest, conflict } from '../../lib/errors'
 import { validate } from '../../lib/validator'
 import { assertAdmin } from '../../middleware/auth'
 
+type CategoryRow = typeof eventCategories.$inferSelect
+type SentCategory = z.output<typeof eventCategoriesSaveSchema>['categories'][number]
+/** まとめて実行する（batch に渡す）DB の変更 1 つ分 */
+type Statement = BatchItem<'sqlite'>
+
+/** 送られた種類が、今あるものか新しいもので、id と名前が重なっていないか確かめる */
+function assertValidCategories(sentCategories: SentCategory[], currentCategories: CategoryRow[]) {
+  const currentIds = new Set(currentCategories.map((category) => category.id))
+  const checkedIds = new Set<string>()
+  for (const category of sentCategories) {
+    // 新しく追加する種類には、まだ id が無い
+    if (!category.id) continue
+    if (!currentIds.has(category.id))
+      throw badRequest('種類が見つかりません。画面を読み込み直してください')
+    if (checkedIds.has(category.id)) throw badRequest('同じ種類が重複しています')
+    checkedIds.add(category.id)
+  }
+
+  const labels = sentCategories.map((category) => category.label)
+  // 同じ名前が前にもあれば、indexOf は前の方の位置を返す
+  const duplicatedLabel = labels.find((label, index) => labels.indexOf(label) !== index)
+  if (duplicatedLabel) throw conflict(`同じ名前の種類があります: ${duplicatedLabel}`)
+}
+
+/** 削除する種類が、どのイベントでも使われていないか確かめる */
+async function assertUnused(db: Db, removedCategories: CategoryRow[]) {
+  for (const category of removedCategories) {
+    // その種類のイベント
+    const usedEvents = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.category, category.id))
+    if (usedEvents.length > 0)
+      throw conflict(
+        `「${category.label}」は${usedEvents.length}件のイベントで使われているため削除できません`,
+      )
+  }
+}
+
+/** 送られた順番どおりに並ぶように、今ある種類は書き換え、新しい種類は追加する文 */
+function buildSaveStatements(db: Db, sentCategories: SentCategory[]): Statement[] {
+  return sentCategories.map((category, index) => {
+    const values = { label: category.label, tone: category.tone, sortOrder: index }
+    if (category.id) {
+      return db.update(eventCategories).set(values).where(eq(eventCategories.id, category.id))
+    }
+    return db.insert(eventCategories).values({ id: crypto.randomUUID(), ...values })
+  })
+}
+
 /** イベントの種類。誰でも読めて、変更は管理者だけが一括で保存する */
 export const eventCategoriesRoute = new Hono<AppEnv>()
   .get('/', async (c) => {
+    // すべての種類と、その種類のイベントの数を、並び順どおりに取得する
     const categories = await createDb(c.env)
       .select({
         id: eventCategories.id,
@@ -32,68 +85,33 @@ export const eventCategoriesRoute = new Hono<AppEnv>()
    */
   .put('/', validate('json', eventCategoriesSaveSchema), async (c) => {
     assertAdmin(c.get('session'))
-    const { categories: next } = c.req.valid('json')
+    const { categories: sentCategories } = c.req.valid('json')
     const db = createDb(c.env)
 
-    const current = await db.select().from(eventCategories)
-    const currentById = new Map(current.map((category) => [category.id, category]))
-    const keptIds = new Set<string>()
-    for (const category of next) {
-      if (!category.id) continue
-      if (!currentById.has(category.id))
-        throw badRequest('種類が見つかりません。画面を読み込み直してください')
-      if (keptIds.has(category.id)) throw badRequest('同じ種類が重複しています')
-      keptIds.add(category.id)
-    }
-    const duplicated = next
-      .map((category) => category.label)
-      .find((label, index, labels) => labels.indexOf(label) !== index)
-    if (duplicated) throw conflict(`同じ名前の種類があります: ${duplicated}`)
+    const currentCategories = await db.select().from(eventCategories)
+    assertValidCategories(sentCategories, currentCategories)
 
-    const removed = current.filter((category) => !keptIds.has(category.id))
-    for (const category of removed) {
-      const used = await db
-        .select({ id: events.id })
-        .from(events)
-        .where(eq(events.category, category.id))
-        .all()
-      if (used.length > 0)
-        throw conflict(
-          `「${category.label}」は${used.length}件のイベントで使われているため削除できません`,
-        )
-    }
+    const sentIds = sentCategories.map((category) => category.id)
+    const removedCategories = currentCategories.filter((category) => !sentIds.includes(category.id))
+    await assertUnused(db, removedCategories)
 
-    const renamed = new Set(
-      next.flatMap((category) => {
-        const before = category.id ? currentById.get(category.id) : undefined
-        return before && before.label !== category.label ? [before.id] : []
-      }),
+    // 同じ名前の種類は 2 つ作れないので、2 つの名前を入れ替えるときなどに途中で重なってエラーになる。
+    // それを防ぐため、今ある種類をいったんすべて仮の名前にしてから、送られた名前にする
+    const renameStatements = currentCategories.map((category) =>
+      db
+        .update(eventCategories)
+        .set({ label: `__renaming__${category.id}` })
+        .where(eq(eventCategories.id, category.id)),
     )
-    // 名前の入れ替えなどでも一意制約に当たらないよう、先に仮の名前へ退避してから確定させる
+    const deleteStatements = removedCategories.map((category) =>
+      db.delete(eventCategories).where(eq(eventCategories.id, category.id)),
+    )
     const statements = [
-      ...[...renamed].map((id) =>
-        db
-          .update(eventCategories)
-          .set({ label: `__renaming__${id}` })
-          .where(eq(eventCategories.id, id)),
-      ),
-      ...removed.map((category) =>
-        db.delete(eventCategories).where(eq(eventCategories.id, category.id)),
-      ),
-      ...next.map((category, index) =>
-        category.id
-          ? db
-              .update(eventCategories)
-              .set({ label: category.label, tone: category.tone, sortOrder: index })
-              .where(eq(eventCategories.id, category.id))
-          : db.insert(eventCategories).values({
-              id: crypto.randomUUID(),
-              label: category.label,
-              tone: category.tone,
-              sortOrder: index,
-            }),
-      ),
+      ...renameStatements,
+      ...deleteStatements,
+      ...buildSaveStatements(db, sentCategories),
     ]
-    await db.batch(statements as [(typeof statements)[number], ...typeof statements])
+    // batch は 1 件以上あることを型で求める。種類は必ず 1 つ以上送られてくる（スキーマで確かめている）
+    await db.batch(statements as [Statement, ...Statement[]])
     return c.json({ ok: true })
   })

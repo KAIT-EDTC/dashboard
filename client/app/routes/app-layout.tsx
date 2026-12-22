@@ -15,10 +15,12 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
   nextUrl,
   formMethod,
   defaultShouldRevalidate,
-}) =>
-  !formMethod && currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search
-    ? false
-    : defaultShouldRevalidate
+}) => {
+  const samePage = currentUrl.pathname === nextUrl.pathname
+  const queryChanged = currentUrl.search !== nextUrl.search
+  if (!formMethod && samePage && queryChanged) return false
+  return defaultShouldRevalidate
+}
 
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const logout = useLogout()
