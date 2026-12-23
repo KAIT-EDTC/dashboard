@@ -13,7 +13,9 @@
     "FRONTEND_URL": "http://localhost:5173",
     // ブログ記事のPR先リポジトリと、記事フォルダを置くディレクトリ
     "BLOG_REPO": "KAIT-EDTC/EDTCHP_v2",
-    "BLOG_CONTENT_DIR": "content/blog"
+    "BLOG_CONTENT_DIR": "content/blog",
+    // 公開サイト。ブログのカテゴリの一覧をここから読む
+    "BLOG_SITE_URL": "https://kaitedtc.com"
   },
   "d1_databases": [
     {
@@ -92,6 +94,7 @@
         "vars": {
           "BLOG_REPO": "KAIT-EDTC/EDTCHP_v2",
           "BLOG_CONTENT_DIR": "content/blog",
+          "BLOG_SITE_URL": "https://kaitedtc.com",
           // シードのダミーユーザーでログインできるようにする（features/auth/dev-login.ts）。FRONTEND_URL は CI が --var で渡す
           "DEV_LOGIN": "preview"
         },

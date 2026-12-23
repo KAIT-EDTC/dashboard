@@ -1,10 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm'
-import {
-  buildMarkdown,
-  listReferencedImages,
-  getCategoryLabel,
-  type BlogPostContent,
-} from '@edtc/shared'
+import { buildMarkdown, listReferencedImages, type BlogPostContent } from '@edtc/shared'
 import { createDb, type Db } from '../../db'
 import { blogImages } from '../../db/schema'
 import type { Bindings } from '../../env'
@@ -30,6 +25,8 @@ export type PublishTarget = {
   prNumber: number | null
   articleId: string
   submittedContent: BlogPostContent
+  /** PR本文に載せるカテゴリの表示名 */
+  categoryLabel: string
   /** PR本文・コミットに載せる執筆者表記 */
   authorLabel: string
 }
@@ -266,7 +263,7 @@ export class BlogPublisher {
       `| 記事ID | \`${articleId}\` |`,
       `| イベント実施日 | ${content.eventDate} |`,
       `| 執筆者 | ${target.authorLabel} |`,
-      `| カテゴリ | ${getCategoryLabel(content.category)}${pickupNote} |`,
+      `| カテゴリ | ${target.categoryLabel}${pickupNote} |`,
       '',
       `本文は \`${this.getArticleDir(articleId)}/index.md\` の「Files changed」で画像つきで確認できます。`,
       '',

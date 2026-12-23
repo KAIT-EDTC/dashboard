@@ -1,4 +1,9 @@
-import { buildArticleIdBase, getCategoryLabel, type BlogPostContent } from '@edtc/shared'
+import {
+  buildArticleIdBase,
+  getCategoryLabel,
+  type BlogCategory,
+  type BlogPostContent,
+} from '@edtc/shared'
 import { useMemo } from 'react'
 import { css } from 'styled-system/css'
 import { Badge } from '~/components/ui/Badge'
@@ -99,10 +104,12 @@ export function ListCardPreview({ postId, content }: { postId: string; content: 
 export function ArticlePreview({
   postId,
   content,
+  categories,
   articleId: fixedId,
 }: {
   postId: string
   content: BlogPostContent
+  categories: BlogCategory[]
   articleId?: string | null
 }) {
   const articleId = fixedId || buildArticleIdBase(content.eventDate, content.category)
@@ -112,7 +119,9 @@ export function ArticlePreview({
     >
       <header className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}>
         <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'xs' })}>
-          {content.category && <Badge tone="accent">{getCategoryLabel(content.category)}</Badge>}
+          {content.category && (
+            <Badge tone="accent">{getCategoryLabel(categories, content.category)}</Badge>
+          )}
           {content.pickup && <Badge tone="warning">ピックアップ</Badge>}
         </div>
         <h2 className={css({ fontSize: '2xl', fontWeight: '700' })}>

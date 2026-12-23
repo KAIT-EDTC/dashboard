@@ -33,7 +33,12 @@ function buildStepLabel(stepIndex: number, label: string, problemCount: number):
   return `${stepIndex + 1}. ${label}${shortage}`
 }
 
-export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: PostDetailResponse) {
+export function BlogEditor({
+  post,
+  hasUnsubmittedChanges,
+  githubConfigured,
+  categories,
+}: PostDetailResponse) {
   const [content, setContent] = useState<BlogPostContent>(() => pickContent(post))
   const fetcher = useFetcher<EditorActionData>()
   // 送信中のボタン（削除・保存・提出）。何も送っていなければ undefined
@@ -159,6 +164,7 @@ export function BlogEditor({ post, hasUnsubmittedChanges, githubConfigured }: Po
         <InfoStep
           postId={post.id}
           content={content}
+          categories={categories}
           isDateLocked={!!post.publishedAt}
           fieldErrors={fieldErrors}
           onChange={updateContent}

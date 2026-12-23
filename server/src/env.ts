@@ -26,8 +26,8 @@ export type Bindings = {
   BLOG_REPO: string
   /** PR先リポジトリで記事フォルダを置くディレクトリ（例: content/blog） */
   BLOG_CONTENT_DIR: string
-  /** 公開サイトのURL（例: https://kaitedtc.com）。公開通知で <URL>/blog/<記事ID> へリンクする */
-  BLOG_SITE_URL?: string
+  /** 公開サイトのURL（例: https://kaitedtc.com）。ブログのカテゴリの一覧を読み、公開通知で <URL>/blog/<記事ID> へリンクする */
+  BLOG_SITE_URL: string
   GITHUB_APP_ID?: string
   GITHUB_APP_PRIVATE_KEY?: string
   GITHUB_WEBHOOK_SECRET?: string

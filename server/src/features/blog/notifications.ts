@@ -55,9 +55,9 @@ export function notifyPublished(env: Bindings, post: PostSummary, articleId: str
   })
 }
 
-/** ホームページに公開された記事の URL。サイトの URL か記事IDが無ければ undefined */
+/** ホームページに公開された記事の URL。記事IDが無ければ undefined */
 function buildSiteUrl(env: Bindings, articleId: string | null): string | undefined {
-  if (!env.BLOG_SITE_URL || !articleId) return undefined
+  if (!articleId) return undefined
   const siteUrl = env.BLOG_SITE_URL.replace(/\/+$/, '')
   return `${siteUrl}/blog/${articleId}`
 }

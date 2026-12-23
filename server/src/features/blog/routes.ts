@@ -8,7 +8,7 @@ import {
   validateForSubmit,
   type BlogPostContent,
 } from '@edtc/shared'
-import { createDb, memberSummaryColumns, type Db } from '../../db'
+import { createDb, memberSummaryColumns } from '../../db'
 import { blogImages, blogPosts, events, users } from '../../db/schema'
 import type { AppEnv, Bindings } from '../../env'
 import { runInBackground } from '../../lib/background'
@@ -19,6 +19,7 @@ import { createFileName } from '../../lib/storage'
 import { validate } from '../../lib/validator'
 import { assertCanManage, canManage, requireAuth } from '../../middleware/auth'
 import { resolveArticleId } from './article-id'
+import { fetchBlogCategories } from './categories'
 import { pickContent, hasUnsubmittedChanges, listImages } from './content'
 import { notifySubmitted } from './notifications'
 import { BlogPublisher } from './publisher'
@@ -34,7 +35,13 @@ function isWebp(bytes: Uint8Array): boolean {
 }
 
 /** 記事を GitHub に送って PR を作り（前の PR が開いていれば更新し）、記事をレビュー中にする */
-async function submitPost(env: Bindings, db: Db, post: PostRow, content: BlogPostContent) {
+async function submitPost(
+  env: Bindings,
+  post: PostRow,
+  content: BlogPostContent,
+  categoryLabel: string,
+) {
+  const db = createDb(env)
   const publisher = await BlogPublisher.create(env)
   const articleId = await resolveArticleId(db, publisher, post, content)
   const authorLabel = await buildAuthorLabel(db, post.authorId)
@@ -43,6 +50,7 @@ async function submitPost(env: Bindings, db: Db, post: PostRow, content: BlogPos
     prNumber: post.prNumber,
     articleId,
     submittedContent: content,
+    categoryLabel,
     authorLabel,
   })
 
@@ -144,6 +152,7 @@ export const blogRoute = new Hono<AppEnv>()
       canEdit: canManage(session, post.authorId),
       hasUnsubmittedChanges: hasUnsubmittedChanges(post),
       githubConfigured: isGitHubConfigured(c.env),
+      categories: await fetchBlogCategories(c.env),
     })
   })
 
@@ -242,8 +251,18 @@ export const blogRoute = new Hono<AppEnv>()
       throw badRequest('公開済みの記事は日付を変更できません')
     }
 
+    // HP に無いカテゴリの記事を送ると HP のビルドが失敗するので、提出の前に確かめる
+    const categories = await fetchBlogCategories(c.env)
+    if (categories.length === 0)
+      throw new HTTPException(502, {
+        message: 'HPからカテゴリを読み込めませんでした。時間をおいて再度お試しください',
+      })
+    const category = categories.find((candidate) => candidate.id === content.category)
+    if (!category)
+      throw badRequest('選んでいるカテゴリはHPにありません。カテゴリを選び直してください')
+
     try {
-      const { pullRequest, authorLabel } = await submitPost(c.env, db, post, content)
+      const { pullRequest, authorLabel } = await submitPost(c.env, post, content, category.label)
       const summary = {
         id: post.id,
         title: content.title,
