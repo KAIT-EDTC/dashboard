@@ -1,4 +1,4 @@
-import { BLOG_CATEGORIES, type BlogPostContent } from '@edtc/shared'
+import type { BlogCategory, BlogPostContent } from '@edtc/shared'
 import { css } from 'styled-system/css'
 import { Card } from '~/components/ui/Card'
 import { ChipCheckbox, SelectField, TextareaField, TextField } from '~/components/ui/Field'
@@ -8,6 +8,8 @@ import { ImagePicker } from './ImagePicker'
 type Props = {
   postId: string
   content: BlogPostContent
+  /** HP から読んだカテゴリの一覧。読めなかったときは空 */
+  categories: BlogCategory[]
   /** 公開した記事は、URL に使っている実施日を変えられない */
   isDateLocked: boolean
   fieldErrors: Record<string, string>
@@ -16,7 +18,23 @@ type Props = {
 }
 
 /** 編集画面の「記事の情報」。タイトルや実施日などの入力欄と、一覧に並んだときの見た目を出す */
-export function InfoStep({ postId, content, isDateLocked, fieldErrors, onChange }: Props) {
+export function InfoStep({
+  postId,
+  content,
+  categories,
+  isDateLocked,
+  fieldErrors,
+  onChange,
+}: Props) {
+  // 選んでいるカテゴリが一覧に無い（HP から読めなかった・HP で消された）ときも、何を選んでいるかを出す
+  const isSelectedInList = categories.some((category) => category.id === content.category)
+  const unlistedLabel =
+    categories.length > 0 ? `${content.category}（HPの一覧にありません）` : content.category
+  const categoryHint =
+    categories.length > 0
+      ? '遊行塾・レク以外は、学内か学外かで選ぶ'
+      : 'HPからカテゴリを読み込めませんでした。時間をおいて画面を読み込み直してください'
+
   return (
     <div
       className={css({
@@ -60,10 +78,13 @@ export function InfoStep({ postId, content, isDateLocked, fieldErrors, onChange 
               }
               required
               error={fieldErrors.category}
-              hint="遊行塾・レク以外は、学内か学外かで選ぶ"
+              hint={categoryHint}
             >
               <option value="">選択してください</option>
-              {BLOG_CATEGORIES.map((category) => (
+              {content.category && !isSelectedInList && (
+                <option value={content.category}>{unlistedLabel}</option>
+              )}
+              {categories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.label}
                 </option>

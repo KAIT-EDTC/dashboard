@@ -1,4 +1,4 @@
-import { isBlogCategoryId, listReferencedImages, type BlogPostContent } from '@edtc/shared'
+import { listReferencedImages, type BlogPostContent } from '@edtc/shared'
 import type { blogPosts } from '../../db/schema'
 
 type PostRow = typeof blogPosts.$inferSelect
@@ -30,6 +30,13 @@ type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & {
   tags?: string[]
 }
 
+/** 前の形式で使っていたイベント種別の、今のカテゴリでの id。event と other は、学内か学外か決められないので未選択にする */
+const LEGACY_CATEGORY_IDS: Record<string, string> = {
+  outreach: 'offcampus',
+  event: '',
+  other: '',
+}
+
 /**
  * 古い形式で提出した内容を今の形に揃える。
  * - series（category の旧名）で保存されている / category も series もなく slug がある（最初の形式）
@@ -38,12 +45,12 @@ type LegacySnapshot = Omit<BlogPostContent, 'category' | 'pickup'> & {
 export function normalizeSnapshot(snapshot: BlogPostContent): BlogPostContent {
   const legacy = snapshot as LegacySnapshot
   const savedCategory = legacy.category ?? legacy.series ?? ''
-  const category = savedCategory === 'outreach' ? 'offcampus' : savedCategory
+  const category = LEGACY_CATEGORY_IDS[savedCategory] ?? savedCategory
   const hasPickupTag = legacy.tags?.includes('ピックアップ') ?? false
 
   return pickContent({
     ...snapshot,
-    category: isBlogCategoryId(category) ? category : '',
+    category,
     pickup: legacy.pickup ?? hasPickupTag,
   })
 }

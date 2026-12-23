@@ -14,7 +14,6 @@ import {
   RSVP_STATUSES,
   type ApprovalStep,
   type BlogPostContent,
-  type BlogCategoryId,
   type CategoryTone,
   type Division,
   type ProfileLinks,
@@ -105,8 +104,8 @@ export const blogPosts = sqliteTable(
     eventDate: text('event_date').notNull().default(''),
     /** 旧ルールの記事ID末尾（廃止。新しい記事では使わない） */
     slug: text('slug').notNull().default(''),
-    /** カテゴリID（BLOG_CATEGORIES）。記事IDの末尾になる。未選択は '' */
-    category: text('category').$type<BlogCategoryId | ''>().notNull().default(''),
+    /** カテゴリID（HP の一覧にある id）。記事IDの末尾になる。未選択は '' */
+    category: text('category').notNull().default(''),
     description: text('description').notNull().default(''),
     authorName: text('author_name').notNull().default(''),
     /** サイトの「ピックアップ」に載せるか */

@@ -11,24 +11,18 @@
 
 /**
  * 記事のカテゴリ（記事ごとに1つ）。id は記事IDの末尾・EDTCHPのフォルダ名と、サイトの一覧ページのURLになる。
- * サイトはこのカテゴリごとに記事を並べる。遊行塾・レク以外は、学内か学外かで選ぶ。
- * EDTCHP_v2 の src/lib/categories.ts の BLOG_CATEGORIES と必ず同じにする（増やすときは両方のリポジトリを直す）
+ * 一覧は EDTCHP_v2 の src/lib/categories.ts にあり、サーバーが HP から読む（server の features/blog/categories.ts）
  */
-export const BLOG_CATEGORIES = [
-  { id: 'yugyou', label: '遊行塾' },
-  { id: 'offcampus', label: '学外イベント' },
-  { id: 'oncampus', label: '学内イベント' },
-  { id: 'play', label: 'レク' },
-] as const
-export type BlogCategoryId = (typeof BLOG_CATEGORIES)[number]['id']
-export const BLOG_CATEGORY_IDS = BLOG_CATEGORIES.map((category) => category.id) as [
-  BlogCategoryId,
-  ...BlogCategoryId[],
-]
-export const isBlogCategoryId = (value: string): value is BlogCategoryId =>
-  (BLOG_CATEGORY_IDS as readonly string[]).includes(value)
-export const getCategoryLabel = (id: string) =>
-  BLOG_CATEGORIES.find((category) => category.id === id)?.label ?? ''
+export type BlogCategory = { id: string; label: string }
+
+/** カテゴリの id に使える文字。記事のフォルダ名になるので、半角の英小文字・数字・ハイフンだけにする */
+export const BLOG_CATEGORY_ID_PATTERN = /^[a-z0-9-]{1,50}$/
+
+/** カテゴリの表示名。一覧に無い（HP から読めなかった・HP で消された）ときは id をそのまま返す */
+export function getCategoryLabel(categories: BlogCategory[], id: string): string {
+  const category = categories.find((candidate) => candidate.id === id)
+  return category?.label ?? id
+}
 
 export const BLOG_STATUSES = ['draft', 'in_review', 'published'] as const
 export type BlogStatus = (typeof BLOG_STATUSES)[number]
@@ -45,8 +39,8 @@ export type BlogPostContent = {
   title: string
   /** イベント実施日 YYYY-MM-DD */
   eventDate: string
-  /** カテゴリID（BLOG_CATEGORIES）。未選択（下書き）は '' */
-  category: BlogCategoryId | ''
+  /** カテゴリID（BlogCategory の id）。未選択（下書き）は '' */
+  category: string
   /** 記事一覧・OGPに使う短い説明 */
   description: string
   authorName: string
@@ -61,7 +55,7 @@ export type BlogPostContent = {
 /** 2026-05-16 + yugyou → 26-05-16-yugyou（連番を付ける前の記事ID） */
 export function buildArticleIdBase(eventDate: string, category: string): string {
   const isDate = /^\d{4}-\d{2}-\d{2}$/.test(eventDate)
-  if (!isDate || !isBlogCategoryId(category)) return ''
+  if (!isDate || !category) return ''
 
   // 西暦の上 2 桁を除く（2026-05-16 → 26-05-16）
   const shortDate = eventDate.slice(2)
@@ -138,7 +132,7 @@ export function validateInfoForSubmit(content: BlogPostContent): string[] {
   if (!content.title.trim()) errors.push('タイトルを入力してください')
   if (!/^\d{4}-\d{2}-\d{2}$/.test(content.eventDate))
     errors.push('イベント実施日を入力してください')
-  if (!isBlogCategoryId(content.category)) errors.push('カテゴリを選択してください')
+  if (!content.category) errors.push('カテゴリを選択してください')
   if (!content.description.trim()) errors.push('一覧用の説明文を入力してください')
   if (!content.authorName.trim()) errors.push('執筆者名を入力してください')
   if (!content.thumbnail) errors.push('サムネイル画像を設定してください')

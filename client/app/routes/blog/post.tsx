@@ -66,7 +66,7 @@ export async function clientAction({
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function BlogPostPage({ loaderData }: Route.ComponentProps) {
-  const { post, canEdit } = loaderData
+  const { post, canEdit, categories } = loaderData
   return (
     <>
       <PageHeader
@@ -94,6 +94,7 @@ export default function BlogPostPage({ loaderData }: Route.ComponentProps) {
             <ArticlePreview
               postId={post.id}
               content={pickContent(post)}
+              categories={categories}
               articleId={post.articleId}
             />
           </Card>
