@@ -144,7 +144,7 @@ export function HomeReportsCard({
   )
 }
 
-/** ホーム用: 自分が確認する（承認待ちの）報告書。承認する立場の人だけに出す */
+/** ホーム用: 自分に承認依頼が来ている報告書。承認する立場の人だけに出す */
 export function HomeReviewCard({
   reports,
   annual,
@@ -156,7 +156,7 @@ export function HomeReviewCard({
   const rows = buildReviewRows(reports, annual).slice(0, 5)
   return (
     <Card
-      title="承認待ちの報告書"
+      title="承認依頼"
       action={
         <Link to="/reports?tab=review" className={css({ fontSize: 'sm' })}>
           すべて見る
@@ -165,7 +165,7 @@ export function HomeReviewCard({
       padded={false}
     >
       {rows.length === 0 ? (
-        <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" />
+        <EmptyState icon={<CheckIcon size={28} />} title="承認依頼はありません" />
       ) : (
         <ul>
           {rows.map((report) => (

@@ -253,7 +253,7 @@ export function MyReportList({ reports, annual }: { reports: MyReport[]; annual:
   )
 }
 
-/** 承認待ちの報告書（活動報告書・まとめ報告書・年間報告書）。提出の古い順 */
+/** 自分に承認依頼が来ている報告書（活動報告書・まとめ報告書・年間報告書）。提出の古い順 */
 export function ReviewList({
   reports,
   annual,
@@ -266,7 +266,7 @@ export function ReviewList({
     <ListCard
       empty={
         rows.length === 0 ? (
-          <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" />
+          <EmptyState icon={<CheckIcon size={28} />} title="承認依頼はありません" />
         ) : null
       }
     >

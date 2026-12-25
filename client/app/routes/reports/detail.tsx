@@ -135,7 +135,7 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 /** 左上の「戻る」の行き先。書いた人・確認する人・そのほかの人で変える */
 function buildBackLink(report: ReportDetail, isAuthor: boolean, canReview: boolean) {
   if (isAuthor) return buildAuthorBackLink(report.status)
-  if (canReview) return { to: '/reports?tab=review', label: '承認待ち' }
+  if (canReview) return { to: '/reports?tab=review', label: '承認依頼' }
   return { to: `/events/${report.event.id}`, label: 'イベント' }
 }
 

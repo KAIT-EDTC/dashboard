@@ -17,7 +17,7 @@ import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: '活動報告書 | EDTC ダッシュボード' }]
 
-/** URL の ?tab= に使う名前。順に、未提出・承認待ち・提出済み・提出状況 */
+/** URL の ?tab= に使う名前。順に、未提出・承認依頼・提出済み・提出状況 */
 const TABS = ['targets', 'review', 'mine', 'status'] as const
 type Tab = (typeof TABS)[number]
 
@@ -29,7 +29,7 @@ function readTab(params: URLSearchParams): Tab {
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const tab = readTab(new URL(request.url).searchParams)
-  // 未提出・提出済み・承認待ちは件数をタブに出すので常に読む（承認待ちは承認する立場でなければ空）。提出状況はそのタブを開いたときだけ
+  // 未提出・承認依頼・提出済みは件数をタブに出すので常に読む（承認依頼は承認する立場でなければ空）。提出状況はそのタブを開いたときだけ
   // 年間報告書はイベントと同じ扱いで、それぞれのタブに混ぜて出す
   const annual = api['annual-reports']
   const [
@@ -120,11 +120,12 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
               active: tab === 'targets',
               count: unsubmittedCount,
             },
+            // 承認する立場（部署長・本部長・代表）の人には、依頼が 0 件でも出す
             ...(isReviewer
               ? [
                   {
                     to: '?tab=review',
-                    label: '承認待ち',
+                    label: '承認依頼',
                     active: tab === 'review',
                     count: reviewCount,
                   },

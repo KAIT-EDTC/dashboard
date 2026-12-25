@@ -112,7 +112,7 @@ function AnnualReviewWorkspace({ report }: { report: AnnualReportDetail }) {
 /** 左上の「戻る」の行き先。書いた人・確認する人・そのほかの人で変える */
 function buildBackLink(report: AnnualReportDetail, isAuthor: boolean, canReview: boolean) {
   if (isAuthor) return buildAuthorBackLink(report.status)
-  if (canReview) return { to: '/reports?tab=review', label: '承認待ち' }
+  if (canReview) return { to: '/reports?tab=review', label: '承認依頼' }
   return { to: '/reports?tab=status', label: '提出状況' }
 }
 
