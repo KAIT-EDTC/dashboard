@@ -81,7 +81,7 @@ export default function NewAnnualReportPage({ loaderData }: Route.ComponentProps
       <PageHeader
         title={formatAnnualReportTitle(fiscalYear)}
         description="年間報告書を書く"
-        back={{ to: '/reports', label: '対象イベント' }}
+        back={{ to: '/reports', label: '未提出' }}
       />
       <AnnualReportForm
         context={{ fiscalYear, deadline, author, submittedAt: null }}

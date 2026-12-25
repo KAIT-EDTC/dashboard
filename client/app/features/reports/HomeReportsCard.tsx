@@ -1,4 +1,4 @@
-import { isEditableStatus, type ReportStatus } from '@edtc/shared'
+import type { ReportStatus } from '@edtc/shared'
 import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
@@ -10,7 +10,7 @@ import { DeadlineBadge } from '~/features/annual-reports/AnnualReportInfo'
 import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
 import type { AnnualReviewItem, AnnualTarget } from '~/features/annual-reports/types'
 import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
-import { buildReportPath, buildReviewRows, buildSummaryPath } from './content'
+import { buildReportPath, buildReviewRows, buildSummaryPath, isUnsubmitted } from './content'
 import { ReportStatusBadge } from './ReportStatusBadge'
 import type { ReportTarget, ReviewItem, SummaryTarget } from './types'
 
@@ -24,9 +24,6 @@ const rowLink = css({
   borderTopWidth: '1px',
   _hover: { bg: 'surface.subtle', color: 'fg' },
 })
-
-/** まだ出していない（未作成・下書き・修正依頼） */
-const needsAction = (status: ReportStatus | null) => !status || isEditableStatus(status)
 
 type Row = {
   key: string
@@ -46,7 +43,7 @@ function buildRows(
   annual: AnnualTarget[],
 ): Row[] {
   const annualRows = annual
-    .filter((target) => needsAction(target.reportStatus))
+    .filter((target) => isUnsubmitted(target.reportStatus))
     .map((target) => ({
       key: `annual-${target.fiscalYear}`,
       to: buildAnnualReportPath(target.reportId, target.fiscalYear),
@@ -56,7 +53,7 @@ function buildRows(
       annual: target,
     }))
   const summaryRows = summaries
-    .filter((summary) => needsAction(summary.reportStatus))
+    .filter((summary) => isUnsubmitted(summary.reportStatus))
     .map((summary) => ({
       key: `summary-${summary.eventId}`,
       to: buildSummaryPath(summary.reportId, summary.eventId),
@@ -66,7 +63,7 @@ function buildRows(
       summary,
     }))
   const activityRows = targets
-    .filter((target) => needsAction(target.reportStatus))
+    .filter((target) => isUnsubmitted(target.reportStatus))
     .map((target) => ({
       key: `activity-${target.eventId}`,
       to: buildReportPath(target.reportId, target.eventId),
@@ -147,7 +144,7 @@ export function HomeReportsCard({
   )
 }
 
-/** ホーム用: 自分が確認する（承認待ちの）報告書。承認する立場の人だけに出す */
+/** ホーム用: 自分に承認依頼が来ている報告書。承認する立場の人だけに出す */
 export function HomeReviewCard({
   reports,
   annual,
@@ -159,7 +156,7 @@ export function HomeReviewCard({
   const rows = buildReviewRows(reports, annual).slice(0, 5)
   return (
     <Card
-      title="承認待ちの報告書"
+      title="承認依頼"
       action={
         <Link to="/reports?tab=review" className={css({ fontSize: 'sm' })}>
           すべて見る
@@ -168,7 +165,7 @@ export function HomeReviewCard({
       padded={false}
     >
       {rows.length === 0 ? (
-        <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" />
+        <EmptyState icon={<CheckIcon size={28} />} title="承認依頼はありません" />
       ) : (
         <ul>
           {rows.map((report) => (
