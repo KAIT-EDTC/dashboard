@@ -10,16 +10,18 @@ import {
   SummaryTargetList,
   TargetList,
 } from '~/features/reports/ReportLists'
+import { isUnsubmitted } from '~/features/reports/content'
 import { SubmissionStatus } from '~/features/reports/SubmissionStatus'
 import { api, unwrap } from '~/lib/api'
 import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: '活動報告書 | EDTC ダッシュボード' }]
 
+/** URL の ?tab= に使う名前。順に、未提出・提出済み・承認待ち・提出状況 */
 const TABS = ['targets', 'mine', 'review', 'status'] as const
 type Tab = (typeof TABS)[number]
 
-/** URL の ?tab= から、開くタブを決める。無い・知らない名前なら「対象イベント」 */
+/** URL の ?tab= から、開くタブを決める。無い・知らない名前なら「未提出」 */
 function readTab(params: URLSearchParams): Tab {
   const param = params.get('tab')
   return TABS.find((tab) => tab === param) ?? 'targets'
@@ -27,7 +29,7 @@ function readTab(params: URLSearchParams): Tab {
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const tab = readTab(new URL(request.url).searchParams)
-  // 承認待ちの件数はタブに出すので常に読む（承認する立場でなければ空）。提出状況はそのタブを開いたときだけ
+  // 未提出・提出済み・承認待ちは件数をタブに出すので常に読む（承認待ちは承認する立場でなければ空）。提出状況はそのタブを開いたときだけ
   // 年間報告書はイベントと同じ扱いで、それぞれのタブに混ぜて出す
   const annual = api['annual-reports']
   const [
@@ -90,10 +92,20 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
   const tab = readTab(useSearchParams()[0])
   const me = useCurrentUser()
   const isReviewer = isLeader(me)
-  const unwritten =
-    targets.filter((target) => !target.reportStatus).length +
-    summaries.filter((summary) => !summary.reportStatus).length +
-    annualTargets.filter((target) => !target.reportStatus).length
+
+  // 未提出: 未作成・下書き・修正依頼
+  const unsubmittedTargets = targets.filter((target) => isUnsubmitted(target.reportStatus))
+  const unsubmittedSummaries = summaries.filter((summary) => isUnsubmitted(summary.reportStatus))
+  const unsubmittedAnnual = annualTargets.filter((target) => isUnsubmitted(target.reportStatus))
+  const hasUnsubmittedTargets = unsubmittedTargets.length + unsubmittedAnnual.length > 0
+  const unsubmittedCount =
+    unsubmittedTargets.length + unsubmittedSummaries.length + unsubmittedAnnual.length
+
+  // 提出済み: 確認待ち・承認済み
+  const submittedReports = mine.filter((report) => !isUnsubmitted(report.status))
+  const submittedAnnual = annualTargets.filter((target) => !isUnsubmitted(target.reportStatus))
+  const submittedCount = submittedReports.length + submittedAnnual.length
+
   const reviewCount = review.length + annualReview.length
 
   return (
@@ -104,16 +116,23 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
           items={[
             {
               to: '?',
-              label: unwritten > 0 ? `対象イベント（未作成 ${unwritten}）` : '対象イベント',
+              label: '未提出',
               active: tab === 'targets',
+              count: unsubmittedCount,
             },
-            { to: '?tab=mine', label: '自分の報告書', active: tab === 'mine' },
+            {
+              to: '?tab=mine',
+              label: '提出済み',
+              active: tab === 'mine',
+              count: submittedCount,
+            },
             ...(isReviewer
               ? [
                   {
                     to: '?tab=review',
-                    label: `承認待ち（${reviewCount}）`,
+                    label: '承認待ち',
                     active: tab === 'review',
+                    count: reviewCount,
                   },
                 ]
               : []),
@@ -123,11 +142,14 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       </div>
       {tab === 'targets' && (
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-          <SummaryTargetList summaries={summaries} />
-          <TargetList targets={targets} annual={annualTargets} />
+          <SummaryTargetList summaries={unsubmittedSummaries} />
+          {/* まとめ報告書だけが残っているときは、「未提出の報告書はありません」と出さない */}
+          {(hasUnsubmittedTargets || unsubmittedSummaries.length === 0) && (
+            <TargetList targets={unsubmittedTargets} annual={unsubmittedAnnual} />
+          )}
         </div>
       )}
-      {tab === 'mine' && <MyReportList reports={mine} annual={annualTargets} />}
+      {tab === 'mine' && <MyReportList reports={submittedReports} annual={submittedAnnual} />}
       {tab === 'review' && <ReviewList reports={review} annual={annualReview} />}
       {tab === 'status' && <SubmissionStatus events={statusEvents} annual={annualStatus} />}
     </>

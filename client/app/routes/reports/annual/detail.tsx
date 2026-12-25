@@ -16,7 +16,7 @@ import {
 } from '~/features/annual-reports/content'
 import type { AnnualReportContent, AnnualReportDetail } from '~/features/annual-reports/types'
 import { callReportApi, toActionErrors } from '~/features/reports/action'
-import { findLatestRejection } from '~/features/reports/content'
+import { buildAuthorBackLink, findLatestRejection } from '~/features/reports/content'
 import type { ReportActionData, ReportIntent } from '~/features/reports/ReportForm'
 import { ReportStatusBadge } from '~/features/reports/ReportStatusBadge'
 import { ReviewProgress } from '~/features/reports/ReviewHistory'
@@ -110,8 +110,8 @@ function AnnualReviewWorkspace({ report }: { report: AnnualReportDetail }) {
 }
 
 /** 左上の「戻る」の行き先。書いた人・確認する人・そのほかの人で変える */
-function buildBackLink(isAuthor: boolean, canReview: boolean) {
-  if (isAuthor) return { to: '/reports', label: '対象イベント' }
+function buildBackLink(report: AnnualReportDetail, isAuthor: boolean, canReview: boolean) {
+  if (isAuthor) return buildAuthorBackLink(report.status)
   if (canReview) return { to: '/reports?tab=review', label: '承認待ち' }
   return { to: '/reports?tab=status', label: '提出状況' }
 }
@@ -152,7 +152,7 @@ export default function AnnualReportPage({ loaderData }: Route.ComponentProps) {
           </span>
         }
         actions={report.status === 'approved' && <AnnualExportButton reportId={report.id} />}
-        back={buildBackLink(isAuthor, canReview)}
+        back={buildBackLink(report, isAuthor, canReview)}
       />
       {canEdit && (
         <AnnualReportForm

@@ -162,7 +162,7 @@ const fiscalYearQuery = z.object({
 export const annualReportsRoute = new Hono<AppEnv>()
   .use(requireAuth)
 
-  // 自分が書く年度（イベントの「対象イベント」と同じ扱い）と、それぞれの報告書の状態（新しい順）。
+  // 自分が書く年度と、それぞれの報告書の状態（新しい順）。
   // 出し始めた年度（11月の第2金曜日から）のうち、その期限までに入部していたもの。未提出なら年度が変わっても残る
   .get('/targets', async (c) => {
     const { userId } = c.get('session')
