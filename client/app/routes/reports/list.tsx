@@ -17,8 +17,8 @@ import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: '活動報告書 | EDTC ダッシュボード' }]
 
-/** URL の ?tab= に使う名前。順に、未提出・提出済み・承認待ち・提出状況 */
-const TABS = ['targets', 'mine', 'review', 'status'] as const
+/** URL の ?tab= に使う名前。順に、未提出・承認待ち・提出済み・提出状況 */
+const TABS = ['targets', 'review', 'mine', 'status'] as const
 type Tab = (typeof TABS)[number]
 
 /** URL の ?tab= から、開くタブを決める。無い・知らない名前なら「未提出」 */
@@ -120,12 +120,6 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
               active: tab === 'targets',
               count: unsubmittedCount,
             },
-            {
-              to: '?tab=mine',
-              label: '提出済み',
-              active: tab === 'mine',
-              count: submittedCount,
-            },
             ...(isReviewer
               ? [
                   {
@@ -136,6 +130,12 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
                   },
                 ]
               : []),
+            {
+              to: '?tab=mine',
+              label: '提出済み',
+              active: tab === 'mine',
+              count: submittedCount,
+            },
             { to: '?tab=status', label: '提出状況', active: tab === 'status' },
           ]}
         />
