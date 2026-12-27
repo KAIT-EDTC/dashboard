@@ -29,6 +29,8 @@ const tabStyle = css.raw({
   bg: 'transparent',
   cursor: 'pointer',
   transition: 'transform 0.2s',
+  // 後ろに文字が透けても読めるように、文字のまわりを白くぼかす
+  textShadow: '0 0 4px rgba(255, 255, 255, 0.9)',
   _hover: { color: 'fg' },
   _active: { transform: 'scale(0.92)' },
 })
@@ -38,29 +40,52 @@ const tabActiveStyle = css.raw({
   _hover: { color: 'accent.fg' },
 })
 
-/** iPhone のリキッドグラス風のバー。後ろの内容をぼかして透かし、ふちを白く光らせてガラスの厚みを出す */
-const glassBarStyle = css({
-  position: 'relative',
-  display: 'flex',
-  p: '4px',
+const barStyle = css({ position: 'relative', display: 'flex', p: '4px' })
+
+/**
+ * iPhone のリキッドグラス風のバーの本体。後ろの内容を少しだけぼかして透かす。
+ * 真ん中は薄く、上下のふちに光と影を入れて、ガラスの厚みがあるように見せる。
+ * バーそのものではなく中に敷くのは、上に重ねるカプセルのガラスにも後ろの内容を透かすため
+ * （ガラスを入れ子にすると、内側のガラスには後ろの内容が透けない）
+ */
+const glassStyle = css({
+  position: 'absolute',
+  inset: 0,
   borderRadius: 'full',
-  borderWidth: '1px',
-  borderColor: 'rgba(255, 255, 255, 0.7)',
-  bg: 'rgba(255, 255, 255, 0.3)',
-  backdropFilter: 'blur(7px) saturate(180%)',
-  boxShadow:
-    '0 8px 24px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06), inset 0 1px 1px rgba(255, 255, 255, 0.9), inset 0 -1px 1px rgba(255, 255, 255, 0.5)',
+  background:
+    'linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.12) 40%, rgba(255, 255, 255, 0.3))',
+  backdropFilter: 'blur(6px) saturate(200%)',
+  // 上から順に、バーが落とす影（2つ）・上のふちの光・下のふちの影・左右のふちの影
+  boxShadow: `
+    0 12px 32px rgba(15, 23, 42, 0.18),
+    0 2px 6px rgba(15, 23, 42, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    inset 0 -3px 6px rgba(100, 130, 170, 0.28),
+    inset 6px 0 8px -6px rgba(100, 130, 170, 0.4),
+    inset -6px 0 8px -6px rgba(100, 130, 170, 0.4)
+  `,
+})
+
+/** ガラスのふちの細い線。左上と右下だけを強く光らせる（内側をくり抜いて線だけを残す） */
+const glassRimStyle = css({
+  position: 'absolute',
+  inset: 0,
+  borderRadius: 'full',
+  p: '1px',
+  background:
+    'linear-gradient(120deg, rgba(255, 255, 255, 1), rgba(120, 150, 190, 0.45) 30%, rgba(120, 150, 190, 0.45) 70%, rgba(255, 255, 255, 1))',
+  mask: 'linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)',
 })
 
 /** 開いているページのタブの後ろに敷くカプセル。ページを移ると、次のタブへ滑って動く */
-const glassCapsuleStyle = css({
+const capsuleStyle = css({
   position: 'absolute',
   top: '4px',
   bottom: '4px',
   left: '4px',
   borderRadius: 'full',
-  bg: 'rgba(59, 130, 246, 0.14)',
-  boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.35)',
+  bg: 'rgba(59, 130, 246, 0.16)',
+  boxShadow: 'inset 0 1px 2px rgba(255, 255, 255, 0.9), inset 0 -1px 2px rgba(59, 130, 246, 0.2)',
   // 少し行きすぎてから戻る動き
   transition: 'transform 0.45s cubic-bezier(0.34, 1.3, 0.64, 1)',
   _motionReduce: { transition: 'none' },
@@ -138,11 +163,13 @@ export function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
           </div>
         </>
       )}
-      <nav aria-label="メインメニュー" className={glassBarStyle}>
+      <nav aria-label="メインメニュー" className={barStyle}>
+        <span aria-hidden="true" className={glassStyle} />
+        <span aria-hidden="true" className={glassRimStyle} />
         {activeIndex >= 0 && (
           <span
             aria-hidden="true"
-            className={glassCapsuleStyle}
+            className={capsuleStyle}
             style={{
               // 8px はバーの左右の余白（4px ずつ）
               width: `calc((100% - 8px) / ${tabCount})`,
