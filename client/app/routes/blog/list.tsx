@@ -8,6 +8,7 @@ import { TabLinks } from '~/components/ui/Tabs'
 import { PostList } from '~/features/blog/PostList'
 import { api, unwrap } from '~/lib/api'
 import { readOptionalText } from '~/lib/form'
+import { useIsMobile } from '~/lib/use-is-mobile'
 import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: 'ブログ | EDTC ダッシュボード' }]
@@ -30,6 +31,8 @@ export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteEr
 export default function BlogPage({ loaderData }: Route.ComponentProps) {
   const { scope, posts } = loaderData
   const navigation = useNavigation()
+  // スマホ幅では文言を短くする
+  const isMobile = useIsMobile()
   return (
     <>
       <PageHeader
@@ -49,12 +52,12 @@ export default function BlogPage({ loaderData }: Route.ComponentProps) {
           items={[
             {
               to: '?',
-              label: 'みんな',
+              label: isMobile ? 'みんな' : 'みんなの記事',
               active: scope === 'all',
             },
             {
               to: '?scope=mine',
-              label: '自分',
+              label: isMobile ? '自分' : '自分の記事',
               active: scope === 'mine',
             },
           ]}

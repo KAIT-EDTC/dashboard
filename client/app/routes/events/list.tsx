@@ -10,6 +10,7 @@ import { TabLinks } from '~/components/ui/Tabs'
 import { getCalendarRange, EventCalendar } from '~/features/events/EventCalendar'
 import { EventCard } from '~/features/events/EventCard'
 import { api, unwrap } from '~/lib/api'
+import { useIsMobile } from '~/lib/use-is-mobile'
 import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: 'イベント | EDTC ダッシュボード' }]
@@ -62,6 +63,8 @@ function buildEmptyTitle(view: View, isFiltered: boolean): string {
 export default function EventsPage({ loaderData }: Route.ComponentProps) {
   const { view, filter, events, categories } = loaderData
   const [, setParams] = useSearchParams()
+  // スマホ幅では、1行に収まるように文言を短くする
+  const isMobile = useIsMobile()
   // 表示を切り替えても絞り込みは残す
   const filterQuery = Object.fromEntries(Object.entries(filter).filter(([, value]) => value))
   const isFiltered = Object.keys(filterQuery).length > 0
@@ -102,7 +105,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
               },
               {
                 to: buildHref({ scope: 'past' }),
-                label: '終了',
+                label: isMobile ? '終了' : '終了したイベント',
                 active: view.scope === 'past',
               },
             ]}
@@ -125,7 +128,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
             onChange={(e) => setFilter('category', e.target.value)}
             className={filterStyle}
           >
-            <option value="">種類</option>
+            <option value="">{isMobile ? '種類' : 'すべての種類'}</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.label}
@@ -139,7 +142,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
             onChange={(e) => setFilter('mine', e.target.value)}
             className={filterStyle}
           >
-            <option value="">出欠</option>
+            <option value="">{isMobile ? '出欠' : 'すべての出欠'}</option>
             {MY_RSVP_FILTERS.map((value) => (
               <option key={value} value={value}>
                 {MY_RSVP_FILTER_LABELS[value]}
