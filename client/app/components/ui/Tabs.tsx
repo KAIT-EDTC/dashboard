@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 
@@ -11,7 +10,6 @@ const tabStyle = css.raw({
   flexGrow: 1,
   alignItems: 'center',
   justifyContent: 'center',
-  gap: '6px',
   fontSize: 'sm',
   fontWeight: '600',
   color: 'fg.muted',
@@ -48,8 +46,6 @@ type TabItem = {
   to: string
   label: string
   active: boolean
-  /** あるとスマホ幅（md 未満）ではアイコンだけを出す（文字は読み上げ用に残す） */
-  icon?: ReactNode
   /** 右上のバッジに出す件数。0 件か、渡さなければバッジを出さない */
   count?: number
 }
@@ -82,12 +78,7 @@ export function TabLinks({ items }: { items: TabItem[] }) {
           aria-current={item.active ? 'page' : undefined}
           className={css(tabStyle, item.active && activeStyle)}
         >
-          {item.icon}
-          {item.icon ? (
-            <span className={css({ srOnly: { base: true, md: false } })}>{item.label}</span>
-          ) : (
-            item.label
-          )}
+          {item.label}
           {!!item.count && (
             <span className={countStyle}>
               {item.count}

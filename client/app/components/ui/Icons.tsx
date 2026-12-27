@@ -65,6 +65,15 @@ export const LogOutIcon = icon(
     <path d="m16 17 5-5-5-5M21 12H9" />
   </>,
 )
+/** 絞り込み（横向きのつまみ） */
+export const FilterIcon = icon(
+  <>
+    <path d="M3 6h9M18 6h3M3 12h2M11 12h10M3 18h9M18 18h3" />
+    <circle cx="15" cy="6" r="3" />
+    <circle cx="8" cy="12" r="3" />
+    <circle cx="15" cy="18" r="3" />
+  </>,
+)
 export const ListIcon = icon(
   <>
     <path d="M8 6h13" />

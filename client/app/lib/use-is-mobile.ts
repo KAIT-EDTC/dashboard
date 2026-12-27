@@ -11,7 +11,7 @@ function subscribe(onChange: () => void) {
 
 /**
  * スマホ幅か。画面の幅が変わると、使っている部品を描き直す。
- * 見た目だけなら CSS で切り替え、文言のように CSS で切り替えにくいもの（<option> の文字など）に使う
+ * 見た目だけなら CSS で切り替え、文言や出す部品そのものを変えるときに使う
  */
 export function useIsMobile(): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia(MOBILE_QUERY).matches)
