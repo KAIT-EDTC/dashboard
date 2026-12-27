@@ -4,7 +4,7 @@ import { css } from 'styled-system/css'
 import { ButtonLink } from '~/components/ui/Button'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { inputStyleRaw } from '~/components/ui/Field'
-import { CalendarIcon, ClockIcon, HistoryIcon, ListIcon, PlusIcon } from '~/components/ui/Icons'
+import { CalendarIcon, ListIcon, PlusIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
 import { getCalendarRange, EventCalendar } from '~/features/events/EventCalendar'
@@ -98,13 +98,11 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
               {
                 to: buildHref({}),
                 label: 'これから',
-                icon: <ClockIcon size={16} />,
                 active: view.scope === 'upcoming',
               },
               {
                 to: buildHref({ scope: 'past' }),
-                label: '終了したイベント',
-                icon: <HistoryIcon size={16} />,
+                label: '終了',
                 active: view.scope === 'past',
               },
             ]}
@@ -127,7 +125,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
             onChange={(e) => setFilter('category', e.target.value)}
             className={filterStyle}
           >
-            <option value="">すべての種類</option>
+            <option value="">種類</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.label}
@@ -141,7 +139,7 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
             onChange={(e) => setFilter('mine', e.target.value)}
             className={filterStyle}
           >
-            <option value="">すべての出欠</option>
+            <option value="">出欠</option>
             {MY_RSVP_FILTERS.map((value) => (
               <option key={value} value={value}>
                 {MY_RSVP_FILTER_LABELS[value]}
