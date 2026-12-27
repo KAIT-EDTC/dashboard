@@ -9,7 +9,12 @@ export const globalCss = defineGlobalStyles({
     fontSize: '16px',
     WebkitFontSmoothing: 'antialiased',
     MozOsxFontSmoothing: 'grayscale',
+    // スマホ幅ではページそのものがスクロールするので、入力欄へ移ったときにヘッダーや下部タブバーに隠れないようにする
+    scrollPaddingTop: { base: '72px', md: '0' },
+    scrollPaddingBottom: { base: '96px', md: '0' },
   },
+  // ダイアログを開いている間は、後ろのページをスクロールさせない
+  'html:has(dialog[open])': { overflow: 'hidden' },
   body: {
     fontFamily: 'sans',
     bg: 'canvas',

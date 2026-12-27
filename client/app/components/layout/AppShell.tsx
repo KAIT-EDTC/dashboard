@@ -142,10 +142,10 @@ function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
     <div
       className={css({
         display: { base: 'block', md: 'none' },
-        // 本文の上に浮かせる（本文は後ろを通ってスクロールする）
-        position: 'absolute',
-        left: '12px',
-        right: '12px',
+        // 画面の下に浮かせる（本文は後ろを通ってスクロールする）
+        position: 'fixed',
+        left: '20px',
+        right: '20px',
         bottom: '12px',
         zIndex: 20,
       })}
@@ -237,7 +237,12 @@ function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
   )
 }
 
-/** ログイン後の画面の枠（ヘッダー・ナビゲーション・本文） */
+/**
+ * ログイン後の画面の枠（ヘッダー・ナビゲーション・本文）。
+ * スマホ幅では、ページそのものをスクロールさせる。画面を固定して中の枠だけをスクロールさせると、
+ * iPhone の Safari が指の動きを枠ではなくページに渡してしまい、スクロールできないことがある。
+ * PC では画面を固定し、本文の枠だけをスクロールさせる
+ */
 export function AppShell({
   user,
   onLogout,
@@ -250,15 +255,18 @@ export function AppShell({
   return (
     <div
       className={css({
-        position: 'fixed',
-        inset: 0,
         display: 'flex',
         flexDirection: 'column',
-        overflow: 'hidden',
+        minH: { base: '100dvh', md: 'auto' },
+        md: { position: 'fixed', inset: 0, overflow: 'hidden' },
       })}
     >
       <header
         className={css({
+          // スマホ幅では、スクロールしても画面の上に残す
+          position: { base: 'sticky', md: 'static' },
+          top: 0,
+          zIndex: 20,
           h: '56px',
           px: { base: 'md', md: 'lg' },
           display: 'flex',
@@ -311,8 +319,6 @@ export function AppShell({
       <main className={css({ flex: 1, display: 'flex', p: { base: 'sm', md: 'lg' }, minH: 0 })}>
         <div
           className={css({
-            // スマホ幅の下部タブバーを、この枠の下に合わせて浮かせるため
-            position: 'relative',
             flex: 1,
             display: 'flex',
             flexDirection: { base: 'column', md: 'row' },
@@ -369,18 +375,17 @@ export function AppShell({
             className={css({
               flex: 1,
               minW: 0,
-              overflowY: 'auto',
+              overflowY: { md: 'auto' },
               p: { base: 'md', md: '2xl' },
-              // スマホ幅では、いちばん下の内容や入力欄が下部タブバーに隠れないように空ける
+              // スマホ幅では、いちばん下の内容が下部タブバーに隠れないように空ける
               pb: { base: '96px', md: '2xl' },
-              scrollPaddingBottom: { base: '96px', md: '0' },
             })}
           >
             {children}
           </div>
-          <MobileTabBar isAdmin={user.role === 'admin'} />
         </div>
       </main>
+      <MobileTabBar isAdmin={user.role === 'admin'} />
     </div>
   )
 }
