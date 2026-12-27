@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { NavLink, useLocation } from 'react-router'
+import { useRef, useState, type PointerEvent } from 'react'
+import { NavLink, useLocation, useNavigate, useNavigation } from 'react-router'
 import { css } from 'styled-system/css'
 import { SlidersIcon } from '../ui/Icons'
 import {
@@ -32,7 +32,6 @@ const tabStyle = css.raw({
   // 後ろに文字が透けても読めるように、文字のまわりを白くぼかす
   textShadow: '0 0 4px rgba(255, 255, 255, 0.9)',
   _hover: { color: 'fg' },
-  _active: { transform: 'scale(0.92)' },
 })
 const tabActiveStyle = css.raw({
   color: 'accent.fg',
@@ -40,7 +39,19 @@ const tabActiveStyle = css.raw({
   _hover: { color: 'accent.fg' },
 })
 
-const barStyle = css({ position: 'relative', display: 'flex', p: '4px' })
+/** なぞっている間、カプセルの下にあるタブは少し大きくする（レンズを通して見ているように） */
+const tabMagnifiedStyle = css.raw({ transform: 'scale(1.12)' })
+
+const barStyle = css({
+  position: 'relative',
+  display: 'flex',
+  p: '4px',
+  // バーの上で指を動かしても、ページをスクロールさせない
+  touchAction: 'none',
+  userSelect: 'none',
+})
+/** バーの左右の余白（barStyle の p と同じ） */
+const BAR_PADDING = 4
 
 /**
  * iPhone のリキッドグラス風のバーの本体。後ろの内容を少しだけぼかして透かす。
@@ -78,7 +89,7 @@ const glassRimStyle = css({
 })
 
 /** 開いているページのタブの後ろに敷くカプセル。ページを移ると、次のタブへ滑って動く */
-const capsuleStyle = css({
+const capsuleStyle = css.raw({
   position: 'absolute',
   top: '4px',
   bottom: '4px',
@@ -87,21 +98,128 @@ const capsuleStyle = css({
   bg: 'rgba(59, 130, 246, 0.16)',
   boxShadow: 'inset 0 1px 2px rgba(255, 255, 255, 0.9), inset 0 -1px 2px rgba(59, 130, 246, 0.2)',
   // 少し行きすぎてから戻る動き
-  transition: 'transform 0.45s cubic-bezier(0.34, 1.3, 0.64, 1)',
+  transition:
+    'translate 0.45s cubic-bezier(0.34, 1.3, 0.64, 1), scale 0.35s cubic-bezier(0.34, 1.6, 0.64, 1), background-color 0.2s',
   _motionReduce: { transition: 'none' },
 })
+/** なぞっている間のカプセル。バーから浮き上がった、透明なガラスのレンズにする */
+const capsuleLiftedStyle = css.raw({
+  scale: '1.25',
+  bg: 'rgba(255, 255, 255, 0.12)',
+  backdropFilter: 'brightness(1.06) saturate(160%)',
+  // 上から順に、レンズが落とす影・ふちの線・上のふちの光・下のふちの影
+  boxShadow: `
+    0 6px 18px rgba(15, 23, 42, 0.22),
+    0 0 0 0.5px rgba(100, 130, 170, 0.5),
+    inset 0 2px 4px rgba(255, 255, 255, 1),
+    inset 0 -3px 6px rgba(100, 130, 170, 0.35)
+  `,
+  // 指に遅れずについていく
+  transition:
+    'translate 0.1s ease-out, scale 0.35s cubic-bezier(0.34, 1.6, 0.64, 1), background-color 0.2s',
+})
 
-/** スマホ幅の下部タブバー（管理者メニューは「管理」から開く） */
+/** 指がこの距離（px）より横に動いたら、押しただけでなく「なぞり始めた」とみなす */
+const SLIDE_START_DISTANCE = 6
+/** 指を動かさなくても、この時間（ミリ秒）押し続けたら「なぞり始めた」とみなす */
+const LONG_PRESS_MS = 200
+
+/**
+ * スマホ幅の下部タブバー（管理者メニューは「管理」から開く）。
+ * iPhone のタブバーと同じように、押し続けるか横になぞるとカプセルが浮いて指についてきて、
+ * 指を離したところのタブに切り替わる
+ */
 export function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
   const [open, setOpen] = useState(false)
-  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const location = useLocation()
+  // 次のページを読み込んでいる間は、移る先のタブを選んだことにする（読み込みを待たずにカプセルを動かす）
+  const nextLocation = useNavigation().location
+  const { pathname } = nextLocation ?? location
   const adminActive = pathname.startsWith('/admin')
 
   // 開いているページのタブが左から何番目か。どのタブのページでもなければ -1（「管理」は最後に並ぶ）
+  const adminIndex = NAV_ITEMS.length
   const tabCount = isAdmin ? NAV_ITEMS.length + 1 : NAV_ITEMS.length
   const activeIndex = adminActive
-    ? NAV_ITEMS.length
+    ? adminIndex
     : NAV_ITEMS.findIndex(({ to, end }) => (end ? pathname === to : pathname.startsWith(to)))
+
+  // なぞっている間のカプセルの位置。左端のタブが 0、次が 1 で、タブの間は 0.5 のような小数になる。なぞっていなければ null
+  const [slidePosition, setSlidePosition] = useState<number | null>(null)
+  const isSliding = slidePosition !== null
+  const capsulePosition = slidePosition ?? activeIndex
+  const highlightedIndex = Math.round(capsulePosition)
+
+  // 押している指の情報。描き直しには関係しないので、state ではなく ref に置く
+  const pressRef = useRef<{ startX: number; isSliding: boolean; timer: number } | null>(null)
+  const ignoreClickRef = useRef(false)
+
+  /** 指の横の位置から、カプセルの位置を求める（カプセルの真ん中を指に合わせる） */
+  const findSlidePosition = (bar: HTMLElement, clientX: number) => {
+    const { left, width } = bar.getBoundingClientRect()
+    const tabWidth = (width - BAR_PADDING * 2) / tabCount
+    const position = (clientX - left - BAR_PADDING) / tabWidth - 0.5
+    return Math.min(Math.max(position, 0), tabCount - 1)
+  }
+
+  const startSlide = (bar: HTMLElement, pointerId: number, clientX: number) => {
+    if (!pressRef.current) return
+    // バーの外に出ても、続きと指を離したことを受け取れるようにする
+    bar.setPointerCapture(pointerId)
+    window.clearTimeout(pressRef.current.timer)
+    pressRef.current.isSliding = true
+    setSlidePosition(findSlidePosition(bar, clientX))
+  }
+
+  const onPointerDown = (e: PointerEvent<HTMLElement>) => {
+    // 2 本目の指や右クリックは無視する
+    if (!e.isPrimary || e.button !== 0) return
+    // 新しく押したので、前になぞったときの「click を無視する」は終わりにする
+    ignoreClickRef.current = false
+    const bar = e.currentTarget
+    const { pointerId, clientX: startX } = e
+    const timer = window.setTimeout(() => startSlide(bar, pointerId, startX), LONG_PRESS_MS)
+    pressRef.current = { startX, isSliding: false, timer }
+  }
+
+  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
+    const press = pressRef.current
+    if (!press) return
+    if (press.isSliding) {
+      setSlidePosition(findSlidePosition(e.currentTarget, e.clientX))
+      return
+    }
+    if (Math.abs(e.clientX - press.startX) < SLIDE_START_DISTANCE) return
+    startSlide(e.currentTarget, e.pointerId, e.clientX)
+  }
+
+  /** なぞるのをやめる。なぞっていたら true を返す（押しただけなら false） */
+  const endPress = () => {
+    const press = pressRef.current
+    if (!press) return false
+    window.clearTimeout(press.timer)
+    pressRef.current = null
+    setSlidePosition(null)
+    return press.isSliding
+  }
+
+  const onPointerUp = (e: PointerEvent<HTMLElement>) => {
+    // 押しただけなら、いつものリンクとして動かす
+    if (!endPress()) return
+
+    // なぞって指を離した直後にも click が届くことがあるので、それだけ無視する
+    ignoreClickRef.current = true
+    window.setTimeout(() => (ignoreClickRef.current = false), 300)
+
+    const index = Math.round(findSlidePosition(e.currentTarget, e.clientX))
+    if (index === adminIndex) {
+      setOpen(true)
+      return
+    }
+    setOpen(false)
+    navigate(NAV_ITEMS[index].to)
+  }
 
   return (
     <div
@@ -163,26 +281,47 @@ export function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
           </div>
         </>
       )}
-      <nav aria-label="メインメニュー" className={barStyle}>
+      <nav
+        aria-label="メインメニュー"
+        className={barStyle}
+        // iPhone でリンクを押し続けたときに出る、ページのプレビューを出さない
+        style={{ WebkitTouchCallout: 'none' }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={endPress}
+        onClickCapture={(e) => {
+          if (!ignoreClickRef.current) return
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+        // リンクをつかんで動かす操作（マウス）と、押し続けたときのメニュー（Android）を止める
+        onDragStart={(e) => e.preventDefault()}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <span aria-hidden="true" className={glassStyle} />
         <span aria-hidden="true" className={glassRimStyle} />
-        {activeIndex >= 0 && (
+        {capsulePosition >= 0 && (
           <span
             aria-hidden="true"
-            className={capsuleStyle}
+            className={css(capsuleStyle, isSliding && capsuleLiftedStyle)}
             style={{
-              // 8px はバーの左右の余白（4px ずつ）
-              width: `calc((100% - 8px) / ${tabCount})`,
-              transform: `translateX(${activeIndex * 100}%)`,
+              width: `calc((100% - ${BAR_PADDING * 2}px) / ${tabCount})`,
+              // transform ではなく translate を使うのは、scale（浮いたときの拡大）で移動する距離まで伸びないようにするため
+              translate: `${capsulePosition * 100}%`,
             }}
           />
         )}
-        {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+        {NAV_ITEMS.map(({ to, label, icon: Icon, end }, index) => (
           <NavLink
             key={to}
             to={to}
             end={end}
-            className={({ isActive }) => css(tabStyle, isActive && tabActiveStyle)}
+            className={css(
+              tabStyle,
+              index === highlightedIndex && tabActiveStyle,
+              isSliding && index === highlightedIndex && tabMagnifiedStyle,
+            )}
           >
             <Icon size={22} />
             {label}
@@ -193,7 +332,11 @@ export function MobileTabBar({ isAdmin }: { isAdmin: boolean }) {
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((isOpen) => !isOpen)}
-            className={css(tabStyle, (open || adminActive) && tabActiveStyle)}
+            className={css(
+              tabStyle,
+              (open || highlightedIndex === adminIndex) && tabActiveStyle,
+              isSliding && highlightedIndex === adminIndex && tabMagnifiedStyle,
+            )}
           >
             <SlidersIcon size={22} />
             管理
