@@ -22,8 +22,19 @@ const tabStyle = css.raw({
 })
 const activeStyle = css.raw({ bg: 'surface', color: 'fg', shadow: 'card', _hover: { color: 'fg' } })
 
+/** スマホ幅で、アイコンの下に小さく文字を並べるタブ。md 以上は tabStyle のまま */
+const stackedTabStyle = css.raw({
+  flexDirection: { base: 'column', md: 'row' },
+  // 文字数や件数に関係なく、どのタブも同じ幅にする
+  flexBasis: { base: 0, md: 'auto' },
+  h: { base: '54px', md: '34px' },
+  px: { base: '2px', md: 'md' },
+  gap: { base: '4px', md: '6px' },
+  fontSize: { base: 'xs', md: 'sm' },
+})
+
 /** タブの右上に重ねる、件数の赤い丸（スマホアプリの通知バッジと同じ見た目） */
-const countStyle = css({
+const countStyle = css.raw({
   position: 'absolute',
   top: '-8px',
   right: '-2px',
@@ -42,12 +53,18 @@ const countStyle = css({
   bg: 'danger.hover',
   borderRadius: 'full',
 })
+/** アイコンの下に文字を並べるタブでは、スマホ幅のとき件数をアイコンの右上に重ねる */
+const stackedCountStyle = css.raw({
+  top: { base: '2px', md: '-8px' },
+  left: { base: 'calc(50% + 4px)', md: 'auto' },
+  right: { base: 'auto', md: '-2px' },
+})
 
 type TabItem = {
   to: string
   label: string
   active: boolean
-  /** あるとスマホ幅（md 未満）ではアイコンだけを出す（文字は読み上げ用に残す） */
+  /** あるとスマホ幅（md 未満）ではアイコンだけを出す（文字は読み上げ用に残す。stacked なら文字も出す） */
   icon?: ReactNode
   /** 右上のバッジに出す件数。0 件か、渡さなければバッジを出さない */
   count?: number
@@ -57,7 +74,14 @@ type TabItem = {
  * URL（クエリ）で切り替えるタブ。
  * 入りきらない幅（スマホ）では横スクロールにせず折り返す（スクロールだと隠れたタブに気づけない）
  */
-export function TabLinks({ items }: { items: TabItem[] }) {
+export function TabLinks({
+  items,
+  stacked = false,
+}: {
+  items: TabItem[]
+  /** スマホ幅で、アイコンの下に文字も出すか。アイコンだけでは意味が伝わりにくいタブに使う */
+  stacked?: boolean
+}) {
   return (
     <nav
       className={css({
@@ -79,16 +103,16 @@ export function TabLinks({ items }: { items: TabItem[] }) {
           replace
           preventScrollReset
           aria-current={item.active ? 'page' : undefined}
-          className={css(tabStyle, item.active && activeStyle)}
+          className={css(tabStyle, stacked && stackedTabStyle, item.active && activeStyle)}
         >
           {item.icon}
-          {item.icon ? (
+          {item.icon && !stacked ? (
             <span className={css({ srOnly: { base: true, md: false } })}>{item.label}</span>
           ) : (
             item.label
           )}
           {!!item.count && (
-            <span className={countStyle}>
+            <span className={css(countStyle, stacked && stackedCountStyle)}>
               {item.count}
               <span className={css({ srOnly: true })}>件</span>
             </span>

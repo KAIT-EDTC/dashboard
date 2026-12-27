@@ -114,6 +114,7 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       <PageHeader title="活動報告書" />
       <div className={css({ mb: 'lg' })}>
         <TabLinks
+          stacked
           items={[
             {
               to: '?',
