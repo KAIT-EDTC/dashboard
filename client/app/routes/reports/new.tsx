@@ -66,7 +66,7 @@ export default function NewReportPage({ loaderData }: Route.ComponentProps) {
       <PageHeader
         title={event.title}
         description="活動報告書を書く"
-        back={{ to: '/reports', label: '活動報告書' }}
+        back={{ to: '/reports', label: '未提出' }}
       />
       <ReportForm
         context={{ event, author, submittedAt: null }}

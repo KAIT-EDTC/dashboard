@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { css } from 'styled-system/css'
 
 const tabStyle = css.raw({
+  position: 'relative',
   px: 'md',
   h: '34px',
   display: 'inline-flex',
@@ -21,13 +22,34 @@ const tabStyle = css.raw({
 })
 const activeStyle = css.raw({ bg: 'surface', color: 'fg', shadow: 'card', _hover: { color: 'fg' } })
 
+/** タブの右上に重ねる、件数の赤い丸（スマホアプリの通知バッジと同じ見た目） */
+const countStyle = css({
+  position: 'absolute',
+  top: '-8px',
+  right: '-2px',
+  // 右隣のタブより手前に出す
+  zIndex: 1,
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  minW: '18px',
+  h: '18px',
+  px: '5px',
+  fontSize: '11px',
+  fontWeight: '700',
+  lineHeight: '1',
+  color: 'fg.inverted',
+  bg: 'danger.hover',
+  borderRadius: 'full',
+})
+
 type TabItem = {
   to: string
   label: string
   active: boolean
   /** あるとスマホ幅（md 未満）ではアイコンだけを出す（文字は読み上げ用に残す） */
   icon?: ReactNode
-  /** スマホ幅でアイコンの横に出す件数（0 なら出さない）。md 以上では label の中に書く */
+  /** 右上のバッジに出す件数。0 件か、渡さなければバッジを出さない */
   count?: number
 }
 
@@ -65,24 +87,10 @@ export function TabLinks({ items }: { items: TabItem[] }) {
           ) : (
             item.label
           )}
-          {item.icon && !!item.count && (
-            <span
-              aria-hidden="true"
-              className={css({
-                display: { base: 'inline-flex', md: 'none' },
-                alignItems: 'center',
-                justifyContent: 'center',
-                minW: '18px',
-                h: '18px',
-                px: '4px',
-                fontSize: '11px',
-                fontWeight: '700',
-                borderRadius: 'full',
-                bg: 'accent',
-                color: 'fg.inverted',
-              })}
-            >
+          {!!item.count && (
+            <span className={countStyle}>
               {item.count}
+              <span className={css({ srOnly: true })}>件</span>
             </span>
           )}
         </Link>

@@ -15,7 +15,7 @@ import type { Route } from './+types/home'
 export const meta: Route.MetaFunction = () => [{ title: 'ホーム | EDTC ダッシュボード' }]
 
 export async function clientLoader() {
-  // 承認待ちは承認する立場でなければ空
+  // review（承認依頼）は承認する立場でなければ空
   const [
     { events },
     { items },

@@ -1,7 +1,9 @@
 import {
   COMMENTABLE_FIELDS,
+  isEditableStatus,
   type CommentableField,
   type ReportDraftInput,
+  type ReportStatus,
   type SummaryDraftInput,
 } from '@edtc/shared'
 import { buildAnnualReportPath, formatAnnualReportTitle } from '~/features/annual-reports/content'
@@ -65,6 +67,15 @@ export function compareByPosition(
 /** いちばん新しい差し戻し（本人が直すときに見る） */
 export function findLatestRejection(reviews: ReportReview[]): ReportReview | undefined {
   return [...reviews].reverse().find((review) => review.decision === 'reject')
+}
+
+/** まだ出していない（未作成・下書き・修正依頼）か */
+export const isUnsubmitted = (status: ReportStatus | null) => !status || isEditableStatus(status)
+
+/** 本人が「戻る」で開くタブ。その報告書が載っているほうにする */
+export function buildAuthorBackLink(status: ReportStatus) {
+  if (isUnsubmitted(status)) return { to: '/reports', label: '未提出' }
+  return { to: '/reports?tab=mine', label: '提出済み' }
 }
 
 /** 活動報告書のリンク先。まだ書いていなければ、そのイベントの作成ページ */
