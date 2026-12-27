@@ -2,7 +2,6 @@ import { isLeader } from '@edtc/shared'
 import { useSearchParams, type ShouldRevalidateFunction } from 'react-router'
 import { css } from 'styled-system/css'
 import { PageHeader } from '~/components/ui/PageHeader'
-import { CheckIcon, FileTextIcon, ListIcon, PenIcon } from '~/components/ui/Icons'
 import { TabLinks } from '~/components/ui/Tabs'
 import { useCurrentUser } from '~/features/auth/use-current-user'
 import {
@@ -114,12 +113,10 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
       <PageHeader title="活動報告書" />
       <div className={css({ mb: 'lg' })}>
         <TabLinks
-          stacked
           items={[
             {
               to: '?',
               label: '未提出',
-              icon: <PenIcon size={16} />,
               active: tab === 'targets',
               count: unsubmittedCount,
             },
@@ -129,7 +126,6 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
                   {
                     to: '?tab=review',
                     label: '承認依頼',
-                    icon: <CheckIcon size={16} />,
                     active: tab === 'review',
                     count: reviewCount,
                   },
@@ -138,14 +134,12 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
             {
               to: '?tab=mine',
               label: '提出済み',
-              icon: <FileTextIcon size={16} />,
               active: tab === 'mine',
               count: submittedCount,
             },
             {
               to: '?tab=status',
               label: '提出状況',
-              icon: <ListIcon size={16} />,
               active: tab === 'status',
             },
           ]}
