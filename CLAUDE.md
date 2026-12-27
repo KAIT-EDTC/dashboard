@@ -12,7 +12,8 @@ EDTC メンバー専用ダッシュボード。イベント・出欠、活動報
 npm install                 # 依存関係 + pre-commit フック（secretlint）+ client の Panda codegen
 npm run dev                 # client (http://localhost:5173) と server (wrangler dev, http://localhost:8787) を同時に起動
 npm run typecheck           # 全ワークスペース。client は react-router typegen のあと tsc
-npm run lint                # ESLint（client のみ）
+npm run lint                # ESLint と Prettier の確認
+npm run format              # Prettier で整形する（1 行 100 文字まで）
 npm run build               # client のビルド（server は wrangler がバンドルする）
 npm run typecheck -w server # ワークスペース単位で実行する場合
 ```
@@ -27,7 +28,7 @@ npm run db:migrate    # ローカル D1 に適用
 npm run db:seed       # ダミーデータを入れ直す（clear → seed、冪等）
 ```
 
-スキーマを変えたら `schema.ts` を編集して `db:generate` で SQL を作る。マイグレーションは手書きしない。本番への適用は main への push で deploy ワークフローが行う。
+スキーマを変えたら `schema.ts` を編集して `db:generate` で SQL を作る。テーブルや列の変更は手書きしない。データを移す SQL だけは、生成されたファイルに書き足してよい。本番への適用は main への push で deploy ワークフローが行う。
 
 ローカル開発は `server/.dev.vars` に `DEV_LOGIN=true` を入れると、Discord を通さずシードのダミーユーザー（ID が `seed-` で始まる）でログインできる。
 
@@ -35,9 +36,9 @@ npm run db:seed       # ダミーデータを入れ直す（clear → seed、冪
 
 npm workspaces のモノレポ。
 
-- `shared/` — client と server で共有する定数・ラベル・zod スキーマ・業務ロジック（承認の流れ `approvalStepsFor` / `canApproveStep`、学籍番号の解析、ブログ Markdown の生成など）。ビルドせず `src/index.ts` を直接 import する。入力の検証は client と server の両方で同じ shared のスキーマを使う。
+- `shared/` — client と server で共有する定数・ラベル・zod スキーマ・業務ロジック（承認の流れ `decideApprovalSteps` / `canApproveStep`、学籍番号の解析、ブログ Markdown の生成など）。ビルドせず `src/index.ts` を直接 import する。入力の検証は client と server の両方で同じ shared のスキーマを使う。
 - `server/` — Cloudflare Workers + Hono + Drizzle（D1）+ R2（`FILES`: イベント添付・まとめ報告書の写真）。
-- `client/` — React Router v7 の SPA モード（`ssr: false`）+ Panda CSS。`styled-system/` は生成物。
+- `client/` — React Router v8 の SPA モード（`ssr: false`）+ Panda CSS。`styled-system/` は生成物。
 
 ### server
 
@@ -48,15 +49,31 @@ npm workspaces のモノレポ。
 - `src/index.ts` の `scheduled`（cron）がアップロードから 2 年経った R2 のファイルを消す。
 - ブログは `features/blog/publisher.ts` が GitHub App 経由で EDTCHP_v2 に PR を作る。提出のたびにブランチを「最新のデフォルトブランチ + 記事 1 コミット」で作り直すので、記事の正はダッシュボード側。PR の状態は `features/blog/webhook.ts` が GitHub Webhook で受け取る。
 - まとめ報告書の担当者（書き始めた人 → 指名された人）の判定と引き継ぎは `features/reports/summary-writer.ts` にまとめてある。イベント側から報告書を扱うときは `features/reports/for-events.ts` や `summary-writer.ts` の関数を呼び、`events/routes.ts` に報告書の判定を書かない。
-- 報告書の閲覧・承認の権限は `features/reports/access.ts`。承認者は役職（部署長・本部長・代表、Discord ロールからログインごとに再計算される `headOf` / `officer`）で決まり、管理者ロールは承認に関わらない。
+- 報告書の閲覧・承認の権限は `features/reports/access.ts`。承認者は役職（部署長・本部長・代表。管理者が「ユーザー管理」で決める `headOf` / `officer`）で決まり、管理者ロールは承認に関わらない。
+- `features/mcp/` が MCP サーバー（`/mcp`）。`src/index.ts` が Worker 全体を `@cloudflare/workers-oauth-provider` の `OAuthProvider` で包み、接続の許可画面は `authorize.ts`、ツールは `server.ts`。ツールは今の API を Worker の中からそのユーザーとして呼ぶだけにし、業務ロジックや権限の判定を書かない。
 
 ### client
 
 - `app/routes.ts` で URL とルートモジュールを対応させる。ログイン後の画面は `routes/app-layout.tsx` の配下。
-- データ取得と送信は各ルートの `clientLoader` / `clientAction` で行い、`lib/api.ts` の `unwrap(api....$get(...))` を通す。`unwrap` は 401 で `/login` へ redirect を投げ、それ以外の失敗は `ApiError` を投げる。フォームでは `lib/form.ts` の `catchApiError` / `zodErrors` でエラーを表示用の形にする。
+- データ取得と送信は各ルートの `clientLoader` / `clientAction` で行い、`lib/api.ts` の `unwrap(api....$get(...))` を通す。`unwrap` は 401 で `/login` へ redirect を投げ、それ以外の失敗は `ApiError` を投げる。フォームでは `lib/form.ts` の `catchApiError` / `toFormErrors` でエラーを表示用の形にする。
 - ルートの型は `./+types/<ファイル名>`（react-router typegen の生成物）から import する。
 - import エイリアスは `~` → `client/app`、`styled-system` → Panda の生成物。
 - 報告書のテンプレート（xlsx / docx）は `features/reports/template/` と `features/annual-reports/template/` にあり、エクスポートはブラウザ側で行う。
+
+## 読みやすさの基準
+
+このコードは、TypeScript や React を学び始めたメンバーも読む。短さより、上から順に 1 行ずつ読めることを優先する。既存のコードも、触るときにこの基準へ寄せる。
+
+- 名前だけで役割がわかるようにする。関数は動詞で始める（`reportOf` ではなく `findReport`、`buildSummary`）。形を変える関数は `base64ToBytes` のように `〜To〜` と書き、`convert` は付けない。`p`・`r`・`m` のような 1 文字の引数は使わず、`participants.map((participant) => …)` と書く。Hono の `c`、イベントハンドラーの `e`、並べ替えの `sort((a, b) => …)`、数を数える `for` の `i` は慣例なので使ってよい。`res` や `prev` のように広く使われる省略も、そのまま使ってよい。
+- DB の問い合わせには、何を取る（変える）のかをコメントで 1 行書く。取る列は 1 行に 1 つずつ並べる。
+- 三項演算子を入れ子にしない（ESLint で止まる）。`if` で分けるか、名前を付けた変数にする。
+- 1 つの関数には 1 つの仕事だけをさせる。`return` の中で計算せず、先に名前を付けた変数に入れてから返す。
+- 関数の引数は 3〜4 個までにする。5 個以上になりそうなら、まず渡さなくて済む値がないかを探す（`db` は `c.env` や `env` から作れる、など）。数を減らすためだけに 1 つのオブジェクトへ詰め直さない。画面の部品（JSX）の属性は、名前が付いているので数に入れない。
+- 長い・読みにくいからといって、すぐに関数やファイルへ分けない。分けると 1 つずつは簡単になるが、行き来して読む手間が増える。先に、処理そのものを簡単にできないか、要らない確認や起こらない場合への備えがないかを考える。分けるのは、何か所からも使うか、名前を付けると中を読まなくて済むときにする。1 か所からしか呼ばない処理は、手順をコメントで区切って 1 つの関数に置いてよい。
+- 簡単にするために動きを変えたり確認をなくしたりするときは、決める前に、何が変わるかを示してメンバーに意見を聞く。
+- コメントは、このコードを知らない人の言葉で書く。「枠」「kind」のような内輪の言葉は避けるか、最初に説明する。条件が並ぶところには、何のための条件かを書く。
+- GitHub や Discord など外部とのやり取りは、どんな手順で何をするのかを関数の先頭に書く。
+- 関数を返す関数や、型を何重にも組み合わせた 1 行は避ける。`flatMap`・`useRef`・`Partial` のような標準の書き方は使ってよいが、使う理由がわかりにくいところにはコメントを書く。
 
 ## デプロイ・環境
 
@@ -79,4 +96,4 @@ PR の差分が大きくても、レビューする人がコミットを 1 つ�
 - 1 コミットだけ読めば何をしたかわかるようにする。件名に何をしたか、本文になぜか・挙動が変わる点・DB への影響を書く。
 - 各コミットで typecheck が通る状態にする。スキーマ変更は `schema.ts`、`db:generate` で作った SQL、それを使うコードを同じコミットに入れる。
 - メッセージは日本語で、Conventional Commits の type は英語のまま書く（例: `feat: 報告書の承認者を…`、`refactor: まとめ報告書の担当者の判定を summary-writer.ts に集約`、`doc: 誤植を訂正`）。
-- 挙動を変えない整理と挙動の変更がどちらも大きいときは、コミットでなく PR を分ける（例: routes の分割と講師役の削除を #115 と #124 に分けた）。
+- 挙動を変えない整理と挙動の変更がどちらも大きいときは、コミットでなく PR を分ける。

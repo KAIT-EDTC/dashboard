@@ -1,4 +1,5 @@
-import type { D1Database, R2Bucket } from '@cloudflare/workers-types'
+import type { D1Database, KVNamespace, R2Bucket } from '@cloudflare/workers-types'
+import type { OAuthHelpers } from '@cloudflare/workers-oauth-provider'
 import type { Division, Officer } from '@edtc/shared'
 
 // クライアントが AppType を型importする際にも解決できるよう、グローバル型に頼らず明示的にimportする
@@ -6,6 +7,10 @@ export type Bindings = {
   DB: D1Database
   /** アップロードされたファイルの置き場所（events/<イベントID>/ にイベントの添付ファイル、reports/<報告書ID>/ にまとめ報告書の写真） */
   FILES: R2Bucket
+  /** MCP の OAuth のトークン・クライアント（@cloudflare/workers-oauth-provider が読み書きする） */
+  OAUTH_KV: KVNamespace
+  /** OAuthProvider が渡す、MCP の接続を許可する画面用のヘルパー（features/mcp/authorize.ts） */
+  OAUTH_PROVIDER: OAuthHelpers
 
   FRONTEND_URL: string
   JWT_SECRET: string
@@ -21,8 +26,8 @@ export type Bindings = {
   BLOG_REPO: string
   /** PR先リポジトリで記事フォルダを置くディレクトリ（例: content/blog） */
   BLOG_CONTENT_DIR: string
-  /** 公開サイトのURL（例: https://kaitedtc.com）。公開通知で <URL>/blog/<記事ID> へリンクする */
-  BLOG_SITE_URL?: string
+  /** 公開サイトのURL（例: https://kaitedtc.com）。ブログのカテゴリの一覧を読み、公開通知で <URL>/blog/<記事ID> へリンクする */
+  BLOG_SITE_URL: string
   GITHUB_APP_ID?: string
   GITHUB_APP_PRIVATE_KEY?: string
   GITHUB_WEBHOOK_SECRET?: string

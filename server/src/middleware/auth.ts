@@ -13,8 +13,14 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   const userId = await readSessionUserId(c)
   if (!userId) throw unauthorized()
 
+  // ログイン中のユーザーの権限と役職
   const user = await createDb(c.env)
-    .select({ id: users.id, role: users.role, headOf: users.headOf, officer: users.officer })
+    .select({
+      id: users.id,
+      role: users.role,
+      headOf: users.headOf,
+      officer: users.officer,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .get()

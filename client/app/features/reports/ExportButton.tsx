@@ -13,13 +13,20 @@ type Props = {
   size?: 'sm' | 'md'
 }
 
+/** イベントの報告書をまとめる .zip の名前。ファイル名に使えない文字は _ にする */
+export const buildZipName = (eventTitle: string) =>
+  `活動報告書_${eventTitle.replace(/[\\/:*?"<>|]/g, '_')}.zip`
+
 /** 承認済みの活動報告書・まとめ報告書を、それぞれの様式（Excel）で書き出すボタン */
 export function ExportButton({ eventId, reportId, zipName = '活動報告書.zip', size }: Props) {
   const [busy, setBusy] = useState(false)
-  const run = async () => {
+  const exportFile = async () => {
     setBusy(true)
     try {
-      const count = await exportReports({ ...(eventId && { eventId }), ...(reportId && { reportId }) }, zipName)
+      const count = await exportReports(
+        { ...(eventId && { eventId }), ...(reportId && { reportId }) },
+        zipName,
+      )
       if (count === 0) alert('承認済みの報告書はまだありません')
     } catch (error) {
       alert(error instanceof ApiError ? error.message : '書き出せませんでした')
@@ -28,7 +35,7 @@ export function ExportButton({ eventId, reportId, zipName = '活動報告書.zip
     }
   }
   return (
-    <Button size={size} onClick={run} loading={busy}>
+    <Button size={size} onClick={exportFile} loading={busy}>
       <DownloadIcon size={size === 'sm' ? 14 : 16} />
       Excelで書き出す
     </Button>

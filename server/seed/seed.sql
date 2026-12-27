@@ -7,7 +7,7 @@
 -- ---------------------------------------------------------------------------
 
 WITH
-  -- 今日の年度（4月始まり・日本時間）。shared の gradeOf と同じ考え方
+  -- 今日の年度（4月始まり・日本時間）。shared の calculateGrade と同じ考え方
   fy(year) AS (SELECT CAST(strftime('%Y', 'now', '+9 hours', '-3 months') AS INTEGER)),
   -- shared/src/student.ts の DEPARTMENT_MAP の一部（ロボット・メカトロニクス学科は32）
   dept(code, faculty, department) AS (VALUES

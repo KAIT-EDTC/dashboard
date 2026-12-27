@@ -30,8 +30,12 @@ export function DivisionPicker({
       onChange={
         onChange &&
         ((e) => {
-          const checked = e.currentTarget.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)
-          onChange(DIVISIONS.filter((division) => [...checked].some((input) => input.value === division)))
+          const checked = e.currentTarget.querySelectorAll<HTMLInputElement>(
+            `input[name="${name}"]:checked`,
+          )
+          onChange(
+            DIVISIONS.filter((division) => [...checked].some((input) => input.value === division)),
+          )
         })
       }
       className={css({ display: 'flex', flexDirection: 'column', gap: '6px' })}
@@ -39,11 +43,19 @@ export function DivisionPicker({
       <legend className={css({ fontSize: 'sm', fontWeight: '600', color: 'fg.muted', mb: '6px' })}>
         {label}
         {required && <span className={css({ color: 'danger', ml: '2px' })}>*</span>}
-        {hint && <span className={css({ fontWeight: '400', color: 'fg.subtle', ml: 'sm' })}>{hint}</span>}
+        {hint && (
+          <span className={css({ fontWeight: '400', color: 'fg.subtle', ml: 'sm' })}>{hint}</span>
+        )}
       </legend>
       <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>
         {DIVISIONS.map((division) => (
-          <ChipCheckbox key={division} name={name} value={division} label={division} defaultChecked={defaultValue.includes(division)} />
+          <ChipCheckbox
+            key={division}
+            name={name}
+            value={division}
+            label={division}
+            defaultChecked={defaultValue.includes(division)}
+          />
         ))}
       </div>
       {error && <p className={css({ fontSize: 'xs', color: 'danger.fg' })}>{error}</p>}

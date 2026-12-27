@@ -60,7 +60,11 @@ export function TabLinks({ items }: { items: TabItem[] }) {
           className={css(tabStyle, item.active && activeStyle)}
         >
           {item.icon}
-          {item.icon ? <span className={css({ srOnly: { base: true, md: false } })}>{item.label}</span> : item.label}
+          {item.icon ? (
+            <span className={css({ srOnly: { base: true, md: false } })}>{item.label}</span>
+          ) : (
+            item.label
+          )}
           {item.icon && !!item.count && (
             <span
               aria-hidden="true"

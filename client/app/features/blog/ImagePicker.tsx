@@ -3,7 +3,7 @@ import { css } from 'styled-system/css'
 import { Button } from '~/components/ui/Button'
 import { ImageIcon } from '~/components/ui/Icons'
 import { Spinner } from '~/components/ui/Spinner'
-import { blogImageUrl, uploadImageFile } from './image'
+import { buildBlogImageUrl, uploadImageFile } from './image'
 
 type Props = {
   postId: string
@@ -24,8 +24,10 @@ export function ImagePicker({ postId, fileName, onChange, label }: Props) {
     setError(null)
     try {
       onChange(await uploadImageFile(postId, file))
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '画像のアップロードに失敗しました')
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error ? uploadError.message : '画像のアップロードに失敗しました',
+      )
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
@@ -34,7 +36,14 @@ export function ImagePicker({ postId, fileName, onChange, label }: Props) {
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'xs' })}>
-      <input ref={inputRef} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget.files?.[0])} aria-label={label} />
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => upload(e.currentTarget.files?.[0])}
+        aria-label={label}
+      />
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
@@ -66,7 +75,17 @@ export function ImagePicker({ postId, fileName, onChange, label }: Props) {
         })}
       >
         {fileName ? (
-          <img src={blogImageUrl(postId, fileName)} alt="" className={css({ position: 'absolute', inset: 0, w: 'full', h: 'full', objectFit: 'cover' })} />
+          <img
+            src={buildBlogImageUrl(postId, fileName)}
+            alt=""
+            className={css({
+              position: 'absolute',
+              inset: 0,
+              w: 'full',
+              h: 'full',
+              objectFit: 'cover',
+            })}
+          />
         ) : (
           <>
             <ImageIcon size={28} />
@@ -74,7 +93,17 @@ export function ImagePicker({ postId, fileName, onChange, label }: Props) {
           </>
         )}
         {uploading && (
-          <span className={css({ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', bg: 'rgba(255,255,255,0.7)', color: 'accent' })}>
+          <span
+            className={css({
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bg: 'rgba(255,255,255,0.7)',
+              color: 'accent',
+            })}
+          >
             <Spinner />
           </span>
         )}

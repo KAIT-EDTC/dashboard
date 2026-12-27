@@ -5,18 +5,18 @@
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 
 /** 現在の日本時間 (`YYYY-MM-DDTHH:mm`) */
-export function nowInJst(now: Date = new Date()): string {
+export function getNowInJst(now: Date = new Date()): string {
   return new Date(now.getTime() + JST_OFFSET_MS).toISOString().slice(0, 16)
 }
 
 /** 今日の日付 (`YYYY-MM-DD`, 日本時間) */
-export function todayInJst(now: Date = new Date()): string {
-  return nowInJst(now).slice(0, 10)
+export function getTodayInJst(now: Date = new Date()): string {
+  return getNowInJst(now).slice(0, 10)
 }
 
 /** 年度（4月始まり） */
-export function fiscalYearOf(date: string | Date = new Date()): number {
-  const ymd = typeof date === 'string' ? date : todayInJst(date)
+export function getFiscalYear(date: string | Date = new Date()): number {
+  const ymd = typeof date === 'string' ? date : getTodayInJst(date)
   const [year, month] = ymd.split('-').map(Number)
   return month >= 4 ? year : year - 1
 }

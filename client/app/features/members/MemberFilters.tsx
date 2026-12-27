@@ -11,7 +11,12 @@ export function MemberFilters({ value, grades }: { value: MemberFilter; grades: 
     <Form
       role="search"
       onChange={(e) => submit(e.currentTarget, { replace: true, preventScrollReset: true })}
-      className={css({ display: 'grid', gridTemplateColumns: { base: '1fr', md: '2fr 1fr 1fr' }, gap: 'sm', mb: 'lg' })}
+      className={css({
+        display: 'grid',
+        gridTemplateColumns: { base: '1fr', md: '2fr 1fr 1fr' },
+        gap: 'sm',
+        mb: 'lg',
+      })}
     >
       <input
         type="search"
@@ -21,7 +26,12 @@ export function MemberFilters({ value, grades }: { value: MemberFilter; grades: 
         aria-label="検索"
         className={inputStyle}
       />
-      <select name="division" defaultValue={value.division} aria-label="部署" className={inputStyle}>
+      <select
+        name="division"
+        defaultValue={value.division}
+        aria-label="部署"
+        className={inputStyle}
+      >
         <option value="">すべての部署</option>
         {DIVISIONS.map((division) => (
           <option key={division} value={division}>
@@ -41,16 +51,32 @@ export function MemberFilters({ value, grades }: { value: MemberFilter; grades: 
   )
 }
 
-export function filterMembers<T extends { lastName: string; firstName: string; lastNameKana: string; firstNameKana: string; nickname: string; interests: string[]; divisions: string[]; grade: number }>(
-  members: T[],
-  filter: MemberFilter,
-): T[] {
-  const q = filter.q.trim().toLowerCase()
-  return members.filter((m) => {
-    if (filter.division && !m.divisions.includes(filter.division)) return false
-    if (filter.grade && m.grade !== Number(filter.grade)) return false
-    if (!q) return true
-    const haystack = [m.lastName + m.firstName, m.lastNameKana + m.firstNameKana, m.nickname, ...m.interests].join(' ').toLowerCase()
-    return haystack.includes(q)
+/** 部署・学年・キーワード（名前・フリガナ・呼び名・趣味）のすべてに合うメンバーだけを残す */
+export function filterMembers<
+  T extends {
+    lastName: string
+    firstName: string
+    lastNameKana: string
+    firstNameKana: string
+    nickname: string
+    interests: string[]
+    divisions: string[]
+    grade: number
+  },
+>(members: T[], filter: MemberFilter): T[] {
+  const keyword = filter.q.trim().toLowerCase()
+  return members.filter((member) => {
+    if (filter.division && !member.divisions.includes(filter.division)) return false
+    if (filter.grade && member.grade !== Number(filter.grade)) return false
+    if (!keyword) return true
+    const searchTarget = [
+      member.lastName + member.firstName,
+      member.lastNameKana + member.firstNameKana,
+      member.nickname,
+      ...member.interests,
+    ]
+      .join(' ')
+      .toLowerCase()
+    return searchTarget.includes(keyword)
   })
 }

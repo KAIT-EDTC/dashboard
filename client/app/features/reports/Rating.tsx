@@ -2,7 +2,7 @@ import { RATING_LABELS, RATING_MAX, RATING_MIN } from '@edtc/shared'
 import type { ReactNode } from 'react'
 import { css, cva } from 'styled-system/css'
 
-const STEPS = Array.from({ length: RATING_MAX - RATING_MIN + 1 }, (_, i) => RATING_MIN + i)
+const STEPS = Array.from({ length: RATING_MAX - RATING_MIN + 1 }, (_, index) => RATING_MIN + index)
 
 /** 並んだボタンで1つ選ぶ（活動評価・主催/参加） */
 export const choiceStyle = css({
@@ -73,16 +73,27 @@ const segmentStyle = cva({
 })
 
 /** 活動評価の表示（5段のメーター） */
-export function RatingMeter({ value, label = '活動評価' }: { value: number | null; label?: string }) {
+export function RatingMeter({
+  value,
+  label = '活動評価',
+}: {
+  value: number | null
+  label?: string
+}) {
   if (!value) return <span className={css({ fontSize: 'xs', color: 'fg.subtle' })}>未評価</span>
   return (
-    <span className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })} title={`${label} ${value} / ${RATING_MAX}`}>
+    <span
+      className={css({ display: 'inline-flex', alignItems: 'center', gap: 'xs' })}
+      title={`${label} ${value} / ${RATING_MAX}`}
+    >
       <span aria-hidden="true" className={css({ display: 'inline-flex', gap: '2px' })}>
         {STEPS.map((step) => (
           <span key={step} className={segmentStyle({ filled: step <= value })} />
         ))}
       </span>
-      <span className={css({ fontSize: 'xs', color: 'fg.muted', fontVariantNumeric: 'tabular-nums' })}>
+      <span
+        className={css({ fontSize: 'xs', color: 'fg.muted', fontVariantNumeric: 'tabular-nums' })}
+      >
         {value} / {RATING_MAX}
       </span>
     </span>

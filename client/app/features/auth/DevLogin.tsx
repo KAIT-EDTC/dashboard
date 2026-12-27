@@ -1,4 +1,4 @@
-import { positionLabels } from '@edtc/shared'
+import { listPositionLabels } from '@edtc/shared'
 import type { InferResponseType } from 'hono/client'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -9,14 +9,16 @@ import { Badge } from '~/components/ui/Badge'
 import { Spinner } from '~/components/ui/Spinner'
 import { api, unwrap } from '~/lib/api'
 import { catchApiError } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { formatFullName } from '~/lib/format'
 
 export type DevLoginUser = InferResponseType<typeof api.auth.dev.users.$get, 200>['users'][number]
 
 /** シードのダミーユーザー一覧。開発用ログインが無効なら null（サーバーが404を返す） */
 export async function loadDevLoginUsers(): Promise<DevLoginUser[] | null> {
   const res = await api.auth.dev.users.$get().catch(() => null)
-  return res?.ok ? (await res.json()).users : null
+  if (!res?.ok) return null
+  const { users } = await res.json()
+  return users
 }
 
 /** ローカル開発とPRプレビュー用: ダミーユーザーを選んでログインする */
@@ -25,7 +27,7 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string>()
 
-  const login = async (userId: string) => {
+  const loginAs = async (userId: string) => {
     setPending(userId)
     setError(undefined)
     const result = await catchApiError(() => unwrap(api.auth.dev.login.$post({ json: { userId } })))
@@ -38,8 +40,25 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
   }
 
   return (
-    <section className={css({ mt: 'xl', pt: 'lg', borderTopWidth: '1px', borderColor: 'border', borderStyle: 'dashed' })}>
-      <h2 className={css({ fontSize: 'sm', fontWeight: '700', mb: 'sm', display: 'flex', alignItems: 'center', gap: 'xs' })}>
+    <section
+      className={css({
+        mt: 'xl',
+        pt: 'lg',
+        borderTopWidth: '1px',
+        borderColor: 'border',
+        borderStyle: 'dashed',
+      })}
+    >
+      <h2
+        className={css({
+          fontSize: 'sm',
+          fontWeight: '700',
+          mb: 'sm',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'xs',
+        })}
+      >
         開発用ログイン
         <Badge tone="warning">テスト用</Badge>
       </h2>
@@ -53,14 +72,22 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
           ダミーユーザーがいません。<code>npm run db:seed</code> を実行してください
         </p>
       ) : (
-        <ul className={css({ display: 'flex', flexDirection: 'column', gap: 'xs', maxH: '360px', overflowY: 'auto' })}>
+        <ul
+          className={css({
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'xs',
+            maxH: '360px',
+            overflowY: 'auto',
+          })}
+        >
           {users.map((user) => {
-            const positions = positionLabels(user)
+            const positions = listPositionLabels(user)
             return (
               <li key={user.id}>
                 <button
                   type="button"
-                  onClick={() => login(user.id)}
+                  onClick={() => loginAs(user.id)}
                   disabled={pending !== null}
                   className={css({
                     w: 'full',
@@ -82,12 +109,35 @@ export function DevLogin({ users }: { users: DevLoginUser[] }) {
                 >
                   <Avatar user={user} size={32} />
                   <span className={css({ flex: 1, minW: 0 })}>
-                    <span className={css({ display: 'block', fontSize: 'sm', fontWeight: '600', truncate: true })}>{fullName(user)}</span>
-                    <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.subtle', truncate: true })}>
+                    <span
+                      className={css({
+                        display: 'block',
+                        fontSize: 'sm',
+                        fontWeight: '600',
+                        truncate: true,
+                      })}
+                    >
+                      {formatFullName(user)}
+                    </span>
+                    <span
+                      className={css({
+                        display: 'block',
+                        fontSize: 'xs',
+                        color: 'fg.subtle',
+                        truncate: true,
+                      })}
+                    >
                       {user.divisions.join('・') || '部署なし'}
                     </span>
                   </span>
-                  <span className={css({ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '4px' })}>
+                  <span
+                    className={css({
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'flex-end',
+                      gap: '4px',
+                    })}
+                  >
                     {positions.map((label) => (
                       <Badge key={label} tone="accent">
                         {label}

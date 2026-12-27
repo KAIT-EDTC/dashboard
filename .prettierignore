@@ -1,0 +1,14 @@
+# 整形するのは TypeScript と JavaScript だけ
+*
+!*/
+!*.ts
+!*.tsx
+!*.js
+!*.cjs
+
+# 生成物
+client/build/
+client/styled-system/
+client/.react-router/
+server/.wrangler/
+server/drizzle/

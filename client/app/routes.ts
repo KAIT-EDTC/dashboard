@@ -21,10 +21,7 @@ export default [
       route('annual/:reportId', 'routes/reports/annual/detail.tsx'),
       route(':reportId', 'routes/reports/detail.tsx'),
     ]),
-    ...prefix('blog', [
-      index('routes/blog/list.tsx'),
-      route(':postId', 'routes/blog/post.tsx'),
-    ]),
+    ...prefix('blog', [index('routes/blog/list.tsx'), route(':postId', 'routes/blog/post.tsx')]),
     ...prefix('members', [
       index('routes/members/list.tsx'),
       route(':memberId', 'routes/members/detail.tsx'),

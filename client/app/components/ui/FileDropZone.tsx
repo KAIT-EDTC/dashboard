@@ -12,9 +12,10 @@ type Props = {
 
 /** 「＋ ファイルを追加」ボタンか、ドラッグ＆ドロップでファイルを受け取る領域 */
 export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
+  // 見た目を整えたボタンから、隠してある <input type="file"> を押すために使う
   const inputRef = useRef<HTMLInputElement>(null)
-  const [over, setOver] = useState(false)
-  const pick = (list: FileList | null) => {
+  const [isDragOver, setOver] = useState(false)
+  const passFiles = (list: FileList | null) => {
     if (list && list.length > 0) onFiles(Array.from(list))
   }
 
@@ -30,7 +31,7 @@ export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
       onDrop={(e) => {
         e.preventDefault()
         setOver(false)
-        if (!disabled) pick(e.dataTransfer.files)
+        if (!disabled) passFiles(e.dataTransfer.files)
       }}
       className={css({
         display: 'flex',
@@ -40,21 +41,35 @@ export function FileDropZone({ onFiles, disabled, loading, children }: Props) {
         p: '12px',
         borderWidth: '1px',
         borderStyle: 'dashed',
-        borderColor: over ? 'accent' : 'border',
-        bg: over ? 'accent.subtle' : 'surface.subtle',
+        borderColor: isDragOver ? 'accent' : 'border',
+        bg: isDragOver ? 'accent.subtle' : 'surface.subtle',
         borderRadius: 'md',
         transition: 'border-color 0.15s, background 0.15s',
       })}
     >
-      <Button type="button" size="sm" disabled={disabled} loading={loading} onClick={() => inputRef.current?.click()}>
+      <Button
+        type="button"
+        size="sm"
+        disabled={disabled}
+        loading={loading}
+        onClick={() => inputRef.current?.click()}
+      >
         <PlusIcon size={14} />
         ファイルを追加
       </Button>
-      <span className={css({ fontSize: 'xs', color: 'fg.muted' })}>{children ?? 'またはここにドラッグ＆ドロップ'}</span>
-      <input ref={inputRef} type="file" multiple hidden onChange={(e) => {
-        pick(e.currentTarget.files)
-        e.currentTarget.value = ''
-      }} />
+      <span className={css({ fontSize: 'xs', color: 'fg.muted' })}>
+        {children ?? 'またはここにドラッグ＆ドロップ'}
+      </span>
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          passFiles(e.currentTarget.files)
+          e.currentTarget.value = ''
+        }}
+      />
     </div>
   )
 }

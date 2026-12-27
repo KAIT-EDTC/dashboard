@@ -13,11 +13,12 @@ type DialogProps = {
 
 /** ネイティブの <dialog> を showModal() で開くモーダル。中身は開いている間だけ描画するので、開くたびに初期状態に戻る */
 export function Dialog({ open, onClose, title, children }: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null)
+  // showModal() / close() はブラウザの <dialog> そのものを操作するので、ref で要素を受け取る
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
   useEffect(() => {
-    const dialog = ref.current
+    const dialog = dialogRef.current
     if (!dialog) return
     if (open && !dialog.open) dialog.showModal()
     else if (!open && dialog.open) dialog.close()
@@ -25,7 +26,7 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
 
   return (
     <dialog
-      ref={ref}
+      ref={dialogRef}
       // Esc は cancel で受けて open 経由で閉じる（close イベントは非表示タブだと遅れて届き、状態がずれる）
       onCancel={(e) => {
         e.preventDefault()

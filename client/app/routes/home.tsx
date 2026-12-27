@@ -16,7 +16,16 @@ export const meta: Route.MetaFunction = () => [{ title: 'ホーム | EDTC ダッ
 
 export async function clientLoader() {
   // 承認待ちは承認する立場でなければ空
-  const [{ events }, { items }, { shifts }, { posts }, { targets, summaries }, { reports: review }, { targets: annual }, { reports: annualReview }] = await Promise.all([
+  const [
+    { events },
+    { items },
+    { shifts },
+    { posts },
+    { targets, summaries },
+    { reports: review },
+    { targets: annual },
+    { reports: annualReview },
+  ] = await Promise.all([
     unwrap(api.events.$get({ query: { scope: 'upcoming' } })),
     unwrap(api.events['my-items'].$get()),
     unwrap(api.events['my-shifts'].$get()),
@@ -37,9 +46,26 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-      <section className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'lg', pb: 'lg', borderBottomWidth: '1px' })}>
+      <section
+        className={css({
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 'lg',
+          pb: 'lg',
+          borderBottomWidth: '1px',
+        })}
+      >
         <Avatar user={me} size={64} />
-        <div className={css({ flex: 1, minW: '200px', display: 'flex', flexDirection: 'column', gap: 'xs' })}>
+        <div
+          className={css({
+            flex: 1,
+            minW: '200px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'xs',
+          })}
+        >
           <h1 className={css({ fontSize: '2xl', fontWeight: '700' })}>
             こんにちは、{me.nickname || me.firstName}さん
           </h1>
@@ -57,11 +83,24 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
         )}
       </section>
 
-      <div className={css({ display: 'grid', gridTemplateColumns: { base: 'minmax(0, 1fr)', lg: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: 'lg', alignItems: 'start' })}>
+      <div
+        className={css({
+          display: 'grid',
+          gridTemplateColumns: { base: 'minmax(0, 1fr)', lg: 'minmax(0, 3fr) minmax(0, 2fr)' },
+          gap: 'lg',
+          alignItems: 'start',
+        })}
+      >
         <UpcomingEventsCard events={loaderData.events} />
         <div className={css({ display: 'flex', flexDirection: 'column', gap: 'lg' })}>
-          <HomeReportsCard targets={loaderData.targets} summaries={loaderData.summaries} annual={loaderData.annual} />
-          {isLeader(me) && <HomeReviewCard reports={loaderData.review} annual={loaderData.annualReview} />}
+          <HomeReportsCard
+            targets={loaderData.targets}
+            summaries={loaderData.summaries}
+            annual={loaderData.annual}
+          />
+          {isLeader(me) && (
+            <HomeReviewCard reports={loaderData.review} annual={loaderData.annualReview} />
+          )}
           <MyShiftsCard shifts={loaderData.shifts} />
           <MyItemsCard items={loaderData.items} />
           <MyPostsCard posts={loaderData.posts} />

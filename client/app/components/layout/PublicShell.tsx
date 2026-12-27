@@ -6,10 +6,27 @@ import { Logo } from './Logo'
 export function PublicShell({ children }: { children: ReactNode }) {
   return (
     <div className={css({ minH: '100vh', display: 'flex', flexDirection: 'column' })}>
-      <header className={css({ h: '56px', px: 'lg', display: 'flex', alignItems: 'center', bg: 'surface', shadow: 'header' })}>
+      <header
+        className={css({
+          h: '56px',
+          px: 'lg',
+          display: 'flex',
+          alignItems: 'center',
+          bg: 'surface',
+          shadow: 'header',
+        })}
+      >
         <Logo />
       </header>
-      <main className={css({ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 'md' })}>
+      <main
+        className={css({
+          flex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          p: 'md',
+        })}
+      >
         <div
           className={css({
             w: 'full',

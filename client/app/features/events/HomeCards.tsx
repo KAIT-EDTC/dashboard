@@ -21,15 +21,29 @@ const rowLink = css({
 
 export function UpcomingEventsCard({ events }: { events: EventListItem[] }) {
   // 対象外のイベントは催促しない
-  const unanswered = events.filter((e) => !e.myStatus && e.isTarget).length
+  const unanswered = events.filter((event) => !event.myStatus && event.isTarget).length
   return (
     <Card
       title="これからのイベント"
-      action={<Link to="/events" className={css({ fontSize: 'sm' })}>すべて見る</Link>}
+      action={
+        <Link to="/events" className={css({ fontSize: 'sm' })}>
+          すべて見る
+        </Link>
+      }
       padded={false}
     >
       {unanswered > 0 && (
-        <p className={css({ px: 'lg', py: 'sm', fontSize: 'sm', bg: 'danger.subtle', color: 'danger.fg' })}>未回答のイベントが {unanswered} 件あります</p>
+        <p
+          className={css({
+            px: 'lg',
+            py: 'sm',
+            fontSize: 'sm',
+            bg: 'danger.subtle',
+            color: 'danger.fg',
+          })}
+        >
+          未回答のイベントが {unanswered} 件あります
+        </p>
       )}
       {events.length === 0 ? (
         <EmptyState icon={<CalendarIcon size={28} />} title="予定されているイベントはありません" />
@@ -39,11 +53,30 @@ export function UpcomingEventsCard({ events }: { events: EventListItem[] }) {
             <li key={event.id}>
               <Link to={`/events/${event.id}`} className={rowLink}>
                 {/* スマホ幅では日時をタイトルの下に回し、タイトルの幅を確保する */}
-                <span className={css({ flex: 1, minW: 0, display: 'flex', flexDirection: { base: 'column', md: 'row' }, alignItems: { md: 'center' }, gap: { md: 'sm' } })}>
-                  <span className={css({ order: { base: 1, md: 0 }, fontSize: { base: 'xs', md: 'sm' }, color: 'fg.muted', minW: { md: '112px' }, flexShrink: 0 })}>
+                <span
+                  className={css({
+                    flex: 1,
+                    minW: 0,
+                    display: 'flex',
+                    flexDirection: { base: 'column', md: 'row' },
+                    alignItems: { md: 'center' },
+                    gap: { md: 'sm' },
+                  })}
+                >
+                  <span
+                    className={css({
+                      order: { base: 1, md: 0 },
+                      fontSize: { base: 'xs', md: 'sm' },
+                      color: 'fg.muted',
+                      minW: { md: '112px' },
+                      flexShrink: 0,
+                    })}
+                  >
                     {formatDateTime(event.startsAt)}
                   </span>
-                  <span className={css({ minW: 0, fontWeight: '500', truncate: true })}>{event.title}</span>
+                  <span className={css({ minW: 0, fontWeight: '500', truncate: true })}>
+                    {event.title}
+                  </span>
                 </span>
                 <RsvpBadge status={event.myStatus} isTarget={event.isTarget} />
               </Link>
@@ -70,11 +103,22 @@ export function MyItemsCard({ items }: { items: MyItem[] }) {
                     {item.name}
                     {item.quantity > 1 && ` ×${item.quantity}`}
                   </span>
-                  <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.muted', truncate: true })}>
+                  <span
+                    className={css({
+                      display: 'block',
+                      fontSize: 'xs',
+                      color: 'fg.muted',
+                      truncate: true,
+                    })}
+                  >
                     {formatDateTime(item.startsAt)} {item.eventTitle}
                   </span>
                 </span>
-                {item.prepared ? <Badge tone="success">準備済み</Badge> : <Badge tone="warning">未準備</Badge>}
+                {item.prepared ? (
+                  <Badge tone="success">準備済み</Badge>
+                ) : (
+                  <Badge tone="warning">未準備</Badge>
+                )}
               </Link>
             </li>
           ))}
@@ -96,9 +140,19 @@ export function MyShiftsCard({ shifts }: { shifts: MyShift[] }) {
               <ClockIcon size={16} />
               <span className={css({ flex: 1, minW: 0 })}>
                 <span className={css({ display: 'block', fontWeight: '500' })}>
-                  {formatDate(shift.startsAt)} {shift.startsAt.slice(11)}〜{shift.endsAt.slice(11)} {shift.label}
+                  {formatDate(shift.startsAt)} {shift.startsAt.slice(11)}〜{shift.endsAt.slice(11)}{' '}
+                  {shift.label}
                 </span>
-                <span className={css({ display: 'block', fontSize: 'xs', color: 'fg.muted', truncate: true })}>{shift.eventTitle}</span>
+                <span
+                  className={css({
+                    display: 'block',
+                    fontSize: 'xs',
+                    color: 'fg.muted',
+                    truncate: true,
+                  })}
+                >
+                  {shift.eventTitle}
+                </span>
               </span>
             </Link>
           </li>

@@ -7,7 +7,10 @@ import './app.css'
 
 export const meta: Route.MetaFunction = () => [
   { title: 'EDTC ダッシュボード' },
-  { name: 'description', content: 'EDTCメンバー専用ダッシュボード。イベント・ブログ・メンバー交流をひとつに。' },
+  {
+    name: 'description',
+    content: 'EDTCメンバー専用ダッシュボード。イベント・ブログ・メンバー交流をひとつに。',
+  },
   { name: 'theme-color', content: '#3b82f6' },
   { name: 'apple-mobile-web-app-title', content: 'EDTC' },
 ]
@@ -15,7 +18,10 @@ export const meta: Route.MetaFunction = () => [
 export const links: Route.LinksFunction = () => [
   { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
   { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
-  { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap' },
+  {
+    rel: 'stylesheet',
+    href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+  },
   { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icon-192.png' },
   { rel: 'icon', type: 'image/png', sizes: '512x512', href: '/icon-512.png' },
   { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
@@ -52,9 +58,24 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404
   if (!notFound) console.error(error)
   return (
-    <div className={css({ minH: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 'md', p: 'lg', textAlign: 'center' })}>
-      <h1 className={css({ fontSize: '2xl', fontWeight: '700' })}>{notFound ? 'ページが見つかりません' : 'エラーが発生しました'}</h1>
-      <p className={css({ color: 'fg.muted' })}>{notFound ? 'お探しのページは存在しません。' : '時間をおいて再読み込みしてください。'}</p>
+    <div
+      className={css({
+        minH: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 'md',
+        p: 'lg',
+        textAlign: 'center',
+      })}
+    >
+      <h1 className={css({ fontSize: '2xl', fontWeight: '700' })}>
+        {notFound ? 'ページが見つかりません' : 'エラーが発生しました'}
+      </h1>
+      <p className={css({ color: 'fg.muted' })}>
+        {notFound ? 'お探しのページは存在しません。' : '時間をおいて再読み込みしてください。'}
+      </p>
       <a href="/">ホームに戻る</a>
     </div>
   )

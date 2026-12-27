@@ -22,8 +22,17 @@ export const buttonStyle = cva({
   },
   variants: {
     variant: {
-      primary: { bg: 'accent', color: 'fg.inverted', _hover: { bg: 'accent.hover', color: 'fg.inverted' } },
-      secondary: { bg: 'surface', color: 'fg', borderColor: 'border', _hover: { bg: 'surface.muted', color: 'fg' } },
+      primary: {
+        bg: 'accent',
+        color: 'fg.inverted',
+        _hover: { bg: 'accent.hover', color: 'fg.inverted' },
+      },
+      secondary: {
+        bg: 'surface',
+        color: 'fg',
+        borderColor: 'border',
+        _hover: { bg: 'surface.muted', color: 'fg' },
+      },
       ghost: { bg: 'transparent', color: 'fg.muted', _hover: { bg: 'surface.muted', color: 'fg' } },
       danger: {
         bg: 'surface',
@@ -31,7 +40,11 @@ export const buttonStyle = cva({
         borderColor: 'border',
         _hover: { bg: 'danger.subtle', borderColor: 'danger', color: 'danger.fg' },
       },
-      discord: { bg: 'discord', color: 'fg.inverted', _hover: { bg: 'discord.hover', color: 'fg.inverted' } },
+      discord: {
+        bg: 'discord',
+        color: 'fg.inverted',
+        _hover: { bg: 'discord.hover', color: 'fg.inverted' },
+      },
     },
     size: {
       sm: { h: '30px', px: '10px', fontSize: 'xs' },
@@ -47,7 +60,16 @@ type ButtonVariants = RecipeVariantProps<typeof buttonStyle>
 
 type ButtonProps = ComponentProps<'button'> & ButtonVariants & { loading?: boolean }
 
-export function Button({ variant, size, block, loading, disabled, className, children, ...props }: ButtonProps) {
+export function Button({
+  variant,
+  size,
+  block,
+  loading,
+  disabled,
+  className,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <button
       type="button"
@@ -61,6 +83,12 @@ export function Button({ variant, size, block, loading, disabled, className, chi
   )
 }
 
-export function ButtonLink({ variant, size, block, className, ...props }: LinkProps & ButtonVariants) {
+export function ButtonLink({
+  variant,
+  size,
+  block,
+  className,
+  ...props
+}: LinkProps & ButtonVariants) {
   return <Link className={cx(buttonStyle({ variant, size, block }), className)} {...props} />
 }

@@ -43,9 +43,13 @@ export function PageHeader({ title, description, actions, back }: PageHeaderProp
       >
         <div>
           <h1 className={css({ fontSize: '2xl', fontWeight: '700' })}>{title}</h1>
-          {description && <p className={css({ mt: '4px', fontSize: 'sm', color: 'fg.muted' })}>{description}</p>}
+          {description && (
+            <p className={css({ mt: '4px', fontSize: 'sm', color: 'fg.muted' })}>{description}</p>
+          )}
         </div>
-        {actions && <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>{actions}</div>}
+        {actions && (
+          <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>{actions}</div>
+        )}
       </div>
     </header>
   )

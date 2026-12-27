@@ -8,8 +8,9 @@ import { Card } from '~/components/ui/Card'
 import { SelectField } from '~/components/ui/Field'
 import { ListIcon } from '~/components/ui/Icons'
 import type { EventDetail, EventDetailResponse } from '~/features/events/types'
-import type { FormErrors } from '~/lib/form'
-import { fullName } from '~/lib/format'
+import { getErrorMessage, type FormErrors } from '~/lib/form'
+import { formatFullName } from '~/lib/format'
+import { buildSummaryPath } from './content'
 import { ExportButton } from './ExportButton'
 
 type Summary = EventDetailResponse['summary']
@@ -18,12 +19,23 @@ type Summary = EventDetailResponse['summary']
  * イベント詳細の上部のボタン: 担当者は「まとめ報告書を書く／続きを書く／見る」、
  * ほかの人は見られるとき（承認済み・承認する立場）だけ「まとめ報告書を見る」
  */
-export function SummaryButton({ eventId, summary, userId, started }: { eventId: string; summary: Summary; userId: string; started: boolean }) {
+export function SummaryButton({
+  eventId,
+  summary,
+  userId,
+  started,
+}: {
+  eventId: string
+  summary: Summary
+  userId: string
+  started: boolean
+}) {
   const { report } = summary
-  if (summary.writer?.id === userId && !summary.started) {
+  const isWriter = summary.writer?.id === userId
+  if (isWriter && !summary.started) {
     if (!started) return null
     return (
-      <ButtonLink to={`/reports/summaries/new?eventId=${encodeURIComponent(eventId)}`}>
+      <ButtonLink to={buildSummaryPath(null, eventId)}>
         <ListIcon size={16} />
         まとめ報告書を書く
       </ButtonLink>
@@ -34,35 +46,57 @@ export function SummaryButton({ eventId, summary, userId, started }: { eventId: 
   return (
     <ButtonLink to={`/reports/${report.id}`}>
       <ListIcon size={16} />
-      {editable && summary.writer?.id === userId ? 'まとめ報告書の続きを書く' : 'まとめ報告書を見る'}
+      {editable && isWriter ? 'まとめ報告書の続きを書く' : 'まとめ報告書を見る'}
     </ButtonLink>
   )
 }
 
 /** イベント詳細: まとめ報告書の担当者（主催者が指名できる）と状況 */
-export function EventSummary({ event, summary, canManage, started }: { event: EventDetail; summary: Summary; canManage: boolean; started: boolean }) {
+export function EventSummary({
+  event,
+  summary,
+  canManage,
+  started,
+}: {
+  event: EventDetail
+  summary: Summary
+  canManage: boolean
+  started: boolean
+}) {
   const fetcher = useFetcher<FormErrors | { ok: true }>()
-  const error = fetcher.state === 'idle' && fetcher.data && 'error' in fetcher.data ? fetcher.data.error : undefined
+  const error = fetcher.state === 'idle' ? getErrorMessage(fetcher.data) : undefined
   const { writer, report } = summary
+  // 提出した後は担当者を変えられない
   const locked = report?.status === 'submitted' || report?.status === 'approved'
   // 担当者に選べるのは参加者（参加と回答した人・出席した人）
-  const candidates = event.participants.filter((p) => p.status === 'going' || p.attended)
+  const candidates = event.participants.filter(
+    (participant) => participant.status === 'going' || participant.attended,
+  )
 
   return (
-    <Card title="まとめ報告書" action={report?.status === 'approved' && <ExportButton size="sm" reportId={report.id} />}>
+    <Card
+      title="まとめ報告書"
+      action={report?.status === 'approved' && <ExportButton size="sm" reportId={report.id} />}
+    >
       <div className={css({ display: 'flex', flexDirection: 'column', gap: 'md', fontSize: 'sm' })}>
         {error && <Alert>{error}</Alert>}
-        <div className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}>
+        <div
+          className={css({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'sm' })}
+        >
           {writer ? (
             <>
               <Avatar user={writer} size={28} />
-              <span className={css({ fontWeight: '600' })}>{fullName(writer)}</span>
+              <span className={css({ fontWeight: '600' })}>{formatFullName(writer)}</span>
             </>
           ) : (
             <span className={css({ color: 'fg.subtle' })}>担当者未定</span>
           )}
           {started && (
-            <Badge tone={summary.submitted === summary.total && summary.total > 0 ? 'success' : 'neutral'}>
+            <Badge
+              tone={
+                summary.submitted === summary.total && summary.total > 0 ? 'success' : 'neutral'
+              }
+            >
               活動報告書 {summary.submitted} / {summary.total}
             </Badge>
           )}
@@ -73,14 +107,17 @@ export function EventSummary({ event, summary, canManage, started }: { event: Ev
             value={summary.assignedId ?? ''}
             disabled={fetcher.state !== 'idle'}
             onChange={(e) =>
-              fetcher.submit({ intent: 'summary-writer', userId: e.currentTarget.value }, { method: 'post' })
+              fetcher.submit(
+                { intent: 'summary-writer', userId: e.currentTarget.value },
+                { method: 'post' },
+              )
             }
             className={css({ maxW: '280px' })}
           >
             <option value="">未定</option>
-            {candidates.map((p) => (
-              <option key={p.userId} value={p.userId}>
-                {fullName(p.user)}
+            {candidates.map((participant) => (
+              <option key={participant.userId} value={participant.userId}>
+                {formatFullName(participant.user)}
               </option>
             ))}
           </SelectField>

@@ -38,8 +38,11 @@ export const positionsSchema = z
     generalManagers: userIds,
     divisionHeads: z.partialRecord(z.enum(DIVISIONS), userIds),
   })
-  .refine((v) => !v.representatives.some((id) => v.generalManagers.includes(id)), {
-    path: ['generalManagers'],
-    message: '同じ人を代表と本部長の両方には指定できません',
-  })
+  .refine(
+    (positions) => !positions.representatives.some((id) => positions.generalManagers.includes(id)),
+    {
+      path: ['generalManagers'],
+      message: '同じ人を代表と本部長の両方には指定できません',
+    },
+  )
 export type PositionsInput = z.input<typeof positionsSchema>
