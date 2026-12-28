@@ -7,7 +7,12 @@ EDTCメンバー専用サイト。イベント管理、報告書(個人/まと�
 ### ブログ
 
 > [!note]
-> 2026 年 10 月 18 日 以降のブログデータはダッシュボードが基準になります。
+> ブログデータ 2026 年 10 月 18 日 以降ダッシュボードが基準になります( dashboard 経由でブログを提出/再提出をした場合に限る)。
+>
+> ブログのカテゴリは 2026 年 12 月 24 日 以降 EDTCHP_v2 の `/blog/categories.json` を読むようにしたため基準は EDTCHP_v2 になります。  
+> 参考:  
+> [feat: ブログのカテゴリの一覧を HP から読む(#153)](https://github.com/KAIT-EDTC/dashboard/pull/153)  
+> [feat(blog): カテゴリの一覧を dashboard から読めるように(#32)⁠](https://github.com/KAIT-EDTC/EDTCHP_v2/pull/32)  
 
 ブログは提出された後、[EDTCHP_v2](https://github.com/KAIT-EDTC/EDTCHP_v2) に Markdown ファイルと画像データのセットで PR が作られます。  
 修正点がなく、問題ない場合 main にマージされ本番環境にデプロイされます。
@@ -56,7 +61,8 @@ Node.js 22 以上が必要です（`.nvmrc`）。
 ### AI Agent
 
 > [!note]
-> このリポジトリにおいて、SKILL・Plugin は Claude Code を対象としています。
+> このリポジトリにおいて、SKILL・Plugin は Claude Code を対象としています。  
+> ( Claude Project の スレッドセッション や クラウドセッション では Plugin が読み込まれないようです。)
 
 Slop による認知負荷を低減するため以下の SKILL と Plugin を入れています。
 
