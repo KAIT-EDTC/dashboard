@@ -62,7 +62,7 @@ Node.js 22 以上が必要です（`.nvmrc`）。
 
 > [!note]
 > このリポジトリにおいて、SKILL・Plugin は Claude Code を対象としています。  
-> ( Claude Project の スレッドセッション や クラウドセッション ではプラグインが読み込まれないようです。)
+> ( Claude Project の スレッドセッション や クラウドセッション では Plugin が読み込まれないようです。)
 
 Slop による認知負荷を低減するため以下の SKILL と Plugin を入れています。
 
