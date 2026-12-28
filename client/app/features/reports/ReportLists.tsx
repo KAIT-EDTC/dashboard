@@ -1,4 +1,3 @@
-import { isEditableStatus, type ReportStatus } from '@edtc/shared'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { css, cx } from 'styled-system/css'
@@ -6,7 +5,7 @@ import { Avatar } from '~/components/ui/Avatar'
 import { Badge } from '~/components/ui/Badge'
 import { Card } from '~/components/ui/Card'
 import { EmptyState } from '~/components/ui/EmptyState'
-import { CalendarIcon, CheckIcon, EditIcon, FileTextIcon, PenIcon } from '~/components/ui/Icons'
+import { CheckIcon, EditIcon, FileTextIcon, PenIcon } from '~/components/ui/Icons'
 import { formatDateTime, formatTimestamp, formatFullName } from '~/lib/format'
 import { buildReportPath, buildReviewRows, buildSummaryPath } from './content'
 import { ReportStatusBadge } from './ReportStatusBadge'
@@ -58,8 +57,8 @@ const actionStyle = css({
   justifyContent: 'flex-end',
 })
 
-/** 書く・続きを書く・見る */
-function RowAction({ exists, editable }: { exists: boolean; editable: boolean }) {
+/** 書く・続きを書く */
+function RowAction({ exists }: { exists: boolean }) {
   if (!exists) {
     return (
       <span className={actionStyle}>
@@ -68,26 +67,15 @@ function RowAction({ exists, editable }: { exists: boolean; editable: boolean })
       </span>
     )
   }
-  if (editable) {
-    return (
-      <span className={actionStyle}>
-        <EditIcon size={14} />
-        続きを書く
-      </span>
-    )
-  }
   return (
     <span className={actionStyle}>
-      <FileTextIcon size={14} />
-      見る
+      <EditIcon size={14} />
+      続きを書く
     </span>
   )
 }
 
-/** 書いてあり、まだ直せる（下書き・修正依頼） */
-const isEditable = (status: ReportStatus | null) => !!status && isEditableStatus(status)
-
-/** 自分が担当するまとめ報告書。参加者全員の活動報告書の提出状況も出す */
+/** 自分が担当する、まだ出していないまとめ報告書。参加者全員の活動報告書の提出状況も出す */
 export function SummaryTargetList({ summaries }: { summaries: SummaryTarget[] }) {
   if (summaries.length === 0) return null
   return (
@@ -108,7 +96,7 @@ export function SummaryTargetList({ summaries }: { summaries: SummaryTarget[] })
               活動報告書 {summary.submitted} / {summary.total}
             </Badge>
             <ReportStatusBadge status={summary.reportStatus} />
-            <RowAction exists={!!summary.reportId} editable={isEditable(summary.reportStatus)} />
+            <RowAction exists={!!summary.reportId} />
           </Link>
         </li>
       ))}
@@ -134,7 +122,7 @@ function AnnualBadges({
   )
 }
 
-/** 報告書を書けるイベント 1 件分の行 */
+/** まだ出していない活動報告書 1 件分の行 */
 function EventTargetRow({ target }: { target: ReportTarget }) {
   return (
     <Link
@@ -144,7 +132,7 @@ function EventTargetRow({ target }: { target: ReportTarget }) {
       <span className={dateStyle}>{formatDateTime(target.startsAt)}</span>
       <span className={titleStyle}>{target.eventTitle}</span>
       <ReportStatusBadge status={target.reportStatus} />
-      <RowAction exists={!!target.reportId} editable={isEditable(target.reportStatus)} />
+      <RowAction exists={!!target.reportId} />
     </Link>
   )
 }
@@ -159,18 +147,15 @@ function AnnualTargetRow({ target }: { target: AnnualTarget }) {
       <span className={dateStyle}>{formatDateTime(target.opensOn)}</span>
       <span className={titleStyle}>{formatAnnualReportTitle(target.fiscalYear)}</span>
       <AnnualBadges target={target} />
-      <ReportStatusBadge
-        status={target.reportStatus}
-        step={target.approvalSteps[target.currentStep]}
-      />
-      <RowAction exists={!!target.reportId} editable={isEditable(target.reportStatus)} />
+      <ReportStatusBadge status={target.reportStatus} />
+      <RowAction exists={!!target.reportId} />
     </Link>
   )
 }
 
 /**
- * 報告書を書けるイベント（参加した・開始済み）と、年間報告書（出し始めた年度。日付は出し始めた日）を日付の新しい順に。
- * 選ぶと作成ページ（書いていればその報告書）へ
+ * まだ出していない活動報告書と年間報告書（出し始めた年度。日付は出し始めた日）を、日付の新しい順に。
+ * 選ぶと作成ページ（書きかけならその報告書）へ
  */
 export function TargetList({
   targets,
@@ -195,10 +180,7 @@ export function TargetList({
     <ListCard
       empty={
         rows.length === 0 ? (
-          <EmptyState
-            icon={<CalendarIcon size={28} />}
-            title="報告書を書けるイベントはありません"
-          />
+          <EmptyState icon={<CheckIcon size={28} />} title="未提出の報告書はありません" />
         ) : null
       }
     >
@@ -241,14 +223,14 @@ function buildMyReportRows(reports: MyReport[], annual: AnnualTarget[]) {
   return [...reportRows, ...annualRows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
-/** 自分の報告書（活動報告書・まとめ報告書・年間報告書）。更新の新しい順 */
+/** 自分が提出した報告書（活動報告書・まとめ報告書・年間報告書）。更新の新しい順 */
 export function MyReportList({ reports, annual }: { reports: MyReport[]; annual: AnnualTarget[] }) {
   const rows = buildMyReportRows(reports, annual)
   return (
     <ListCard
       empty={
         rows.length === 0 ? (
-          <EmptyState icon={<FileTextIcon size={28} />} title="まだ報告書はありません" />
+          <EmptyState icon={<FileTextIcon size={28} />} title="提出済みの報告書はありません" />
         ) : null
       }
     >
@@ -271,7 +253,7 @@ export function MyReportList({ reports, annual }: { reports: MyReport[]; annual:
   )
 }
 
-/** 承認待ちの報告書（活動報告書・まとめ報告書・年間報告書）。提出の古い順 */
+/** 自分に承認依頼が来ている報告書（活動報告書・まとめ報告書・年間報告書）。提出の古い順 */
 export function ReviewList({
   reports,
   annual,
@@ -284,7 +266,7 @@ export function ReviewList({
     <ListCard
       empty={
         rows.length === 0 ? (
-          <EmptyState icon={<CheckIcon size={28} />} title="承認待ちの報告書はありません" />
+          <EmptyState icon={<CheckIcon size={28} />} title="承認依頼はありません" />
         ) : null
       }
     >

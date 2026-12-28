@@ -4,7 +4,7 @@ import type { api } from '~/lib/api'
 
 type AnnualApi = (typeof api)['annual-reports']
 
-/** 自分が書く年度（イベントの対象イベントと同じ扱い） */
+/** 自分が書く年度と、その年間報告書の状態 */
 export type AnnualTarget = InferResponseType<AnnualApi['targets']['$get'], 200>['targets'][number]
 export type AnnualReviewItem = InferResponseType<
   AnnualApi['review']['$get'],
