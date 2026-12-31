@@ -214,7 +214,7 @@ function assertReadyToSubmit(
 }
 
 export const summariesRoute = new Hono<AppEnv>()
-  // 作成ページの初期表示。すでにあればそのIDを返す。自己分析は各自の事後報告を最初から入れておく
+  // 作成ページの初期表示。すでにあればそのIDを返す
   .get('/new', validate('query', z.object({ eventId: z.string().min(1) })), async (c) => {
     const { eventId } = c.req.valid('query')
     const session = c.get('session')
@@ -247,10 +247,6 @@ export const summariesRoute = new Hono<AppEnv>()
       approvalSteps: [],
       currentStep: 0,
     }
-    const analyses = members.map(({ user, report }) => ({
-      userId: user.id,
-      text: report?.reflection ?? '',
-    }))
     return c.json({
       existingId: null,
       draft: {
@@ -258,7 +254,6 @@ export const summariesRoute = new Hono<AppEnv>()
         author,
         division,
         members: buildVisibleMembers(session, newSummary, members),
-        analyses,
       },
     })
   })
