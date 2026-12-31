@@ -26,8 +26,21 @@ const rowStyle = css({
   _first: { borderTopWidth: '0' },
 })
 const rowLinkStyle = css({ _hover: { bg: 'surface.subtle', color: 'fg' } })
-const dateStyle = css({ fontSize: 'sm', color: 'fg.muted', minW: '112px', flexShrink: 0 })
-const titleStyle = css({ flex: 1, minW: '160px', fontWeight: '500', truncate: true })
+/** スマホ幅では日付（承認依頼では書いた人）を1行目に出し、タイトルとバッジを2行目以降に回す */
+const dateStyle = css({
+  fontSize: { base: 'xs', md: 'sm' },
+  color: 'fg.muted',
+  minW: { md: '112px' },
+  flexBasis: { base: 'full', md: 'auto' },
+  flexShrink: 0,
+})
+/** スマホ幅では省略せず折り返す（バッジと並ぶと数文字で切れてしまうため） */
+const titleStyle = css({
+  flex: { base: '1 1 9em', md: 1 },
+  minW: { base: 0, md: '160px' },
+  fontWeight: '500',
+  md: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+})
 
 function ListCard({
   title,
@@ -50,10 +63,11 @@ const actionStyle = css({
   display: 'inline-flex',
   alignItems: 'center',
   gap: 'xs',
+  ml: 'auto',
   fontSize: 'sm',
   fontWeight: '600',
   color: 'accent.fg',
-  minW: '84px',
+  minW: { md: '84px' },
   justifyContent: 'flex-end',
 })
 
@@ -274,7 +288,13 @@ export function ReviewList({
         <li key={row.key}>
           <Link to={row.to} className={cx(rowStyle, rowLinkStyle)}>
             <span
-              className={css({ display: 'flex', alignItems: 'center', gap: 'sm', minW: '140px' })}
+              className={css({
+                display: 'flex',
+                alignItems: 'center',
+                gap: 'sm',
+                minW: { md: '140px' },
+                flexBasis: { base: 'full', md: 'auto' },
+              })}
             >
               <Avatar user={row.author} size={24} />
               <span className={css({ fontSize: 'sm', fontWeight: '500' })}>

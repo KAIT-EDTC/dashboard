@@ -25,9 +25,12 @@ export function Card({ title, action, children, className, padded = true }: Card
         <header
           className={css({
             display: 'flex',
+            // タイトルと右側が1行に入らない幅（スマホ）では、右側をタイトルの下に折り返す
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: 'sm',
+            columnGap: 'sm',
+            rowGap: 'xs',
             px: 'lg',
             py: '12px',
             borderBottomWidth: '1px',

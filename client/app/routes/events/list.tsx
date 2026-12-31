@@ -1,15 +1,17 @@
 import { MY_RSVP_FILTER_LABELS, MY_RSVP_FILTERS, getTodayInJst } from '@edtc/shared'
-import { useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { css } from 'styled-system/css'
-import { ButtonLink } from '~/components/ui/Button'
+import { Button, ButtonLink, buttonStyle } from '~/components/ui/Button'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { inputStyleRaw } from '~/components/ui/Field'
-import { CalendarIcon, PlusIcon } from '~/components/ui/Icons'
+import { CalendarIcon, FilterIcon, ListIcon, PlusIcon } from '~/components/ui/Icons'
 import { PageHeader } from '~/components/ui/PageHeader'
 import { TabLinks } from '~/components/ui/Tabs'
 import { getCalendarRange, EventCalendar } from '~/features/events/EventCalendar'
 import { EventCard } from '~/features/events/EventCard'
 import { api, unwrap } from '~/lib/api'
+import { useIsMobile } from '~/lib/use-is-mobile'
 import type { Route } from './+types/list'
 
 export const meta: Route.MetaFunction = () => [{ title: 'イベント | EDTC ダッシュボード' }]
@@ -59,9 +61,45 @@ function buildEmptyTitle(view: View, isFiltered: boolean): string {
   return '予定されているイベントはありません'
 }
 
+/** 絞り込んでいることを示す、アイコンの右上の青い点 */
+const filterDotStyle = css({
+  position: 'absolute',
+  top: '6px',
+  right: '10px',
+  w: '8px',
+  h: '8px',
+  bg: 'accent',
+  borderRadius: 'full',
+})
+
+/** スマホ幅で、リストとカレンダーを切り替えるアイコン。今とは反対の見せ方へ移る */
+function ViewSwitchLink({
+  view,
+  buildHref,
+}: {
+  view: View
+  buildHref: (query: Record<string, string>) => string
+}) {
+  const isList = view.kind === 'list'
+  return (
+    <Link
+      to={isList ? buildHref({ view: 'calendar' }) : buildHref({})}
+      replace
+      preventScrollReset
+      aria-label={isList ? 'カレンダーで見る' : 'リストで見る'}
+      className={buttonStyle({ variant: 'ghost' })}
+    >
+      {isList ? <CalendarIcon size={20} /> : <ListIcon size={20} />}
+    </Link>
+  )
+}
+
 export default function EventsPage({ loaderData }: Route.ComponentProps) {
   const { view, filter, events, categories } = loaderData
   const [, setParams] = useSearchParams()
+  const isMobile = useIsMobile()
+  // スマホ幅では絞り込みをしまっておき、アイコンを押すと出す（PC ではいつも出す）
+  const [isFilterOpen, setIsFilterOpen] = useState(false)
   // 表示を切り替えても絞り込みは残す
   const filterQuery = Object.fromEntries(Object.entries(filter).filter(([, value]) => value))
   const isFiltered = Object.keys(filterQuery).length > 0
@@ -91,20 +129,59 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           </ButtonLink>
         }
       />
-      <div className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm', mb: 'lg' })}>
+      <div
+        className={css({
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 'sm',
+          mb: 'lg',
+        })}
+      >
         {view.kind === 'list' && (
-          <TabLinks
-            items={[
-              { to: buildHref({}), label: 'これから', active: view.scope === 'upcoming' },
-              {
-                to: buildHref({ scope: 'past' }),
-                label: '終了したイベント',
-                active: view.scope === 'past',
-              },
-            ]}
-          />
+          <div className={css({ minW: { base: '150px', md: 'auto' } })}>
+            <TabLinks
+              items={[
+                {
+                  to: buildHref({}),
+                  label: 'これから',
+                  active: view.scope === 'upcoming',
+                },
+                {
+                  to: buildHref({ scope: 'past' }),
+                  // スマホ幅では、右のアイコンと1行に収まるように短くする
+                  label: isMobile ? '終了' : '終了したイベント',
+                  active: view.scope === 'past',
+                },
+              ]}
+            />
+          </div>
         )}
-        <div role="search" className={css({ display: 'flex', flexWrap: 'wrap', gap: 'sm' })}>
+        {isMobile && (
+          <div className={css({ display: 'flex', ml: 'auto' })}>
+            <Button
+              variant="ghost"
+              aria-label={isFiltered ? '絞り込み（絞り込み中）' : '絞り込み'}
+              aria-expanded={isFilterOpen}
+              onClick={() => setIsFilterOpen(!isFilterOpen)}
+              className={css({ position: 'relative' })}
+            >
+              <FilterIcon size={20} />
+              {isFiltered && <span className={filterDotStyle} />}
+            </Button>
+            <ViewSwitchLink view={view} buildHref={buildHref} />
+          </div>
+        )}
+        <div
+          role="search"
+          className={css({
+            // スマホ幅では、タブとアイコンの下の行に出す
+            w: { base: 'full', md: 'auto' },
+            display: isMobile && !isFilterOpen ? 'none' : 'flex',
+            flexWrap: 'wrap',
+            gap: 'sm',
+          })}
+        >
           <select
             aria-label="種類"
             key={`category-${filter.category}`}
@@ -135,18 +212,24 @@ export default function EventsPage({ loaderData }: Route.ComponentProps) {
           </select>
         </div>
         {/* カレンダーではこれから/終了が消えるので、右端に置いて位置を変えない */}
-        <div className={css({ ml: 'auto' })}>
-          <TabLinks
-            items={[
-              { to: buildHref({}), label: 'リスト', active: view.kind === 'list' },
-              {
-                to: buildHref({ view: 'calendar' }),
-                label: 'カレンダー',
-                active: view.kind === 'calendar',
-              },
-            ]}
-          />
-        </div>
+        {!isMobile && (
+          <div className={css({ ml: 'auto' })}>
+            <TabLinks
+              items={[
+                {
+                  to: buildHref({}),
+                  label: 'リスト',
+                  active: view.kind === 'list',
+                },
+                {
+                  to: buildHref({ view: 'calendar' }),
+                  label: 'カレンダー',
+                  active: view.kind === 'calendar',
+                },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {view.kind === 'calendar' && (

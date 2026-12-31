@@ -56,7 +56,13 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
           borderBottomWidth: '1px',
         })}
       >
-        <Avatar user={me} size={64} />
+        <Link
+          to={`/members/${me.id}`}
+          aria-label="自分のプロフィールを見る"
+          className={css({ flexShrink: 0, borderRadius: 'full', _hover: { opacity: 0.8 } })}
+        >
+          <Avatar user={me} size={64} />
+        </Link>
         <div
           className={css({
             flex: 1,
@@ -77,7 +83,11 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
             自己紹介を書く
           </ButtonLink>
         ) : (
-          <Link to={`/members/${me.id}`} className={css({ fontSize: 'sm' })}>
+          // スマホ幅では出さない（左のアイコンを押すとプロフィールへ移る）
+          <Link
+            to={`/members/${me.id}`}
+            className={css({ display: { base: 'none', md: 'inline' }, fontSize: 'sm' })}
+          >
             自分のプロフィールを見る
           </Link>
         )}

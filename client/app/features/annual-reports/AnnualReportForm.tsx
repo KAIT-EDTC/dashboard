@@ -140,11 +140,13 @@ export function AnnualReportForm({
                   required: true,
                   error: fieldErrors[field],
                   hint: (
+                    // 幅が足りないときは文字数を説明の下に折り返す（文字数の表示を細切れにしない）
                     <span
                       className={css({
                         display: 'flex',
+                        flexWrap: 'wrap',
                         justifyContent: 'space-between',
-                        gap: 'sm',
+                        columnGap: 'sm',
                       })}
                     >
                       <span>{ANNUAL_REPORT_FIELD_PROMPTS[field]}</span>

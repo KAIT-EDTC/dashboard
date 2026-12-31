@@ -181,16 +181,21 @@ function DayCell({
           title={event.title}
           className={css({
             display: 'block',
-            px: '4px',
-            fontSize: '11px',
+            px: { base: '2px', md: '4px' },
+            fontSize: { base: '10px', md: '11px' },
             fontWeight: '600',
             borderRadius: 'sm',
-            truncate: true,
+            // スマホ幅のマスは数文字分しかないので、時刻を省いてタイトルを2行まで出す
+            base: { lineClamp: 2, wordBreak: 'break-all', lineHeight: '1.3' },
+            md: { truncate: true },
             _hover: { opacity: 0.8 },
           })}
           style={buildCategoryStyle(event.categoryTone)}
         >
-          {event.startsAt.slice(11)} {event.title}
+          <span className={css({ display: { base: 'none', md: 'inline' } })}>
+            {event.startsAt.slice(11)}{' '}
+          </span>
+          {event.title}
         </Link>
       ))}
     </div>

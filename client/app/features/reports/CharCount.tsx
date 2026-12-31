@@ -2,7 +2,7 @@ import { countChars } from '@edtc/shared'
 import { css, cva } from 'styled-system/css'
 
 const countStyle = cva({
-  base: { fontVariantNumeric: 'tabular-nums' },
+  base: { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
   variants: {
     state: {
       ok: { color: 'fg.subtle' },
@@ -31,6 +31,7 @@ export function CharCount({ value, min, max }: { value: string; min?: number; ma
         alignItems: 'center',
         justifyContent: 'flex-end',
         gap: 'sm',
+        ml: 'auto',
       })}
     >
       {state === 'over' && <span className={warningStyle}>文字が多すぎます！</span>}

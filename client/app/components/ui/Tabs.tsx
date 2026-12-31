@@ -3,14 +3,18 @@ import { css } from 'styled-system/css'
 
 const tabStyle = css.raw({
   position: 'relative',
-  px: 'md',
+  // スマホ幅では、4文字のタブが4つ並んでも1行に収まるように余白を詰める
+  px: { base: '4px', md: 'md' },
   h: '34px',
   display: 'inline-flex',
+  flexGrow: 1,
   alignItems: 'center',
+  justifyContent: 'center',
   fontSize: 'sm',
   fontWeight: '600',
   color: 'fg.muted',
   borderRadius: 'md',
+  minW: '44px',
   whiteSpace: 'nowrap',
   flexShrink: 0,
   _hover: { color: 'fg' },
@@ -46,50 +50,43 @@ type TabItem = {
   count?: number
 }
 
-/** URL（クエリ）で切り替えるタブ */
+/**
+ * URL（クエリ）で切り替えるタブ。
+ * 入りきらない幅（スマホ）では横スクロールにせず折り返す（スクロールだと隠れたタブに気づけない）
+ */
 export function TabLinks({ items }: { items: TabItem[] }) {
   return (
-    // 横にスクロールする要素は、はみ出したものを上下も切り取る。
-    // バッジが切れないように上に余白を取り、そのぶん全体を上へずらして見た目の位置を変えない
     <nav
       className={css({
-        display: 'inline-flex',
+        // スマホ幅では横いっぱいに広げ、タブを均等に並べる（横並びのタブ同士では幅を分け合う）
+        display: { base: 'flex', md: 'inline-flex' },
+        flexGrow: { base: 1, md: 0 },
+        flexWrap: 'wrap',
         maxW: 'full',
-        overflowX: 'auto',
-        scrollbarWidth: 'none',
-        pt: '8px',
-        mt: '-8px',
+        gap: '2px',
+        p: '3px',
+        bg: 'surface.muted',
+        borderRadius: 'lg',
       })}
     >
-      <div
-        className={css({
-          display: 'inline-flex',
-          flexShrink: 0,
-          gap: '2px',
-          p: '3px',
-          bg: 'surface.muted',
-          borderRadius: 'lg',
-        })}
-      >
-        {items.map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            replace
-            preventScrollReset
-            aria-current={item.active ? 'page' : undefined}
-            className={css(tabStyle, item.active && activeStyle)}
-          >
-            {item.label}
-            {!!item.count && (
-              <span className={countStyle}>
-                {item.count}
-                <span className={css({ srOnly: true })}>件</span>
-              </span>
-            )}
-          </Link>
-        ))}
-      </div>
+      {items.map((item) => (
+        <Link
+          key={item.to}
+          to={item.to}
+          replace
+          preventScrollReset
+          aria-current={item.active ? 'page' : undefined}
+          className={css(tabStyle, item.active && activeStyle)}
+        >
+          {item.label}
+          {!!item.count && (
+            <span className={countStyle}>
+              {item.count}
+              <span className={css({ srOnly: true })}>件</span>
+            </span>
+          )}
+        </Link>
+      ))}
     </nav>
   )
 }

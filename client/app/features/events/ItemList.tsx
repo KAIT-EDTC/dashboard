@@ -157,13 +157,21 @@ function MyItems({ items }: { items: EventItem[] }) {
   const shared = items.filter((item) => item.kind === 'shared')
   const done = shared.filter((item) => item.prepared).length
   return (
-    <section className={css({ mb: 'lg', p: 'md', bg: 'surface.muted', borderRadius: 'md' })}>
+    <section
+      className={css({
+        mb: 'lg',
+        p: { base: 'sm', md: 'md' },
+        bg: 'surface.muted',
+        borderRadius: 'md',
+      })}
+    >
       <h3
         className={css({
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'baseline',
           justifyContent: 'space-between',
-          gap: 'sm',
+          columnGap: 'sm',
           fontSize: 'sm',
           fontWeight: '700',
           mb: 'xs',
@@ -175,6 +183,7 @@ function MyItems({ items }: { items: EventItem[] }) {
             className={css({
               fontSize: 'xs',
               fontWeight: '600',
+              whiteSpace: 'nowrap',
               color: done === shared.length ? 'success.fg' : 'fg.muted',
             })}
           >

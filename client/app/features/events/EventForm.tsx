@@ -375,7 +375,15 @@ export function EventForm({
         </div>
       </Card>
 
-      <div className={css({ display: 'flex', justifyContent: 'flex-end', gap: 'sm' })}>
+      {/* 編集では「削除」も並ぶので、入りきらない幅（スマホ）では折り返す */}
+      <div
+        className={css({
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'flex-end',
+          gap: 'sm',
+        })}
+      >
         {secondaryActions}
         <Button type="submit" variant="primary" loading={submitting}>
           {submitLabel}

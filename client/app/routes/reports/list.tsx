@@ -137,7 +137,11 @@ export default function ReportsPage({ loaderData }: Route.ComponentProps) {
               active: tab === 'mine',
               count: submittedCount,
             },
-            { to: '?tab=status', label: '提出状況', active: tab === 'status' },
+            {
+              to: '?tab=status',
+              label: '提出状況',
+              active: tab === 'status',
+            },
           ]}
         />
       </div>
