@@ -12,7 +12,6 @@ import { useFetcher } from 'react-router'
 import { css } from 'styled-system/css'
 import { Avatar } from '~/components/ui/Avatar'
 import { Badge } from '~/components/ui/Badge'
-import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { TextareaField } from '~/components/ui/Field'
 import { useCurrentUser } from '~/features/auth/use-current-user'
@@ -119,11 +118,6 @@ function AnalysisInput({
   onChange: (value: string) => void
 }) {
   const reflection = member.report?.reflection
-  /** 本人の事後報告をそのまま入れる。すでに入力があれば、消してよいかを確かめる */
-  const insertReflection = (text: string) => {
-    if (value.trim() && !confirm('入力した内容を事後報告で置き換えますか？')) return
-    onChange(text)
-  }
   return (
     <li
       className={css({
@@ -156,6 +150,29 @@ function AnalysisInput({
       <p className={css({ fontSize: 'xs', color: 'fg.subtle' })}>
         {SUMMARY_LIMITS.analysis.min}~{SUMMARY_LIMITS.analysis.max}文字以内に要約してください
       </p>
+      {/* 要約の元になる、本人の事後報告。活動報告書を提出していない人の分は出さない */}
+      {reflection && (
+        <div
+          className={css({
+            pl: 'md',
+            fontSize: 'sm',
+            color: 'fg.muted',
+            borderLeftWidth: '3px',
+            borderLeftColor: 'border.strong',
+          })}
+        >
+          <p className={css({ fontSize: 'xs', fontWeight: '600' })}>事後報告</p>
+          <p
+            className={css({
+              lineHeight: '1.8',
+              whiteSpace: 'pre-wrap',
+              overflowWrap: 'anywhere',
+            })}
+          >
+            {reflection}
+          </p>
+        </div>
+      )}
       <TextareaField
         label={
           <span className={css({ srOnly: true })}>{formatFullName(member.user)}の自己分析</span>
@@ -166,20 +183,11 @@ function AnalysisInput({
         placeholder="準備段階でなにを行ったか・計画とどう違ったか・反省点"
         error={error}
         hint={
-          <span className={css({ display: 'flex', alignItems: 'center', gap: 'sm' })}>
-            {reflection && value.trim() !== reflection.trim() && (
-              <Button size="sm" variant="ghost" onClick={() => insertReflection(reflection)}>
-                事後報告を入れる
-              </Button>
-            )}
-            <span className={css({ ml: 'auto' })}>
-              <CharCount
-                value={value}
-                min={SUMMARY_LIMITS.analysis.min}
-                max={SUMMARY_LIMITS.analysis.max}
-              />
-            </span>
-          </span>
+          <CharCount
+            value={value}
+            min={SUMMARY_LIMITS.analysis.min}
+            max={SUMMARY_LIMITS.analysis.max}
+          />
         }
       />
     </li>

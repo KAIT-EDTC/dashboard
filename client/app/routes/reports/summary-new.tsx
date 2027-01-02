@@ -62,7 +62,7 @@ export async function clientAction({
 export { RouteErrorBoundary as ErrorBoundary } from '~/components/layout/RouteErrorBoundary'
 
 export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
-  const { eventId, event, author, division, members, analyses, approvers } = loaderData
+  const { eventId, event, author, division, members, approvers } = loaderData
   // 描き直すたびに自動保存の処理が動かないよう、useCallback で同じ関数を使い回す
   const autosave = useCallback(
     (content: SummaryContent) => createSummaryDraft(eventId, content),
@@ -81,7 +81,8 @@ export default function NewSummaryPage({ loaderData }: Route.ComponentProps) {
           division,
           content: '',
           hosting: null,
-          analyses,
+          // 参加者ごとの空の欄は SummaryForm が用意する
+          analyses: [],
           overview: '',
           impressions: '',
           rating: null,
